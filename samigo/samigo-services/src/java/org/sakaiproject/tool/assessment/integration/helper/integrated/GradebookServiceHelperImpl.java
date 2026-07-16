@@ -76,16 +76,28 @@ public class GradebookServiceHelperImpl implements GradebookServiceHelper
 	}
 	
    /**
-    * Remove a published assessment from the gradebook.
+    * Remove a published assessment from the gradebook, if it is linked to one.
     * @param gradebookUId the gradebook id
     * @param g  the Gradebook Service
     * @param publishedAssessmentId the id of the published assessment
+    * @return true if a gradebook item was removed, false if the assessment was not in the gradebook
     * @throws java.lang.Exception
     */
-    public void removeExternalAssessment(String gradebookUId, String publishedAssessmentId, org.sakaiproject.grading.api.GradingService g)
+    public boolean removeExternalAssessment(String gradebookUId, String publishedAssessmentId, org.sakaiproject.grading.api.GradingService g)
         throws Exception {
 
-        g.removeExternalAssignment(gradebookUId, publishedAssessmentId);
+        if (gradebookUId == null) {
+            log.debug("No gradebook uid, nothing to remove for published assessment {}", publishedAssessmentId);
+            return false;
+        }
+
+        if (g.isExternalAssignmentDefined(gradebookUId, publishedAssessmentId)) {
+            g.removeExternalAssignment(gradebookUId, publishedAssessmentId);
+            return true;
+        }
+
+        log.debug("No external assessment id={} in gradebook uid={}", publishedAssessmentId, gradebookUId);
+        return false;
     }
 
   public boolean isAssignmentDefined(String assessmentTitle,

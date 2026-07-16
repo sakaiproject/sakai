@@ -894,8 +894,7 @@ implements ActionListener
                     log.debug("before gbsHelper.removeGradebook(), isTitleChanged={}, isScoringTypeChanged={}, isCategoryChanged={}", isTitleChanged, isScoringTypeChanged, newCategoryId);
                     gbsHelper.removeExternalAssessment(GradebookFacade.getGradebookUId(), assessment.getPublishedAssessmentId().toString(), g);
                 } catch (Exception e1) {
-                    // Should be the external assessment doesn't exist in GB. So we quiet swallow the exception. Please check the log for the actual error.
-                    log.info("Exception thrown in updateGB():" + e1.getMessage());
+                    log.warn("Failed to remove gradebook item for published assessment {}", assessment.getPublishedAssessmentId(), e1);
                 }
             }
             
@@ -975,7 +974,7 @@ implements ActionListener
                         assessment.getPublishedAssessmentId().toString(), g);
             }
             catch(Exception e){
-                log.warn("*** oh well, looks like there is nothing to remove:"+e.getMessage());
+                log.warn("Failed to remove gradebook item for published assessment {}", assessment.getPublishedAssessmentId(), e);
             }
         }
 		return true;
