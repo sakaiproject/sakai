@@ -52,6 +52,11 @@
                         <artifactId>saxpath</artifactId>
                         <version>1.0-FCS</version>
                 </dependency>
+    <dependency>
+      <groupId>com.sun.activation</groupId>
+      <artifactId>jakarta.activation</artifactId>
+      <scope>test</scope>
+    </dependency>
 	</dependencies>
   <build>
     <resources>
