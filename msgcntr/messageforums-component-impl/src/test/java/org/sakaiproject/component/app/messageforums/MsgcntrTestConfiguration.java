@@ -307,7 +307,7 @@ public class MsgcntrTestConfiguration {
 
     @Bean(name = "org.sakaiproject.memory.api.MemoryService")
     public MemoryService memoryService() {
-        return mock(MemoryService.class);
+        return new org.sakaiproject.memory.mock.MemoryService();
     }
 
     @Bean(name = "org.sakaiproject.thread_local.api.ThreadLocalManager")

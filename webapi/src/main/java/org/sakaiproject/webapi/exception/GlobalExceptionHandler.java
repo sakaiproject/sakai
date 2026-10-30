@@ -13,6 +13,7 @@
  ******************************************************************************/
 package org.sakaiproject.webapi.exception;
 
+import javax.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.server.ResponseStatusException;
+import org.sakaiproject.conversations.api.ConversationsPermissionsException;
 import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.PermissionException;
 import org.sakaiproject.exception.InUseException;
@@ -49,9 +51,29 @@ public class GlobalExceptionHandler {
         return createErrorResponse(HttpStatus.FORBIDDEN, "Access forbidden", ex);
     }
 
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<Object> handleSecurityException(SecurityException ex, WebRequest request) {
+        return createErrorResponse(HttpStatus.FORBIDDEN, "Access forbidden", ex);
+    }
+
+    @ExceptionHandler(ConversationsPermissionsException.class)
+    public ResponseEntity<Object> handleConversationsPermissionsException(ConversationsPermissionsException ex, WebRequest request) {
+        return createErrorResponse(HttpStatus.FORBIDDEN, "Permission denied", ex);
+    }
+
     @ExceptionHandler(PermissionException.class)
     public ResponseEntity<Object> handlePermissionException(PermissionException ex, WebRequest request) {
         return createErrorResponse(HttpStatus.FORBIDDEN, "Permission denied", ex);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Object> handleIllegalArgumentException(IllegalArgumentException ex, WebRequest request) {
+        return createErrorResponse(HttpStatus.BAD_REQUEST, "Invalid request", ex);
+    }
+
+    @ExceptionHandler(EntityNotFoundException.class)
+    public ResponseEntity<Object> handleEntityNotFoundException(EntityNotFoundException ex, WebRequest request) {
+        return createErrorResponse(HttpStatus.NOT_FOUND, "Resource not found", ex);
     }
 
     @ExceptionHandler(IdUnusedException.class)
@@ -95,8 +117,12 @@ public class GlobalExceptionHandler {
         if (ex.getMessage() != null) {
             body.put("detail", ex.getMessage());
         }
-        
-        log.error("WEBAPI {}: {}", message, ex.toString());
+
+        if (status.is4xxClientError()) {
+            log.debug("WEBAPI {}: {}", message, ex.toString());
+        } else {
+            log.error("WEBAPI {}: {}", message, ex.toString());
+        }
         log.debug("WEBAPI full exception", ex);
         return new ResponseEntity<>(body, status);
     }

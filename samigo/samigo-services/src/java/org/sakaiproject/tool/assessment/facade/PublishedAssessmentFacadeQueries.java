@@ -84,6 +84,10 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.orm.hibernate5.HibernateCallback;
 import org.springframework.orm.hibernate5.support.HibernateDaoSupport;
 
+import javax.persistence.Tuple;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -1308,8 +1312,43 @@ public class PublishedAssessmentFacadeQueries extends HibernateDaoSupport implem
 	 * @return
 	 */
 	public List<PublishedAssessmentFacade> getBasicInfoOfAllPublishedAssessments(String orderBy, boolean ascending, final String siteId) {
+        return getBasicInfoOfAllPublishedAssessments(orderBy, ascending, siteId, false);
+    }
 
-		final List<String> groupIds = getSiteGroupIdsForCurrentUser(siteId);
+    @Override
+    public List<PublishedAssessmentFacade> getBasicInfoOfPublishedAssessmentsForAuthor(String siteId) {
+        List<PublishedAssessmentFacade> assessments = getBasicInfoOfAllPublishedAssessments("publishedAssessmentId", true, siteId, true);
+        Map<String, PublishedAssessmentFacade> groupAssessments = assessments.stream()
+            .filter(assessment -> AssessmentAccessControl.RELEASE_TO_SELECTED_GROUPS.equals(assessment.getReleaseTo()))
+            .collect(Collectors.toMap(assessment -> assessment.getPublishedAssessmentId().toString(), assessment -> assessment));
+        if (!groupAssessments.isEmpty()) {
+            Map<String, String> groupsForSite = getGroupsForSite(siteId);
+            Map<String, Map<String, String>> releases = new HashMap<>();
+            groupAssessments.keySet().forEach(id -> releases.put(id, new HashMap<>()));
+            if (!groupsForSite.isEmpty()) {
+                List<Tuple> grants = getHibernateTemplate().execute(session -> {
+                    CriteriaBuilder builder = session.getCriteriaBuilder();
+                    CriteriaQuery<Tuple> query = builder.createTupleQuery();
+                    Root<AuthorizationData> authorization = query.from(AuthorizationData.class);
+                    query.multiselect(authorization.get("qualifierId"), authorization.get("agentIdString"))
+                        .where(builder.equal(authorization.get("functionId"), "TAKE_PUBLISHED_ASSESSMENT"),
+                            authorization.get("qualifierId").in(groupAssessments.keySet()),
+                            authorization.get("agentIdString").in(groupsForSite.keySet()));
+                    return session.createQuery(query).getResultList();
+                });
+                for (Tuple grant : grants) {
+                    String groupId = grant.get(1, String.class);
+                    releases.get(grant.get(0, String.class)).put(groupId, groupsForSite.get(groupId));
+                }
+            }
+            groupAssessments.forEach((id, assessment) -> assessment.setReleaseToGroups(releases.get(id)));
+        }
+        return assessments;
+    }
+
+    private List<PublishedAssessmentFacade> getBasicInfoOfAllPublishedAssessments(
+            String orderBy, boolean ascending, String siteId, boolean forAuthor) {
+        List<String> groupIds = forAuthor ? Collections.emptyList() : getSiteGroupIdsForCurrentUser(siteId);
 		String query = "";
 		if (groupIds.size() > 0) {
 			query = "select distinct new PublishedAssessmentData(p.publishedAssessmentId, p.title, "
@@ -1363,7 +1402,7 @@ public class PublishedAssessmentFacadeQueries extends HibernateDaoSupport implem
             if (groupIds.size() > 0) {
                 q.setParameterList("groupIds", groupIds);
             }
-            q.setParameter("functionId", "TAKE_PUBLISHED_ASSESSMENT");
+            q.setParameter("functionId", forAuthor ? "OWN_PUBLISHED_ASSESSMENT" : "TAKE_PUBLISHED_ASSESSMENT");
             return q.list();
         };
 		List<PublishedAssessmentData> list = getHibernateTemplate().execute(hcb);
@@ -1379,6 +1418,26 @@ public class PublishedAssessmentFacadeQueries extends HibernateDaoSupport implem
 		}
 		return pubList;
 	}
+
+    @Override
+    public Map<Long, String> getPublishedAssessmentAuthors(String siteId) {
+        List<Tuple> rows = getHibernateTemplate().execute(session -> {
+            CriteriaBuilder builder = session.getCriteriaBuilder();
+            CriteriaQuery<Tuple> query = builder.createTupleQuery();
+            Root<PublishedAssessmentData> assessment = query.from(PublishedAssessmentData.class);
+            Root<AuthorizationData> ownership = query.from(AuthorizationData.class);
+            query.multiselect(assessment.get("publishedAssessmentId"), assessment.get("createdBy"))
+                .where(builder.equal(ownership.get("functionId"), "OWN_PUBLISHED_ASSESSMENT"),
+                    builder.equal(ownership.get("agentIdString"), siteId),
+                    builder.equal(ownership.get("qualifierId"), assessment.get("publishedAssessmentId").as(String.class)));
+            return session.createQuery(query).getResultList();
+        });
+        Map<Long, String> authors = new HashMap<>();
+        for (Tuple row : rows) {
+            authors.put(row.get(0, Long.class), row.get(1, String.class));
+        }
+        return authors;
+    }
 
 	// This is for instructors view (author index page)
 	public List<PublishedAssessmentFacade> getBasicInfoOfAllPublishedAssessments2(String sortString, boolean ascending, final String siteAgentId) {

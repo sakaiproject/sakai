@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <beans xmlns="http://www.springframework.org/schema/beans"
+    xmlns:tx="http://www.springframework.org/schema/tx"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-    xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+    xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+                        http://www.springframework.org/schema/tx http://www.springframework.org/schema/tx/spring-tx.xsd">
+
+  <tx:annotation-driven transaction-manager="org.sakaiproject.springframework.orm.hibernate.GlobalTransactionManager"/>
 
    <!-- Use the Sakai session factory, pre-configured, instead of one local to TaskList
         we are adding our HBM files to the Sakai session factory instead of creating
@@ -78,6 +82,14 @@
     <property name="functionManager" ref="org.sakaiproject.authz.api.FunctionManager" />
     <property name="userMessagingService" ref="org.sakaiproject.messaging.api.UserMessagingService" />
     <property name="userNotificationHandler" ref="addLessonsCommentUserNotificationHandler" />
+  </bean>
+
+  <bean id="org.sakaiproject.lessonbuildertool.service.LessonItemService"
+      class="org.sakaiproject.lessonbuildertool.service.LessonItemServiceImpl">
+    <property name="dao" ref="org.sakaiproject.lessonbuildertool.model.SimplePageToolDao"/>
+    <property name="securityService" ref="org.sakaiproject.authz.api.SecurityService"/>
+    <property name="siteService" ref="org.sakaiproject.site.api.SiteService"/>
+    <property name="sessionManager" ref="org.sakaiproject.tool.api.SessionManager"/>
   </bean>
 
 </beans>

@@ -16,7 +16,6 @@ package org.sakaiproject.webapi.controllers;
 import lombok.extern.slf4j.Slf4j;
 
 import org.apache.commons.lang3.StringUtils;
-import org.sakaiproject.authz.api.Member;
 import org.sakaiproject.entity.api.Entity;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.tool.api.Session;
@@ -24,14 +23,12 @@ import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.tasks.api.AssignationType;
-import org.sakaiproject.tasks.api.Task;
 import org.sakaiproject.tasks.api.TaskAssigned;
 import org.sakaiproject.tasks.api.TaskService;
 import org.sakaiproject.tasks.api.UserTaskAdapterBean;
 import org.sakaiproject.user.api.UserDirectoryService;
 import org.sakaiproject.user.api.UserNotDefinedException;
-import org.springframework.beans.BeanUtils;
-import org.springframework.beans.BeansException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
 import org.sakaiproject.exception.IdUnusedException;
@@ -43,19 +40,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import javax.annotation.Resource;
 
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Date;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.sakaiproject.authz.api.SecurityService;
 
@@ -150,73 +142,24 @@ public class TasksController extends AbstractSakaiApiController {
     }
     
     @PostMapping(value = "/tasks", produces = MediaType.APPLICATION_JSON_VALUE)
-    public UserTaskAdapterBean createTask(@RequestBody UserTaskAdapterBean taskTransfer) {
+    public UserTaskAdapterBean createTask(@RequestBody UserTaskAdapterBean taskTransfer) throws IdUnusedException {
 
         checkSakaiSession();
 
-        UserTaskAdapterBean result = taskTransfer;
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmmssSSS");
-        String time = sdf.format(new Date());
-
-        Task task = new Task();
-        BeanUtils.copyProperties(taskTransfer, task);
-        task.setReference("/user/" + taskTransfer.getUserId() + "/" + time);
-        task.setDue(taskTransfer.getDue());
-        task.setSystem(false);
-        String assignationType = taskTransfer.getAssignationType();
-        if (AssignationType.site.name().equals(assignationType)) {
-            try {
-                Site site = siteService.getSite(taskTransfer.getSiteId());
-                Set<String> users = site.getUsersIsAllowed("section.role.student");
-                task = taskService.createTask(task, users, taskTransfer.getPriority());
-                result = UserTaskAdapterBean.from(taskService.createUserTask(task, taskTransfer));
-                taskService.assignTask(task, AssignationType.site, taskTransfer.getSiteId());
-                result.setTaskAssignedTo(getTaskAssignedDescription(task.getId(), site));
-                result.setSiteTitle(site.getTitle());
-            } catch (BeansException | IdUnusedException e) {
-                log.error(e.getMessage(), e);
-            }
-        } else if (AssignationType.group.name().equals(assignationType)) {
-            try {
-                Site site = siteService.getSite(taskTransfer.getSiteId());
-                Set<String> users = new HashSet();
-                List<String> groups = new ArrayList();
-                for (String groupId : taskTransfer.getSelectedGroups()) {
-                    groups.add(groupId);
-                    Group group = site.getGroup(groupId);
-                    Set<Member> members = group.getMembers();
-                    for (Iterator membersIter = members.iterator(); membersIter.hasNext();) {
-                        Member member = (Member) membersIter.next();
-                        users.add(member.getUserId());
-                    }
-                }
-                task = taskService.createTask(task, users, taskTransfer.getPriority());
-                result = UserTaskAdapterBean.from(taskService.createUserTask(task, taskTransfer));
-                taskService.assignTask(task, AssignationType.group, groups);
-                result.setTaskAssignedTo(getTaskAssignedDescription(task.getId(), site));
-                result.setSiteTitle(site.getTitle());
-            } catch (BeansException | IdUnusedException e) {
-                log.error(e.getMessage(), e);
-            }
-        } else {
-            result = UserTaskAdapterBean.from(taskService.createSingleUserTask(taskTransfer));
-        	if (!StringUtils.isEmpty(taskTransfer.getSiteId())) {
-                try {
-                    Site site = siteService.getSite(taskTransfer.getSiteId());
-                    result.setTaskAssignedTo(getTaskAssignedDescription(result.getTaskId(), site));
-                    result.setSiteTitle(site.getTitle());
-                } catch (IdUnusedException e) {
-                    log.error(e.getMessage(), e);
-                }
-            }
+        UserTaskAdapterBean result = UserTaskAdapterBean.from(taskService.createUserAuthoredTask(taskTransfer));
+        if (StringUtils.isNotBlank(result.getSiteId())) {
+            Site site = siteService.getSite(result.getSiteId());
+            result.setTaskAssignedTo(getTaskAssignedDescription(result.getTaskId(), site));
+            result.setSiteTitle(site.getTitle());
         }
-        result.setOwner(taskTransfer.getUserId());
- 
         return result;
     }
 
     @PutMapping(value = "/tasks/{userTaskId}", produces = MediaType.APPLICATION_JSON_VALUE)
-    public UserTaskAdapterBean updateTask(@RequestBody UserTaskAdapterBean taskTransfer ) {
+    public UserTaskAdapterBean updateTask(@PathVariable("userTaskId") Long userTaskId, @RequestBody UserTaskAdapterBean taskTransfer) {
+        if (!userTaskId.equals(taskTransfer.getUserTaskId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
 
         checkSakaiSession();
 
