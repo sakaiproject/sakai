@@ -16,6 +16,7 @@
 
      <import resource="component-components.xml" />
      <import resource="configstore-components.xml" />
+     <import resource="scheduling-components.xml" />
      <import resource="alias-components.xml" />
      <import resource="db-components.xml" />
      <import resource="site-components.xml" />
