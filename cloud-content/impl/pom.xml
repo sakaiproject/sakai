@@ -15,7 +15,7 @@
 
   <properties>
     <deploy.target>components</deploy.target>
-    <minio.version>8.6.0</minio.version>
+    <minio.version>9.0.4</minio.version>
   </properties>
 
   <dependencies>
