@@ -89,8 +89,22 @@ public class SamigoCancellationTestConfiguration extends SakaiTestConfiguration 
         context.setIntegrated(true);
         context.setAgentHelper(new AgentHelperImpl());
         context.setGradebookHelper(new GradebookHelperImpl());
-        context.setGradebookServiceHelper(new GradebookServiceHelperImpl());
+        context.setGradebookServiceHelper(gradebookServiceHelper());
         return context;
+    }
+
+    @Bean(name = "org.sakaiproject.util.api.LocaleService")
+    public org.sakaiproject.util.api.LocaleService localeService() {
+        return mock(org.sakaiproject.util.api.LocaleService.class);
+    }
+
+    @Bean(name = "gradebookServiceHelper")
+    public GradebookServiceHelperImpl gradebookServiceHelper() {
+        // The helper looks its LocaleService up through the ComponentManager when it is constructed.
+        org.sakaiproject.component.cover.ComponentManager.testingMode = true;
+        org.sakaiproject.component.cover.ComponentManager.loadComponent(
+                org.sakaiproject.util.api.LocaleService.class, localeService());
+        return new GradebookServiceHelperImpl();
     }
 
     @Bean
