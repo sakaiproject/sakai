@@ -1419,8 +1419,9 @@ $(document).ready(function () {
       var sectionTitle = $(this).val();
       var collapsibleInput = $('#layout-section-collapsible');
       $('.addSectionTitleText').text(sectionTitle);
-      collapsibleInput.prop('disabled', !sectionTitle);
-      $('#layout-section-start-collapsed').prop('disabled', !sectionTitle);
+      var disabled = !sectionTitle;
+      collapsibleInput.prop('disabled', disabled).closest('label').toggleClass('disabled', disabled);
+      $('#layout-section-start-collapsed').prop('disabled', disabled).closest('label').toggleClass('disabled', disabled);
       if (!sectionTitle) {
         $('span.collapsible-section').hide();
       } else if (collapsibleInput.is(':checked')) {
