@@ -246,7 +246,7 @@ public class GradebookManagerImpl implements GradebookManager, Serializable {
         }
     }
 
-    public Gradebook getGradebookByIdWithHeadingsAndStudents(final Long gradebookId) {
+    public Gradebook getGradebookByIdWithHeadingsAndStudents(final Long gradebookId, final String context) {
         if (gradebookId == null) {
             throw new IllegalArgumentException("Null gradebookId passed to getGradebookByIdWithStudents");
         }
@@ -256,11 +256,13 @@ public class GradebookManagerImpl implements GradebookManager, Serializable {
         Root<GradebookImpl> root = query.from(GradebookImpl.class);
         root.fetch("headings", JoinType.LEFT);
         root.fetch(STUDENTS, JoinType.LEFT);
-        query.select(root).where(cb.equal(root.get(ID), gradebookId));
-        return session.createQuery(query).uniqueResult();
+        query.select(root).where(cb.equal(root.get(ID), gradebookId), cb.equal(root.get(CONTEXT), context));
+        Gradebook gradebook = session.createQuery(query).uniqueResult();
+        // Site IDs must also match exactly when the database uses a case-insensitive collation.
+        return gradebook != null && context.equals(gradebook.getContext()) ? gradebook : null;
     }
 
-    public Gradebook getGradebookByIdWithHeadings(final Long gradebookId) {
+    public Gradebook getGradebookByIdWithHeadings(final Long gradebookId, final String context) {
         if (gradebookId == null) {
             throw new IllegalArgumentException("Null gradebookId passed to getGradebookByIdWithHeadings");
         }
@@ -269,8 +271,10 @@ public class GradebookManagerImpl implements GradebookManager, Serializable {
         CriteriaQuery<GradebookImpl> query = cb.createQuery(GradebookImpl.class);
         Root<GradebookImpl> root = query.from(GradebookImpl.class);
         root.fetch("headings", JoinType.LEFT);
-        query.select(root).where(cb.equal(root.get(ID), gradebookId));
-        return session.createQuery(query).uniqueResult();
+        query.select(root).where(cb.equal(root.get(ID), gradebookId), cb.equal(root.get(CONTEXT), context));
+        Gradebook gradebook = session.createQuery(query).uniqueResult();
+        // Site IDs must also match exactly when the database uses a case-insensitive collation.
+        return gradebook != null && context.equals(gradebook.getContext()) ? gradebook : null;
     }
 
     public StudentGrades getStudentByGBAndUsername(final Gradebook gradebook, final String username) {

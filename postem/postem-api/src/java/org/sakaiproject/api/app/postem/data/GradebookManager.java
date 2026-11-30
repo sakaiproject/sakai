@@ -56,16 +56,18 @@ public interface GradebookManager {
     /**
      * 
      * @param gradebookId
+     * @param context the PostEm site context
      * @return gradebook object with the headings and student data populated
      */
-    public Gradebook getGradebookByIdWithHeadingsAndStudents(final Long gradebookId);
+    public Gradebook getGradebookByIdWithHeadingsAndStudents(final Long gradebookId, final String context);
 
     /**
      * 
      * @param gradebookId
+     * @param context the PostEm site context
      * @return gradebook object with headings populated, not students
      */
-    public Gradebook getGradebookByIdWithHeadings(final Long gradebookId);
+    public Gradebook getGradebookByIdWithHeadings(final Long gradebookId, final String context);
 
     /**
      * Return the StudentGrades object associated with the given gradebook and

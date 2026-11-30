@@ -43,6 +43,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
 @Controller
@@ -84,7 +85,10 @@ public class UploadController {
 
         String userId = sessionManager.getCurrentSessionUserId();
         boolean isGradebookUpdate = gradebookForm.isGradebookUpdate();
-        model.addAttribute("visible", Boolean.toString(postemSakaiService.canUpdateSite()));
+        if (!postemSakaiService.canUpdateSite()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        model.addAttribute("visible", "true");
         final Locale locale = preferencesService.getLocale(userId);
         ToolSession toolSession = sessionManager.getCurrentToolSession();
         Gradebook sessionGradebook = (Gradebook) toolSession.getAttribute("currentGradebook");
@@ -126,6 +130,8 @@ public class UploadController {
             String result = postemSakaiService.processCreate(currentGradebook, isGradebookUpdate);
             //Errors process gradebook
             switch (result) {
+                case PostemToolConstants.PERMISSION_ERROR:
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 case PostemToolConstants.HAS_DUPLICATE_USERNAME:
                     literalErrorMessage = MessageFormat.format(messageSource.getMessage(PostemToolConstants.HAS_DUPLICATE_USERNAME, null, locale),
                         postemSakaiService.getDuplicateUserNames());
@@ -171,10 +177,16 @@ public class UploadController {
     public String createGradebookOk(Model model) {
         log.debug("createGradebookOk");
 
+        if (!postemSakaiService.canUpdateSite()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         ToolSession toolSession = sessionManager.getCurrentToolSession();
         Gradebook gradebook = (Gradebook) toolSession.getAttribute("currentGradebook");
         if (null != gradebook) {
-            postemSakaiService.processCreateOk(gradebook);
+            String result = postemSakaiService.processCreateOk(gradebook);
+            if (PostemToolConstants.PERMISSION_ERROR.equals(result)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
         }
         toolSession.setAttribute("currentGradebook", null);
         toolSession.setAttribute("attachmentId", "");
