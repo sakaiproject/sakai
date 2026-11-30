@@ -36,6 +36,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.Before;
 import org.junit.Test;
 import org.sakaiproject.component.cover.ComponentManager;
+import org.sakaiproject.portal.api.PortalService;
 import org.sakaiproject.search.api.EntityContentProducer;
 import org.sakaiproject.search.api.SearchIndexBuilder;
 import org.sakaiproject.search.api.SearchService;
@@ -83,7 +84,7 @@ public class SearchBeanFiltersTest {
 	}
 
 	private SearchBeanImpl newSearchBean() throws Exception {
-		return new SearchBeanImpl(request, searchService, searchIndexBuilder, siteService, toolManager,
+		return new SearchBeanImpl(request, searchService, searchIndexBuilder, mock(PortalService.class), siteService, toolManager,
 				mock(org.sakaiproject.user.api.UserDirectoryService.class), null, null);
 	}
 
@@ -114,6 +115,27 @@ public class SearchBeanFiltersTest {
 		verify(searchService).search(eq("essay"), eq(List.of(CURRENT_SITE)), isNull(),
 				anyInt(), anyInt(), anyString(), anyString());
 		assertTrue(bean.isScope("SITE"));
+	}
+
+	@Test
+	public void deniedSiteInAWorkspaceSearchesTheWorkspaceOnly() throws Exception {
+		when(request.getParameter("scope")).thenReturn(OTHER_SITE);
+		when(siteService.allowAccessSite(OTHER_SITE)).thenReturn(false);
+		when(siteService.isUserSite(CURRENT_SITE)).thenReturn(true);
+
+		SearchBeanImpl bean = newSearchBean();
+		bean.search();
+
+		verify(searchService).search(eq("essay"), eq(List.of(CURRENT_SITE)), isNull(),
+				anyInt(), anyInt(), anyString(), anyString());
+		assertTrue(bean.isScope("SITE"));
+	}
+
+	@Test
+	public void workspaceDefaultsToAllMySites() throws Exception {
+		when(siteService.isUserSite(CURRENT_SITE)).thenReturn(true);
+
+		assertTrue(newSearchBean().isScope("MINE"));
 	}
 
 	@Test
