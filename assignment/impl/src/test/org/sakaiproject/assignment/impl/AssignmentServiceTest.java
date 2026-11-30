@@ -285,6 +285,26 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
 
 
     @Test
+    public void siteImportCopiesAssignmentWithoutGradebookPreference() {
+        String fromContext = UUID.randomUUID().toString();
+        String toContext = UUID.randomUUID().toString();
+        Assignment source = createNewAssignment(fromContext);
+        source.setTitle("Assignment without Gradebook settings");
+        String destinationRef = AssignmentReferenceReckoner.reckoner().context(toContext).reckon().getReference();
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT, destinationRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT, destinationRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_UPDATE_ASSIGNMENT, destinationRef)).thenReturn(true);
+
+        Map<String, String> ids = ((EntityTransferrer) assignmentService).transferCopyEntities(
+                fromContext, toContext, List.of(source.getId()), List.of(EntityTransferrer.PUBLISH_OPTION), false);
+
+        Assignment copy = assignmentService.getAssignmentsForContext(toContext).iterator().next();
+        Assert.assertEquals("assignment/" + copy.getId(), ids.get("assignment/" + source.getId()));
+        Assert.assertEquals(AssignmentConstants.GRADEBOOK_INTEGRATION_NO,
+                copy.getProperties().get(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK));
+    }
+
+    @Test
     public void AssignmentServiceIsValid() {
         Assert.assertNotNull(assignmentService);
     }
