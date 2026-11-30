@@ -1,8 +1,4 @@
 .#{$namespace}sakai-search {
-  #search {
-    width: 250px;
-    height: 32px;
-  }
   .action-container{
     margin-top: 1em;
   }
@@ -51,10 +47,42 @@
   }
 
   .searchBox {
+    padding: 0.5em 0 1em;
+    border-bottom: 1px solid var(--sakai-border-color);
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5em;
+      max-width: 40rem;
+      margin: 0 auto;
+    }
+  }
+
+  // the search field takes the whole width next to its label, the filters split the row below it
+  .searchBox .sakai-table-searchFilter,
+  .searchFilters {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+  }
+
+  .searchSuggestion {
+    margin-top: 0.5em;
     text-align: center;
-    padding-top: 4px;
-    padding-bottom: 5px;
-    border-bottom:1px solid #000;
+  }
+
+  .searchBox .sakai-table-searchFilter label {
+    margin: 0;
+  }
+
+  .searchFilters {
+    flex-wrap: wrap;
+
+    .form-select {
+      flex: 1 1 12rem;
+      min-width: 0;
+    }
   }
 
   .searchPageContainer {
