@@ -24,6 +24,7 @@ package org.sakaiproject.search.tool;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.text.Collator;
 import java.text.MessageFormat;
 import java.text.SimpleDateFormat;
@@ -36,6 +37,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Properties;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -45,11 +47,14 @@ import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.exception.IdUnusedException;
+import org.sakaiproject.search.api.EntityContentProducer;
+import org.sakaiproject.search.api.SearchIndexBuilder;
 import org.sakaiproject.search.api.SearchList;
 import org.sakaiproject.search.api.SearchResult;
 import org.sakaiproject.search.api.SearchService;
 import org.sakaiproject.search.api.TermFrequency;
 import org.sakaiproject.search.tool.api.SearchBean;
+import org.sakaiproject.search.tool.model.SearchFilterOption;
 import org.sakaiproject.search.tool.model.SearchOutputItem;
 import org.sakaiproject.search.tool.model.SearchPage;
 import org.sakaiproject.search.tool.model.SearchTerm;
@@ -59,6 +64,7 @@ import org.sakaiproject.tool.api.Placement;
 import org.sakaiproject.tool.api.ToolManager;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
+import org.sakaiproject.util.ResourceLoader;
 import org.sakaiproject.util.StringUtil;
 import org.sakaiproject.util.api.FormattedText;
 
@@ -82,6 +88,13 @@ import org.sakaiproject.util.api.FormattedText;
 	 * Where we should be searching (current site, all sites I'm a member of)
 	 */
 	private static final String SEARCH_SCOPE = "scope";
+
+	/**
+	 * The indexed tool to limit the results to
+	 */
+	private static final String SEARCH_TOOL = "tool";
+
+	private static final ResourceLoader rl = new ResourceLoader("org.sakaiproject.search.tool.bundle.Messages");
 	
 	public static enum Scope {SITE, MINE};
 
@@ -100,11 +113,26 @@ import org.sakaiproject.util.api.FormattedText;
 	
 	//private Scope scope = Scope.SITE;
 	private Scope scope = null;
+
+	/**
+	 * Another site the user picked to search instead of the current one
+	 */
+	private String filterSiteId;
+
+	/**
+	 * The indexed tool the results are limited to
+	 */
+	private String filterTool;
+
+	private List<String> indexedTools;
+
+	private List<SearchFilterOption> siteFilterOptions;
 	
 	/**
 	 * The Search Service to use
 	 */
 	private SearchService searchService;
+	private SearchIndexBuilder searchIndexBuilder;
 
 	private SiteService siteService;
 
@@ -212,11 +240,12 @@ import org.sakaiproject.util.api.FormattedText;
 	 * @throws IdUnusedException
 	 *         if there is no current worksite
 	 */
-	public SearchBeanImpl(HttpServletRequest request, SearchService searchService,
+	public SearchBeanImpl(HttpServletRequest request, SearchService searchService, SearchIndexBuilder searchIndexBuilder,
 			SiteService siteService, ToolManager toolManager, UserDirectoryService userDirectoryService, SecurityService securityService, ServerConfigurationService serverConfigurationService) throws IdUnusedException
 	{
 		this.search = request.getParameter(SEARCH_PARAM);
 		this.searchService = searchService;
+		this.searchIndexBuilder = searchIndexBuilder;
 		this.siteService = siteService;
 		this.toolManager = toolManager;
 		this.placementId = this.toolManager.getCurrentPlacement().getId();
@@ -234,17 +263,26 @@ import org.sakaiproject.util.api.FormattedText;
 
 		}
 		currentSite = this.siteService.getSite(this.siteId);
-		try
-		{
-			this.scope = Scope.valueOf(request.getParameter(SEARCH_SCOPE));
+		String scopeParam = request.getParameter(SEARCH_SCOPE);
+		if (StringUtils.isNotBlank(scopeParam)) {
+			try {
+				this.scope = Scope.valueOf(scopeParam);
+			} catch (IllegalArgumentException iae) {
+				// any other scope is a site to search instead of the current one
+				if (siteService.allowAccessSite(scopeParam)) {
+					this.scope = Scope.SITE;
+					if (!scopeParam.equals(this.siteId)) {
+						this.filterSiteId = scopeParam;
+					}
+				} else {
+					log.warn("Invalid Scope Supplied: {}", scopeParam);
+				}
+			}
 		}
-		catch (NullPointerException npe)
-		{}
-		catch (IllegalArgumentException iae)
-		{
-			log.debug(iae.getMessage());
-			log.warn("Invalid Scope Supplied: "+ request.getParameter(SEARCH_SCOPE));
 
+		String toolParam = request.getParameter(SEARCH_TOOL);
+		if (getIndexedTools().contains(toolParam)) {
+			this.filterTool = toolParam;
 		}
 		
 		User user = userDirectoryService.getCurrentUser();
@@ -278,14 +316,14 @@ import org.sakaiproject.util.api.FormattedText;
 	}
 
 	/**
-	 * @see #SearchBeanImpl(HttpServletRequest, SearchService, SiteService, ToolManager)
+	 * @see #SearchBeanImpl(HttpServletRequest, SearchService, SearchIndexBuilder, SiteService, ToolManager, UserDirectoryService, SecurityService, ServerConfigurationService)
 	 */
 	public SearchBeanImpl(HttpServletRequest request, String sortName,
-			String filterName, SearchService searchService,
+			String filterName, SearchService searchService, SearchIndexBuilder searchIndexBuilder,
 			SiteService siteService, ToolManager toolManager,
 			UserDirectoryService userDirectoryService, SecurityService securityService, ServerConfigurationService serverConfigurationService) throws IdUnusedException
 	{
-		this(request, searchService, siteService, toolManager, userDirectoryService, securityService, serverConfigurationService);
+		this(request, searchService, searchIndexBuilder, siteService, toolManager, userDirectoryService, securityService, serverConfigurationService);
 		this.sortName = sortName;
 		this.filterName = filterName;
 	}
@@ -393,10 +431,7 @@ import org.sakaiproject.util.api.FormattedText;
 	
 	public boolean isScope(String scope)
 	{
-		if (this.scope == null)
-			this.scope = getDefaultSearchScope();
-		
-		return this.scope.equals(Scope.valueOf(scope));
+		return filterSiteId == null && getScope().equals(Scope.valueOf(scope));
 	}
 
 
@@ -428,7 +463,12 @@ import org.sakaiproject.util.api.FormattedText;
 	
 	protected List<String> getSearchSites (String[] toolPropertySiteIds) {
 		List<String> l = new ArrayList<String>();
-		
+
+		if (filterSiteId != null) {
+			l.add(filterSiteId);
+			return l;
+		}
+
 		l.add(this.siteId);
 		if (toolPropertySiteIds != null) {
 			String[] searchSiteIds = toolPropertySiteIds;
@@ -513,7 +553,8 @@ import org.sakaiproject.util.api.FormattedText;
 				int searchEnd = searchStart + pagesize;
 				try
 				{
-					searchResults = searchService.search(search, l, null, searchStart,
+					List<String> toolIds = filterTool == null ? null : List.of(filterTool);
+					searchResults = searchService.search(search, l, toolIds, searchStart,
 							searchEnd, filterName, sortName);
 					if (searchResults != null && searchResults.size() < 3) {
 						if ((searchResults.size() > 0 && searchResults.get(0).getScore() < 1)) {
@@ -725,7 +766,7 @@ import org.sakaiproject.util.api.FormattedText;
 				{
 					final String searchURL = "?search="
 							+ URLEncoder.encode(search, "UTF-8") + "&page="
-							+ String.valueOf(cpage)+"&scope=" + this.scope;
+							+ String.valueOf(cpage) + getFilterParams();
 
 					final String name = String.valueOf(cpage + 1);
 					String cssInd = "1";
@@ -813,7 +854,7 @@ import org.sakaiproject.util.api.FormattedText;
 					{
 						try
 						{
-							return formattedText.escapeHtml(sr.getTool(), false);
+							return formattedText.escapeHtml(getToolLabel(sr.getTool()), false);
 						}
 						catch (Exception ex)
 						{
@@ -987,7 +1028,7 @@ import org.sakaiproject.util.api.FormattedText;
 			f = f / divisorTerms;
 			j--;
 			final String weight = String.valueOf(f);
-			final String searchScope = this.scope.name();
+			final String filterParams = getFilterParams();
 			finalTermList.add(new SearchTerm()
 			{
 
@@ -1001,7 +1042,7 @@ import org.sakaiproject.util.api.FormattedText;
 					try
 					{
 						return formattedText
-								.escapeHtml("?panel=Main&search=" + URLEncoder.encode(t.term,"UTF-8")+"&scope=" + searchScope, false);
+								.escapeHtml("?panel=Main&search=" + URLEncoder.encode(t.term,"UTF-8") + filterParams, false);
 					}
 					catch (UnsupportedEncodingException e)
 					{
@@ -1053,14 +1094,12 @@ import org.sakaiproject.util.api.FormattedText;
 			try
 			{
 				return formattedText.escapeHtml(getToolUrl() + "/rss20?search="
-						+ URLEncoder.encode(search, "UTF-8")
-						+ ((scope != null)?"&scope="+ URLEncoder.encode(scope.toString(), "UTF-8"):""), false);
+						+ URLEncoder.encode(search, "UTF-8") + getFilterParams(), false);
 			}
 			catch (UnsupportedEncodingException e)
 			{
 				return formattedText.escapeHtml(getToolUrl() + "/rss20?search="
-						+ URLEncoder.encode(search)
-						+ ((scope != null)?"&scope="+ URLEncoder.encode(scope.toString()):"") , false);
+						+ URLEncoder.encode(search) + getFilterParams(), false);
 			}
 		}
 		else
@@ -1088,6 +1127,62 @@ import org.sakaiproject.util.api.FormattedText;
 
 	private Boolean searchScopeSite = null;
 	
+
+	private Scope getScope() {
+		if (scope == null) {
+			scope = getDefaultSearchScope();
+		}
+		return scope;
+	}
+
+	/**
+	 * @return the scope and tool query parameters, so links keep the current filters
+	 */
+	private String getFilterParams() {
+		String scopeParam = filterSiteId != null ? filterSiteId : getScope().name();
+		String params = "&" + SEARCH_SCOPE + "=" + URLEncoder.encode(scopeParam, StandardCharsets.UTF_8);
+		if (filterTool != null) {
+			params += "&" + SEARCH_TOOL + "=" + URLEncoder.encode(filterTool, StandardCharsets.UTF_8);
+		}
+		return params;
+	}
+
+	/**
+	 * @return the tool names of the registered content producers, which are the tool values in the index
+	 */
+	protected List<String> getIndexedTools() {
+		if (indexedTools == null) {
+			indexedTools = searchIndexBuilder.getContentProducers().stream()
+					.map(EntityContentProducer::getTool)
+					.filter(StringUtils::isNotBlank)
+					.distinct()
+					.collect(Collectors.toList());
+		}
+		return indexedTools;
+	}
+
+	private String getToolLabel(String tool) {
+		return rl.getString("search_tool_" + tool, tool);
+	}
+
+	public List<SearchFilterOption> getToolFilterOptions() {
+		return getIndexedTools().stream()
+				.map(t -> new SearchFilterOption(formattedText.escapeHtml(t, false),
+						formattedText.escapeHtml(getToolLabel(t), false), t.equals(filterTool)))
+				.sorted(Comparator.comparing(SearchFilterOption::getLabel, Collator.getInstance(rl.getLocale())))
+				.collect(Collectors.toList());
+	}
+
+	public List<SearchFilterOption> getSiteFilterOptions() {
+		if (siteFilterOptions == null) {
+			siteFilterOptions = siteService.getSites(SiteService.SelectionType.ACCESS, null, null, null, SiteService.SortType.TITLE_ASC, null).stream()
+					.filter(s -> !s.getId().equals(siteId))
+					.map(s -> new SearchFilterOption(formattedText.escapeHtml(s.getId(), false),
+							formattedText.escapeHtml(s.getTitle(), false), s.getId().equals(filterSiteId)))
+					.collect(Collectors.toList());
+		}
+		return siteFilterOptions;
+	}
 
 	private Scope getDefaultSearchScope() {
 		log.debug("setting default scope!");
@@ -1126,7 +1221,7 @@ import org.sakaiproject.util.api.FormattedText;
 		String searchURL;
 		try {
 			searchURL = "?search="
-				+ URLEncoder.encode(searchTermSuggestion, "UTF-8") + "&scope=" + this.scope;
+				+ URLEncoder.encode(searchTermSuggestion, "UTF-8") + getFilterParams();
 		} catch (UnsupportedEncodingException e) {
 			log.error(e.getMessage(), e);
 			return null;
