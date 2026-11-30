@@ -35,8 +35,10 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,6 +49,7 @@ import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.exception.IdUnusedException;
+import org.sakaiproject.portal.api.PortalService;
 import org.sakaiproject.search.api.EntityContentProducer;
 import org.sakaiproject.search.api.SearchIndexBuilder;
 import org.sakaiproject.search.api.SearchList;
@@ -133,6 +136,7 @@ import org.sakaiproject.util.api.FormattedText;
 	 */
 	private SearchService searchService;
 	private SearchIndexBuilder searchIndexBuilder;
+	private PortalService portalService;
 
 	private SiteService siteService;
 
@@ -241,11 +245,12 @@ import org.sakaiproject.util.api.FormattedText;
 	 *         if there is no current worksite
 	 */
 	public SearchBeanImpl(HttpServletRequest request, SearchService searchService, SearchIndexBuilder searchIndexBuilder,
-			SiteService siteService, ToolManager toolManager, UserDirectoryService userDirectoryService, SecurityService securityService, ServerConfigurationService serverConfigurationService) throws IdUnusedException
+			PortalService portalService, SiteService siteService, ToolManager toolManager, UserDirectoryService userDirectoryService, SecurityService securityService, ServerConfigurationService serverConfigurationService) throws IdUnusedException
 	{
 		this.search = request.getParameter(SEARCH_PARAM);
 		this.searchService = searchService;
 		this.searchIndexBuilder = searchIndexBuilder;
+		this.portalService = portalService;
 		this.siteService = siteService;
 		this.toolManager = toolManager;
 		this.placementId = this.toolManager.getCurrentPlacement().getId();
@@ -268,16 +273,15 @@ import org.sakaiproject.util.api.FormattedText;
 			try {
 				this.scope = Scope.valueOf(scopeParam);
 			} catch (IllegalArgumentException iae) {
-				// any other scope is a site to search instead of the current one
-				if (siteService.allowAccessSite(scopeParam)) {
-					this.scope = Scope.SITE;
-					if (!scopeParam.equals(this.siteId)) {
-						this.filterSiteId = scopeParam;
-					}
-				} else {
-					log.warn("Invalid Scope Supplied: {}", scopeParam);
+				// any other scope is a site to search instead of the current one, when the user can access it
+				this.scope = Scope.SITE;
+				if (!scopeParam.equals(this.siteId) && siteService.allowAccessSite(scopeParam)) {
+					this.filterSiteId = scopeParam;
 				}
 			}
+		}
+		if (this.scope == null) {
+			this.scope = siteService.isUserSite(this.siteId) ? Scope.MINE : Scope.SITE;
 		}
 
 		String toolParam = request.getParameter(SEARCH_TOOL);
@@ -316,14 +320,14 @@ import org.sakaiproject.util.api.FormattedText;
 	}
 
 	/**
-	 * @see #SearchBeanImpl(HttpServletRequest, SearchService, SearchIndexBuilder, SiteService, ToolManager, UserDirectoryService, SecurityService, ServerConfigurationService)
+	 * @see #SearchBeanImpl(HttpServletRequest, SearchService, SearchIndexBuilder, PortalService, SiteService, ToolManager, UserDirectoryService, SecurityService, ServerConfigurationService)
 	 */
 	public SearchBeanImpl(HttpServletRequest request, String sortName,
 			String filterName, SearchService searchService, SearchIndexBuilder searchIndexBuilder,
-			SiteService siteService, ToolManager toolManager,
+			PortalService portalService, SiteService siteService, ToolManager toolManager,
 			UserDirectoryService userDirectoryService, SecurityService securityService, ServerConfigurationService serverConfigurationService) throws IdUnusedException
 	{
-		this(request, searchService, searchIndexBuilder, siteService, toolManager, userDirectoryService, securityService, serverConfigurationService);
+		this(request, searchService, searchIndexBuilder, portalService, siteService, toolManager, userDirectoryService, securityService, serverConfigurationService);
 		this.sortName = sortName;
 		this.filterName = filterName;
 	}
@@ -431,7 +435,7 @@ import org.sakaiproject.util.api.FormattedText;
 	
 	public boolean isScope(String scope)
 	{
-		return filterSiteId == null && getScope().equals(Scope.valueOf(scope));
+		return filterSiteId == null && this.scope == Scope.valueOf(scope);
 	}
 
 
@@ -1128,18 +1132,11 @@ import org.sakaiproject.util.api.FormattedText;
 	private Boolean searchScopeSite = null;
 	
 
-	private Scope getScope() {
-		if (scope == null) {
-			scope = getDefaultSearchScope();
-		}
-		return scope;
-	}
-
 	/**
 	 * @return the scope and tool query parameters, so links keep the current filters
 	 */
 	private String getFilterParams() {
-		String scopeParam = filterSiteId != null ? filterSiteId : getScope().name();
+		String scopeParam = filterSiteId != null ? filterSiteId : scope.name();
 		String params = "&" + SEARCH_SCOPE + "=" + URLEncoder.encode(scopeParam, StandardCharsets.UTF_8);
 		if (filterTool != null) {
 			params += "&" + SEARCH_TOOL + "=" + URLEncoder.encode(filterTool, StandardCharsets.UTF_8);
@@ -1175,28 +1172,26 @@ import org.sakaiproject.util.api.FormattedText;
 
 	public List<SearchFilterOption> getSiteFilterOptions() {
 		if (siteFilterOptions == null) {
-			siteFilterOptions = siteService.getSites(SiteService.SelectionType.ACCESS, null, null, null, SiteService.SortType.TITLE_ASC, null).stream()
-					.filter(s -> !s.getId().equals(siteId))
-					.map(s -> new SearchFilterOption(formattedText.escapeHtml(s.getId(), false),
-							formattedText.escapeHtml(s.getTitle(), false), s.getId().equals(filterSiteId)))
-					.collect(Collectors.toList());
+			// the pinned sites, like the search in the top bar, plus a site picked from a link
+			Set<String> siteIds = new LinkedHashSet<>(portalService.getPinnedSites());
+			if (filterSiteId != null) {
+				siteIds.add(filterSiteId);
+			}
+			siteIds.remove(siteId);
+			siteFilterOptions = new ArrayList<>();
+			for (String id : siteIds) {
+				try {
+					Site site = siteService.getSite(id);
+					siteFilterOptions.add(new SearchFilterOption(formattedText.escapeHtml(id, false),
+							formattedText.escapeHtml(site.getTitle(), false), id.equals(filterSiteId)));
+				} catch (IdUnusedException e) {
+					log.debug("Pinned site {} no longer exists", id);
+				}
+			}
 		}
 		return siteFilterOptions;
 	}
 
-	private Scope getDefaultSearchScope() {
-		log.debug("setting default scope!");
-		String siteId = toolManager.getCurrentPlacement().getContext();
-		if (siteService.isUserSite(siteId)) {
-			log.debug("got scope of Mine");
-			return Scope.MINE;
-		} else {
-			log.debug("got scope of Site");
-			return Scope.SITE;
-		}
-
-		
-	}
 
 	/* (non-Javadoc)
 	 * @see org.sakaiproject.search.tool.api.SearchBean#getCensoredResultCount()
