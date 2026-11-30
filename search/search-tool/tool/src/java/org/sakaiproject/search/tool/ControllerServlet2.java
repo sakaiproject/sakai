@@ -90,8 +90,6 @@ public class ControllerServlet2 extends HttpServlet
 
 	private String inlineMacros;
 
-	private String basePath;
-
 	private String serverUrl;
 
 	@Override
@@ -157,7 +155,6 @@ public class ControllerServlet2 extends HttpServlet
 			}
 		}
 		contentTypes.put("opensearch", "application/opensearchdescription+xml");
-		contentTypes.put("sakai.src", "application/opensearchdescription+xml" );
 		contentTypes.put("rss20", "text/xml" );
 	}
 
@@ -203,23 +200,14 @@ public class ControllerServlet2 extends HttpServlet
 			response.sendRedirect(targetURL);
 			return;
 		}
-		String template = null;
-		if (TITLE_PANEL.equals(request.getParameter(PANEL)))
+		String template = request.getPathInfo();
+		if (template == null || template.length() == 0)
 		{
-			template = "title";
+			template = "index";
 		}
-		else
+		if (template.startsWith("/"))
 		{
-			String path = request.getPathInfo();
-			if (path == null || path.length() == 0)
-			{
-				path = "index";
-			}
-			if (path.startsWith("/"))
-			{
-				path = path.substring(1);
-			}
-			template = path;
+			template = template.substring(1);
 		}
 		log.debug("Path is "+template+" for "+request.getPathInfo());
 		try
@@ -236,7 +224,7 @@ public class ControllerServlet2 extends HttpServlet
 				response.sendRedirect(request.getRequestURL().toString());
 				return;
 			}
-			vc.put("adminModel", searchBeanFactory.newSearchAdminBean(request));
+			vc.put("adminModel", searchAdminBean);
 		}
 		catch (PermissionException e1)
 		{
@@ -277,10 +265,6 @@ public class ControllerServlet2 extends HttpServlet
 		{
 			throw new ServletException("Search Failed ", e);
 		}
-	}
-
-	public void addLocalHeaders(HttpServletRequest request)
-	{
 	}
 
 	/**
