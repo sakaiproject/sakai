@@ -45,6 +45,12 @@ public interface GradebookManager {
 
     public void saveGradebook(Gradebook gradebook);
 
+    /**
+     * Updates the existing gradebook and its student rows using a staged upload.
+     * @return false if the gradebook no longer exists in the upload's site
+     */
+    public boolean replaceGradebook(Gradebook gradebook);
+
     public void updateGrades(Gradebook gradebook, List headings, SortedSet students);
 
     public void updateTemplate(Gradebook gradebook, String template, String fileReference);

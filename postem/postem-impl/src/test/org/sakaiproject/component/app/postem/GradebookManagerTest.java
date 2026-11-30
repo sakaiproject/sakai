@@ -18,6 +18,8 @@ package org.sakaiproject.component.app.postem;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 
@@ -26,6 +28,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.sakaiproject.api.app.postem.data.Gradebook;
 import org.sakaiproject.api.app.postem.data.GradebookManager;
+import org.sakaiproject.api.app.postem.data.StudentGrades;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
@@ -40,7 +43,6 @@ import org.springframework.transaction.annotation.Transactional;
     "hibernate.cache.use_second_level_cache=false",
     "hibernate.current_session_context_class=org.springframework.orm.hibernate5.SpringSessionContext"
 })
-@Transactional
 public class GradebookManagerTest {
 
     @Autowired
@@ -50,6 +52,7 @@ public class GradebookManagerTest {
     private SessionFactory sessionFactory;
 
     @Test
+    @Transactional
     public void gradebookLookupsAreScopedToItsSite() {
         Gradebook gradebook = gradebookManager.createEmptyGradebook("instructor", "course-site");
         gradebook.setTitle("Practice grades");
@@ -66,5 +69,43 @@ public class GradebookManagerTest {
         assertNotNull(headingsOnly);
         assertEquals(List.of("Username", "Practice"), headingsOnly.getHeadings());
         assertEquals(1, gradebookManager.getGradebookByIdWithHeadingsAndStudents(id, "course-site").getStudents().size());
+    }
+
+    @Test
+    public void replacementKeepsTheOriginalOnFailureAndUpdatesItInPlaceOnSuccess() {
+        String site = "replacement-site";
+        Gradebook original = gradebookManager.createEmptyGradebook("instructor", site);
+        original.setTitle("Original");
+        original.setHeadings(List.of("Username", "Original grade"));
+        gradebookManager.createStudentGradesInGradebook("retained", List.of("Old"), original);
+        gradebookManager.createStudentGradesInGradebook("removed", List.of("Old"), original);
+        gradebookManager.saveGradebook(original);
+        Long id = gradebookManager.getGradebookByTitleAndContext("Original", site).getId();
+
+        Gradebook upload = gradebookManager.createEmptyGradebook("instructor", site);
+        upload.setId(id);
+        upload.setTitle("Replacement");
+        upload.setHeadings(List.of("Username", "New grade"));
+        upload.setRelease(true);
+        gradebookManager.createStudentGradesInGradebook("retained", List.of("Updated"), upload);
+        StudentGrades added = gradebookManager.createStudentGradesInGradebook("added", List.of("x".repeat(2001)), upload);
+
+        assertThrows(RuntimeException.class, () -> gradebookManager.replaceGradebook(upload));
+        Gradebook afterFailure = gradebookManager.getGradebookByIdWithHeadingsAndStudents(id, site);
+        assertEquals("Original", afterFailure.getTitle());
+        assertEquals(List.of("Username", "Original grade"), afterFailure.getHeadings());
+        assertEquals(List.of("Old"), afterFailure.studentGrades("retained").getGrades());
+        assertNotNull(afterFailure.studentGrades("removed"));
+        assertNull(afterFailure.studentGrades("added"));
+
+        added.setGrades(List.of("New"));
+        assertTrue(gradebookManager.replaceGradebook(upload));
+        Gradebook afterSuccess = gradebookManager.getGradebookByIdWithHeadingsAndStudents(id, site);
+        assertEquals("Replacement", afterSuccess.getTitle());
+        assertEquals(List.of("Username", "New grade"), afterSuccess.getHeadings());
+        assertTrue(afterSuccess.getRelease());
+        assertEquals(List.of("Updated"), afterSuccess.studentGrades("retained").getGrades());
+        assertEquals(List.of("New"), afterSuccess.studentGrades("added").getGrades());
+        assertNull(afterSuccess.studentGrades("removed"));
     }
 }

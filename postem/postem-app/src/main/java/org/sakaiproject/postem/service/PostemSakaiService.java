@@ -394,14 +394,6 @@ public class PostemSakaiService  {
         currentGradebook.setLastUpdated(new Timestamp(new Date().getTime()));
         currentGradebook.setLastUpdater(sessionManager.getCurrentSessionUserId());
 
-        if (isGradebookUpdate) {
-            String resultDelete = processDelete(currentGradebook.getId());
-            if (resultDelete.equals(PostemToolConstants.RESULT_KO)) {
-                return PostemToolConstants.CSV_DELETE_FAIL;
-            }
-            currentGradebook.setId(null);
-        }
-
         return PostemToolConstants.RESULT_OK;
     }
 
@@ -594,12 +586,16 @@ public class PostemSakaiService  {
     }
 
     public String processCreateOk(Gradebook currentGradebook) {
-        if (currentGradebook == null || !canUpdateSite() || currentGradebook.getId() != null
+        if (currentGradebook == null || !canUpdateSite()
                 || !getCurrentSiteId().equals(currentGradebook.getContext())) {
             return PostemToolConstants.PERMISSION_ERROR;
         }
         try {
-            gradebookManager.saveGradebook(currentGradebook);
+            if (currentGradebook.getId() == null) {
+                gradebookManager.saveGradebook(currentGradebook);
+            } else if (!gradebookManager.replaceGradebook(currentGradebook)) {
+                return PostemToolConstants.PERMISSION_ERROR;
+            }
         } catch (Exception e) {
             log.warn("processCreateOk, {}", e.toString());
             return PostemToolConstants.RESULT_KO;

@@ -23,8 +23,10 @@ package org.sakaiproject.component.app.postem;
 
 import java.io.Serializable;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
@@ -204,6 +206,47 @@ public class GradebookManagerImpl implements GradebookManager, Serializable {
         } else {
             sessionFactory.getCurrentSession().merge(gradebook);
         }
+    }
+
+    @Override
+    public boolean replaceGradebook(Gradebook upload) {
+        Gradebook existing = getGradebookByIdWithHeadingsAndStudents(upload.getId(), upload.getContext());
+        if (existing == null) {
+            return false;
+        }
+
+        existing.setTitle(upload.getTitle());
+        existing.setReleased(upload.getReleased());
+        existing.setFileReference(upload.getFileReference());
+        existing.setLastUpdater(upload.getLastUpdater());
+        existing.setLastUpdated(upload.getLastUpdated());
+        existing.getHeadings().clear();
+        existing.getHeadings().addAll(upload.getHeadings());
+
+        Map<String, StudentGrades> previousRows = new HashMap<>();
+        for (Object row : existing.getStudents()) {
+            StudentGrades student = (StudentGrades) row;
+            previousRows.put(student.getUsername(), student);
+        }
+
+        for (Object row : upload.getStudents()) {
+            StudentGrades uploadedStudent = (StudentGrades) row;
+            StudentGrades student = previousRows.remove(uploadedStudent.getUsername());
+            if (student == null) {
+                createStudentGradesInGradebook(uploadedStudent.getUsername(), uploadedStudent.getGrades(), existing);
+            } else {
+                student.getGrades().clear();
+                student.getGrades().addAll(uploadedStudent.getGrades());
+                student.setLastChecked(null);
+            }
+        }
+
+        Session session = sessionFactory.getCurrentSession();
+        for (StudentGrades student : previousRows.values()) {
+            existing.getStudents().remove(student);
+            session.remove(student);
+        }
+        return true;
     }
 
     public void updateGrades(Gradebook gradebook, List headings, SortedSet students) {
