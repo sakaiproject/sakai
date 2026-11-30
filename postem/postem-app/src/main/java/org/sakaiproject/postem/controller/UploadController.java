@@ -168,14 +168,18 @@ public class UploadController {
         }
         ToolSession toolSession = sessionManager.getCurrentToolSession();
         Gradebook gradebook = (Gradebook) toolSession.getAttribute("currentGradebook");
-        if (null != gradebook) {
-            String result = postemSakaiService.processCreateOk(gradebook);
-            if (PostemToolConstants.PERMISSION_ERROR.equals(result)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-            }
-            if (PostemToolConstants.RESULT_KO.equals(result)) {
-                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
-            }
+        if (gradebook == null) {
+            Locale locale = preferencesService.getLocale(sessionManager.getCurrentSessionUserId());
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                messageSource.getMessage("preview_expired", null, locale));
+        }
+
+        String result = postemSakaiService.processCreateOk(gradebook);
+        if (PostemToolConstants.PERMISSION_ERROR.equals(result)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (PostemToolConstants.RESULT_KO.equals(result)) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
         }
         toolSession.setAttribute("currentGradebook", null);
         toolSession.setAttribute("attachmentId", "");
