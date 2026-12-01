@@ -283,6 +283,53 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         Assert.assertEquals(storedTitle, assignmentService.getAssignment(source.getId()).getTitle());
     }
 
+    @Test
+    public void transferCopyEntitiesPreservesVisibleDate() throws Exception {
+        String fromContext = UUID.randomUUID().toString();
+        String toContext = UUID.randomUUID().toString();
+        for (String context : List.of(fromContext, toContext)) {
+            String contextRef = AssignmentReferenceReckoner.reckoner().context(context).reckon().getReference();
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT, contextRef)).thenReturn(true);
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT, contextRef)).thenReturn(true);
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_UPDATE_ASSIGNMENT, contextRef)).thenReturn(true);
+        }
+
+        Instant visibleDate = Instant.now().minus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        Instant openDate = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+
+        Assignment withVisibleDate = createNewAssignment(fromContext);
+        withVisibleDate.setTitle("With visible date");
+        withVisibleDate.setVisibleDate(visibleDate);
+        withVisibleDate.setOpenDate(openDate);
+        withVisibleDate.setDueDate(Instant.now().plus(2, ChronoUnit.DAYS));
+        withVisibleDate.setCloseDate(Instant.now().plus(3, ChronoUnit.DAYS));
+        withVisibleDate.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, AssignmentConstants.GRADEBOOK_INTEGRATION_NO);
+        assignmentService.updateAssignment(withVisibleDate);
+
+        Assignment withoutVisibleDate = createNewAssignment(fromContext);
+        withoutVisibleDate.setTitle("Without visible date");
+        withoutVisibleDate.setVisibleDate(null);
+        withoutVisibleDate.setOpenDate(openDate);
+        withoutVisibleDate.setDueDate(Instant.now().plus(2, ChronoUnit.DAYS));
+        withoutVisibleDate.setCloseDate(Instant.now().plus(3, ChronoUnit.DAYS));
+        withoutVisibleDate.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, AssignmentConstants.GRADEBOOK_INTEGRATION_NO);
+        assignmentService.updateAssignment(withoutVisibleDate);
+
+        ((EntityTransferrer) assignmentService).transferCopyEntities(fromContext, toContext,
+                List.of(withVisibleDate.getId(), withoutVisibleDate.getId()), null);
+
+        Map<String, Assignment> copies = assignmentService.getAssignmentsForContext(toContext).stream()
+                .collect(Collectors.toMap(Assignment::getTitle, a -> a));
+        Assert.assertEquals(2, copies.size());
+
+        Assignment copyWithVisibleDate = copies.get("With visible date");
+        Assert.assertEquals(visibleDate, copyWithVisibleDate.getVisibleDate());
+        Assert.assertEquals(openDate, copyWithVisibleDate.getOpenDate());
+        Assert.assertNotEquals(copyWithVisibleDate.getOpenDate(), copyWithVisibleDate.getVisibleDate());
+
+        Assert.assertNull(copies.get("Without visible date").getVisibleDate());
+    }
+
 
     @Test
     public void AssignmentServiceIsValid() {

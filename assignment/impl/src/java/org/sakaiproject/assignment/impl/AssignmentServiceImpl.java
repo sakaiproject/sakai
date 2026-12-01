@@ -5535,6 +5535,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                     nAssignment.setDropDeadDate(oAssignment.getDropDeadDate());
                     nAssignment.setDueDate(oAssignment.getDueDate());
                     nAssignment.setOpenDate(oAssignment.getOpenDate());
+                    nAssignment.setVisibleDate(oAssignment.getVisibleDate());
                     nAssignment.setHideDueDate(oAssignment.getHideDueDate());
 
                     nAssignment.setPosition(oAssignment.getPosition());
