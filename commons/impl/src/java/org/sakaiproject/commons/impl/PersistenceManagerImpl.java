@@ -66,6 +66,7 @@ public class PersistenceManagerImpl implements PersistenceManager {
     private static final String COMMONS_INSERT = "INSERT INTO COMMONS_COMMONS VALUES(?,?,?)";
     private static final String COMMENT_SELECT = "SELECT * FROM COMMONS_COMMENT WHERE ID = ?";
     private static final String COMMENTS_SELECT = "SELECT * FROM COMMONS_COMMENT WHERE POST_ID = ? ORDER BY CREATED_DATE ASC";
+    private static final String COMMENT_IDS_SELECT = "SELECT ID FROM COMMONS_COMMENT WHERE POST_ID = ?";
     private static final String COMMENT_INSERT = "INSERT INTO COMMONS_COMMENT VALUES(?,?,?,?,?,?)";
     private static final String COMMENT_UPDATE = "UPDATE COMMONS_COMMENT SET CONTENT = ?, MODIFIED_DATE = ? WHERE ID = ?";
     private static final String COMMENT_DELETE = "DELETE FROM COMMONS_COMMENT WHERE ID = ?";
@@ -257,6 +258,16 @@ public class PersistenceManagerImpl implements PersistenceManager {
             public void run() {
 
                 Object[] params = new Object [] { post.getId() };
+                List<String> commentIds = sqlService.dbRead(COMMENT_IDS_SELECT, params, new SqlReader<String>() {
+                    public String readSqlResultRecord(ResultSet result) {
+                        try {
+                            return result.getString("ID");
+                        } catch (SQLException sqle) {
+                            throw new IllegalStateException("Failed to read comment ID while deleting post '" + post.getId() + "'", sqle);
+                        }
+                    }
+                });
+                commentIds.forEach(commentId -> sqlService.dbWrite(LIKES_DELETE, new Object[] { commentId }));
                 sqlService.dbWrite(COMMENTS_DELETE, params);
                 sqlService.dbWrite(LIKES_DELETE, params);
                 sqlService.dbWrite(COMMONS_POST_DELETE, params);

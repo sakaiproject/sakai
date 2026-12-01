@@ -175,7 +175,8 @@ public class CommonsSecurityManagerImpl implements CommonsSecurityManager {
         if (site != null) {
             String siteReference = siteService.siteReference(post.getSiteId());
             if (CommonsConstants.ASSIGNMENT.equals(post.getEmbedder())) {
-                return securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT_SUBMISSION, siteReference);
+                return securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT_SUBMISSION, siteReference)
+                        || securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT, siteReference);
             }
             return securityService.unlock(CommonsFunctions.POST_READ_ANY, siteReference);
         } else {

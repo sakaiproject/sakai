@@ -277,7 +277,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     public ActionReturn handleLikePost(Map<String, Object> params){
         String userId = getCheckedUser();
         String postId = (String) params.get("postId");
-        getReadablePost(postId, false);
+        getReadableVoteParent(postId);
         commonsManager.likePost(postId, userId);
         return new ActionReturn("SUCCESS");
     }
@@ -285,7 +285,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     @EntityCustomAction(action = "countLikes", viewKey = EntityView.VIEW_LIST)
     public int countPostLikes(Map<String, Object> params){
         String postId = (String) params.get("postId");
-        getReadablePost(postId, false);
+        getReadableVoteParent(postId);
         return commonsManager.countPostLikes(postId);
     }
 
@@ -293,7 +293,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     public int doesUserLike(Map<String, Object> params){
         String userId = getCheckedUser();
         String postId = (String) params.get("postId");
-        getReadablePost(postId, false);
+        getReadableVoteParent(postId);
         return commonsManager.doesUserLike(postId, userId);
     }
 
@@ -307,7 +307,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     @EntityCustomAction(action = "postLikes", viewKey = EntityView.VIEW_LIST)
     public List<String> getAllPostLikes(Map<String, Object> params){
         String postId = (String) params.get("postId");
-        getReadablePost(postId, false);
+        getReadableVoteParent(postId);
         List<PostLike> allLikes = commonsManager.getAllPostLikes(postId);
         List<String> names = new ArrayList<>();
         for(PostLike like: allLikes){
@@ -332,7 +332,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
         Optional<Comment> deletedComment = executeManagerCall(() -> commonsManager.deleteComment(commentId));
         if (deletedComment.isPresent()) {
             Comment comment = deletedComment.get();
-            Post post = getExistingPost(comment.getPostId());
+            Post post = comment.getPost();
             String reference = CommonsManager.REFERENCE_ROOT + "/" + post.getCommonsId() + "/posts/" + post.getId() + "/comments/" + commentId;
             sakaiProxy.postEvent(CommonsEvents.COMMENT_DELETED, reference, post.getSiteId());
             return new ActionReturn("SUCCESS");
@@ -480,6 +480,28 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
 
         return commonsManager.getPost(postId, false).orElseThrow(() ->
                 new EntityException("No post with id '" + postId + "'", "", HttpServletResponse.SC_NOT_FOUND));
+    }
+
+    private Post getReadableVoteParent(String id) {
+
+        getCheckedUser();
+        if (StringUtils.isBlank(id)) {
+            throw new EntityException("You must supply a postId", "", HttpServletResponse.SC_BAD_REQUEST);
+        }
+
+        Optional<Post> post = commonsManager.getPost(id, false);
+        if (post.isPresent()) {
+            if (!commonsSecurityManager.canCurrentUserReadPost(post.get())) {
+                throw new EntityException("You do not have permission to read this post", "", HttpServletResponse.SC_FORBIDDEN);
+            }
+            return post.get();
+        }
+
+        Optional<Comment> comment = commonsManager.getComment(id);
+        if (comment.isEmpty()) {
+            throw new EntityException("No post or comment with id '" + id + "'", "", HttpServletResponse.SC_NOT_FOUND);
+        }
+        return getReadablePost(comment.get().getPostId(), false);
     }
 
     private <T> T executeManagerCall(Supplier<T> action) {

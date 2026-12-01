@@ -329,6 +329,7 @@ commons.utils = {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
             body,
+            signal: AbortSignal.timeout(commons.AJAX_TIMEOUT),
         }).then(response => {
             if (!response.ok) {
                 throw new Error(`${response.status} ${response.statusText}`);
@@ -351,6 +352,7 @@ commons.utils = {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
             body,
+            signal: AbortSignal.timeout(commons.AJAX_TIMEOUT),
         }).then(response => {
             if (!response.ok) {
                 throw new Error(`${response.status} ${response.statusText}`);

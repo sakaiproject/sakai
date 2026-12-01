@@ -270,6 +270,7 @@ public class CommonsManagerImpl implements CommonsManager {
             if (!commonsSecurityManager.canCurrentUserDeleteComment(comment, post)) {
                 throw new SecurityException("Current user cannot delete comment with id '" + commentId + "'");
             }
+            comment.setPost(post);
             if (persistenceManager.deleteComment(commentId)) {
                 List<String> contextIds = new ArrayList();
                 contextIds.add(post.getCommonsId());
@@ -384,12 +385,17 @@ public class CommonsManagerImpl implements CommonsManager {
 
             Post post = new Post();
             post.fromXml(postElement);
+            post.setCommonsId(siteId);
             post.setSiteId(siteId);
+            post.setEmbedder(CommonsConstants.SITE);
 
-            savePost(post);
+            Post savedPost = savePost(post);
+            if (savedPost == null) {
+                continue;
+            }
 
             for (Comment comment : post.getComments()) {
-                comment.setPostId(post.getId());
+                comment.setPostId(savedPost.getId());
                 saveComment(comment);
             }
 
