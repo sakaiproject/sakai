@@ -105,9 +105,10 @@ class MessagesTest extends SakaiUiTestBase {
         Locator messageSubject = page.getByRole(AriaRole.TABLE)
             .getByText(subject, new Locator.GetByTextOptions().setExact(true));
         assertThat(messageSubject).hasCSS("font-weight", "700");
-        Locator search = page.locator("[id='prefs_pvt_form:search_text']");
-        search.fill(subject);
-        search.press("Enter");
+        sakai.waitForPortalFocus();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Search options")).click();
+        page.locator("[id='prefs_pvt_form:search_text']").fill(subject);
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Search").setExact(true)).click();
         assertThat(page).hasURL(Pattern.compile("/privateMsg/pvtMsgEx$"));
         assertThat(messageSubject).hasCSS("font-weight", "700");
         messageSubject.click();
