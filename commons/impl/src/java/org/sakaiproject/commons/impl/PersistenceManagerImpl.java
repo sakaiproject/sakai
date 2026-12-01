@@ -80,6 +80,7 @@ public class PersistenceManagerImpl implements PersistenceManager {
     private static final String LIKES_FOR_POST = "SELECT * FROM COMMONS_LIKE WHERE POST_ID = ? AND VOTE = 1";
     private static final String COMMONS_POST_DELETE = "DELETE FROM COMMONS_COMMONS_POST WHERE POST_ID = ?";
     private static final String COMMENTS_DELETE = "DELETE FROM COMMONS_COMMENT WHERE POST_ID = ?";
+    private static final String LIKES_DELETE = "DELETE FROM COMMONS_LIKE WHERE POST_ID = ?";
 
     private SakaiProxy sakaiProxy;
     private ServerConfigurationService serverConfigurationService;
@@ -257,6 +258,7 @@ public class PersistenceManagerImpl implements PersistenceManager {
 
                 Object[] params = new Object [] { post.getId() };
                 sqlService.dbWrite(COMMENTS_DELETE, params);
+                sqlService.dbWrite(LIKES_DELETE, params);
                 sqlService.dbWrite(COMMONS_POST_DELETE, params);
                 sqlService.dbWrite(POST_DELETE, params);
             }

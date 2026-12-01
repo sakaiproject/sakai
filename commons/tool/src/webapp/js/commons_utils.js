@@ -108,7 +108,7 @@ commons.utils = {
         }
         const commentToDelete = $('#commons-comment-' + commentId);
 
-        commons.utils.deleteComment(postId, commentId, function () {
+        commons.utils.deleteComment(commentId, function () {
 
                 commentToDelete.remove();
                 const comments = $('#commons-comments-' + postId + ' .commons-comment');
@@ -322,20 +322,20 @@ commons.utils = {
             commons.utils.getPostLikerNames(postId);
         });
     },
-    deleteComment: function (postId, commentId, callback) {
+    deleteComment: function (commentId, callback) {
 
-        var commentCreatorId = document.getElementById('commons-comment-' + commentId).dataset.creatorId;
-        var postCreatorId = document.getElementById('commons-post-' + postId).dataset.creatorId;
-
-        var url = '/direct/commons/deleteComment?siteId=' + commons.siteId + '&commonsId=' + commons.commonsId
-                        + '&postId=' + postId + '&embedder=' + commons.embedder + '&commentId=' + commentId 
-                        + '&commentCreatorId=' + commentCreatorId + '&postCreatorId=' + postCreatorId;
-
-        $.ajax( { url: url, timeout: commons.AJAX_TIMEOUT })
-        .done(function (text, status) {
+        const body = new URLSearchParams({ commentId });
+        fetch('/direct/commons/deleteComment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body,
+        }).then(response => {
+            if (!response.ok) {
+                throw new Error(`${response.status} ${response.statusText}`);
+            }
             callback();
-        }).fail(function (xmlHttpRequest, textStatus, error) {
-            alert("Failed to delete comment. Status: " + textStatus + ". Error: " + error);
+        }).catch(error => {
+            alert(`Failed to delete comment. Error: ${error.message}`);
         });
 
         return false;
@@ -346,13 +346,18 @@ commons.utils = {
             return false;
         }
 
-        $.ajax({
-            url: '/direct/commons/deletePost?postId=' + postId + '&siteId=' + commons.siteId + '&commonsId=' + commons.commonsId,
-            timeout: commons.AJAX_TIMEOUT
-        }).done(function (text, status) {
+        const body = new URLSearchParams({ postId });
+        fetch('/direct/commons/deletePost', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body,
+        }).then(response => {
+            if (!response.ok) {
+                throw new Error(`${response.status} ${response.statusText}`);
+            }
             callback();
-        }).fail(function (xmlHttpRequest, textStatus, error) {
-            alert("Failed to delete post. Status: " + textStatus + ". Error: " + error);
+        }).catch(error => {
+            alert(`Failed to delete post. Error: ${error.message}`);
         });
 
         return false;

@@ -15,23 +15,26 @@
  */
 package org.sakaiproject.commons.tool.entityprovider;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.fileupload2.core.FileItem;
-import org.apache.commons.text.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.sakaiproject.commons.api.CommonsEvents;
+import org.sakaiproject.commons.api.CommonsFunctions;
 import org.sakaiproject.commons.api.CommonsManager;
 import org.sakaiproject.commons.api.CommonsSecurityManager;
-import org.sakaiproject.commons.api.PostReferenceFactory;
 import org.sakaiproject.commons.api.QueryBean;
 import org.sakaiproject.commons.api.SakaiProxy;
 import org.sakaiproject.commons.api.datamodel.Comment;
@@ -179,23 +182,15 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     @EntityCustomAction(action = "post", viewKey = EntityView.VIEW_LIST)
     public ActionReturn getPost(EntityView view, Map<String, Object> params) {
 
-        String userId = getCheckedUser();
-
         String postId = (String) params.get("postId");
 
         if (StringUtils.isBlank(postId)) {
             throw new EntityException("You must supply a postId" , "", HttpServletResponse.SC_BAD_REQUEST);
         }
 
-        Optional<Post> opPost = commonsManager.getPost(postId, true);
-
-        if (opPost.isPresent()) {
-            Post post = opPost.get();
-            post.setNumberOfLikes(commonsManager.countPostLikes(post.getId()));
-            return new ActionReturn(post);
-        } else {
-            throw new EntityException("No post with id '" + postId + "'" , "", HttpServletResponse.SC_NOT_FOUND);
-        }
+        Post post = getReadablePost(postId, true);
+        post.setNumberOfLikes(commonsManager.countPostLikes(post.getId()));
+        return new ActionReturn(post);
     }
 
     @EntityCustomAction(action = "savePost", viewKey = EntityView.VIEW_NEW)
@@ -219,12 +214,12 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
 
         String id = (String) params.get("id");
 
-        boolean isNew = "".equals(id);
+        boolean isNew = StringUtils.isBlank(id);
 
         Post post = new Post();
 
         if (!isNew) {
-            post = commonsManager.getPost(id, false).get();
+            post = getExistingPost(id);
             post.setContent(content);
         } else {
             post.setCreatorId(userId);
@@ -235,7 +230,8 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
             post.setPriority(priority);
         }
 
-        Post createdOrUpdatedPost = commonsManager.savePost(post);
+        Post postToSave = post;
+        Post createdOrUpdatedPost = executeManagerCall(() -> commonsManager.savePost(postToSave));
         if (createdOrUpdatedPost != null) {
             if (isNew) {
                 sakaiProxy.postEvent(CommonsEvents.POST_CREATED,
@@ -251,11 +247,11 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
             }
             return new ActionReturn(createdOrUpdatedPost);
         } else {
-            return new ActionReturn("FAIL");
+            throw new EntityException("Failed to save post", "", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
 
-    @EntityCustomAction(action = "deletePost", viewKey = EntityView.VIEW_LIST)
+    @EntityCustomAction(action = "deletePost", viewKey = EntityView.VIEW_NEW)
     public ActionReturn handleDeletePost(Map<String, Object> params) {
 
         log.debug("handleDeletePost");
@@ -263,21 +259,17 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
         getCheckedUser();
 
         String postId = (String) params.get("postId");
-        String commonsId = (String) params.get("commonsId");
-        String siteId = (String) params.get("siteId");
-        if (StringUtils.isBlank(postId) || StringUtils.isBlank(commonsId) || StringUtils.isBlank(siteId)) {
-            throw new EntityException("You must supply a postId, a commonsId and a siteId."
-                                                , "", HttpServletResponse.SC_BAD_REQUEST);
+        if (StringUtils.isBlank(postId)) {
+            throw new EntityException("You must supply a postId", "", HttpServletResponse.SC_BAD_REQUEST);
         }
 
-        if (commonsManager.deletePost(postId)) {
-            String reference = PostReferenceFactory.getReference(commonsId, postId);
-            sakaiProxy.postEvent(CommonsEvents.POST_DELETED,
-                                    reference,
-                                    siteId);
+        Optional<Post> deletedPost = executeManagerCall(() -> commonsManager.deletePost(postId));
+        if (deletedPost.isPresent()) {
+            Post post = deletedPost.get();
+            sakaiProxy.postEvent(CommonsEvents.POST_DELETED, post.getReference(), post.getSiteId());
             return new ActionReturn("SUCCESS");
         } else {
-            return new ActionReturn("FAIL");
+            throw new EntityException("Failed to delete post", "", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -285,6 +277,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     public ActionReturn handleLikePost(Map<String, Object> params){
         String userId = getCheckedUser();
         String postId = (String) params.get("postId");
+        getReadablePost(postId, false);
         commonsManager.likePost(postId, userId);
         return new ActionReturn("SUCCESS");
     }
@@ -292,6 +285,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     @EntityCustomAction(action = "countLikes", viewKey = EntityView.VIEW_LIST)
     public int countPostLikes(Map<String, Object> params){
         String postId = (String) params.get("postId");
+        getReadablePost(postId, false);
         return commonsManager.countPostLikes(postId);
     }
 
@@ -299,6 +293,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     public int doesUserLike(Map<String, Object> params){
         String userId = getCheckedUser();
         String postId = (String) params.get("postId");
+        getReadablePost(postId, false);
         return commonsManager.doesUserLike(postId, userId);
     }
 
@@ -312,6 +307,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     @EntityCustomAction(action = "postLikes", viewKey = EntityView.VIEW_LIST)
     public List<String> getAllPostLikes(Map<String, Object> params){
         String postId = (String) params.get("postId");
+        getReadablePost(postId, false);
         List<PostLike> allLikes = commonsManager.getAllPostLikes(postId);
         List<String> names = new ArrayList<>();
         for(PostLike like: allLikes){
@@ -320,34 +316,28 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
         return names;
     }
 
-    @EntityCustomAction(action = "deleteComment", viewKey = EntityView.VIEW_LIST)
+    @EntityCustomAction(action = "deleteComment", viewKey = EntityView.VIEW_NEW)
     public ActionReturn handleDeleteComment(Map<String, Object> params) {
 
         log.debug("handleDeleteComment");
 
         getCheckedUser();
 
-        String siteId = (String) params.get("siteId");
-        String commonsId = (String) params.get("commonsId");
-        String postId = (String) params.get("postId");
-        String embedder = (String) params.get("embedder");
         String commentId = (String) params.get("commentId");
-        String commentCreatorId = (String) params.get("commentCreatorId");
-        String postCreatorId = (String) params.get("postCreatorId");
 
-        if (StringUtils.isBlank(siteId) || StringUtils.isBlank(commonsId) || StringUtils.isBlank(postId)
-                || StringUtils.isBlank(embedder) || StringUtils.isBlank(commentId)
-                || StringUtils.isBlank(commentCreatorId) || StringUtils.isBlank(postCreatorId)) {
-            throw new EntityException("You must supply siteId, commonsId, postId, embedder, commentId, commentCreatorId and postCreatorId"
-                                                , "", HttpServletResponse.SC_BAD_REQUEST);
+        if (StringUtils.isBlank(commentId)) {
+            throw new EntityException("You must supply a commentId", "", HttpServletResponse.SC_BAD_REQUEST);
         }
 
-        if (commonsManager.deleteComment(siteId, commonsId, embedder, commentId, commentCreatorId, postCreatorId)) {
-            String reference = CommonsManager.REFERENCE_ROOT + "/" + commonsId + "/posts/" + postId + "/comments/" + commentId;
-            sakaiProxy.postEvent(CommonsEvents.COMMENT_DELETED, reference, siteId);
+        Optional<Comment> deletedComment = executeManagerCall(() -> commonsManager.deleteComment(commentId));
+        if (deletedComment.isPresent()) {
+            Comment comment = deletedComment.get();
+            Post post = getExistingPost(comment.getPostId());
+            String reference = CommonsManager.REFERENCE_ROOT + "/" + post.getCommonsId() + "/posts/" + post.getId() + "/comments/" + commentId;
+            sakaiProxy.postEvent(CommonsEvents.COMMENT_DELETED, reference, post.getSiteId());
             return new ActionReturn("SUCCESS");
         } else {
-            return new ActionReturn("FAIL");
+            throw new EntityException("Failed to delete comment", "", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -360,11 +350,9 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
 
         String postId = (String) params.get("postId");
         String content = (String) params.get("content");
-        String commonsId = (String) params.get("commonsId");
-        String siteId = (String) params.get("siteId");
 
-        if (StringUtils.isBlank(content) || StringUtils.isBlank(commonsId) || StringUtils.isBlank(postId) || StringUtils.isBlank(siteId)) {
-            throw new EntityException("You must supply a commonsId, siteId, postId and some content"
+        if (StringUtils.isBlank(content) || StringUtils.isBlank(postId)) {
+            throw new EntityException("You must supply a postId and some content"
                                                 , "", HttpServletResponse.SC_BAD_REQUEST);
         }
 
@@ -376,21 +364,20 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
         comment.setCreatorId(userId);
         comment.setContent(content);
 
-        content = escape(content);
-
         boolean isNew = StringUtils.isBlank(comment.getId());
 
-        Comment savedComment = commonsManager.saveComment(commonsId, comment);
+        Comment savedComment = executeManagerCall(() -> commonsManager.saveComment(comment));
         if (savedComment != null) {
-            String reference = CommonsManager.REFERENCE_ROOT + "/" + commonsId + "/posts/" + postId + "/comments/" + comment.getId();
+            Post post = getExistingPost(savedComment.getPostId());
+            String reference = CommonsManager.REFERENCE_ROOT + "/" + post.getCommonsId() + "/posts/" + post.getId() + "/comments/" + savedComment.getId();
             if (isNew) {
-                sakaiProxy.postEvent(CommonsEvents.COMMENT_CREATED, reference, siteId);
+                sakaiProxy.postEvent(CommonsEvents.COMMENT_CREATED, reference, post.getSiteId());
             } else {
-                sakaiProxy.postEvent(CommonsEvents.COMMENT_UPDATED, reference, siteId);
+                sakaiProxy.postEvent(CommonsEvents.COMMENT_UPDATED, reference, post.getSiteId());
             }
             return new ActionReturn(savedComment);
         } else {
-            return new ActionReturn("FAIL");
+            throw new EntityException("Failed to save comment", "", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -440,12 +427,18 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     @EntityCustomAction(action = "uploadImage", viewKey = EntityView.VIEW_NEW)
     public String uploadImage(EntityView view, Map<String, Object> params) {
 
-        String userId = getCheckedUser();
+        getCheckedUser();
 
         String siteId = (String) params.get("siteId");
         FileItem fileItem = (FileItem) params.get("imageFile");
+        if (StringUtils.isBlank(siteId) || fileItem == null) {
+            throw new EntityException("You must supply a siteId and an image file.", "", HttpServletResponse.SC_BAD_REQUEST);
+        }
+        if (!sakaiProxy.isAllowedFunction(CommonsFunctions.POST_CREATE, siteId)) {
+            throw new EntityException("You do not have permission to upload images to this site.", "", HttpServletResponse.SC_FORBIDDEN);
+        }
         String contentType = fileItem.getContentType();
-        if (!contentTypes.contains(contentType)) {
+        if (!contentTypes.contains(contentType) || !hasValidImageContent(fileItem)) {
             throw new EntityException("Invalid image type supplied.", "", HttpServletResponse.SC_BAD_REQUEST);
         }
         String url = sakaiProxy.storeFile(fileItem, siteId);
@@ -459,15 +452,67 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
 
     private String getCheckedUser() throws EntityException {
 
-        String userId = userDirectoryService.getCurrentUser().getId();
-        if (userId == null) {
+        String userId = sakaiProxy.getCurrentUserId();
+        if (StringUtils.isBlank(userId)) {
             throw new EntityException("You must be logged in", "", HttpServletResponse.SC_UNAUTHORIZED);
         }
         return userId;
     }
 
-    private String escape(String unescaped) {
-        return StringEscapeUtils.escapeJava(unescaped);
+    private Post getReadablePost(String postId, boolean loadComments) {
+
+        getCheckedUser();
+        if (StringUtils.isBlank(postId)) {
+            throw new EntityException("You must supply a postId", "", HttpServletResponse.SC_BAD_REQUEST);
+        }
+
+        Optional<Post> post = commonsManager.getPost(postId, loadComments);
+        if (post.isEmpty()) {
+            throw new EntityException("No post with id '" + postId + "'", "", HttpServletResponse.SC_NOT_FOUND);
+        }
+        if (!commonsSecurityManager.canCurrentUserReadPost(post.get())) {
+            throw new EntityException("You do not have permission to read this post", "", HttpServletResponse.SC_FORBIDDEN);
+        }
+        return post.get();
+    }
+
+    private Post getExistingPost(String postId) {
+
+        return commonsManager.getPost(postId, false).orElseThrow(() ->
+                new EntityException("No post with id '" + postId + "'", "", HttpServletResponse.SC_NOT_FOUND));
+    }
+
+    private <T> T executeManagerCall(Supplier<T> action) {
+
+        try {
+            return action.get();
+        } catch (NoSuchElementException e) {
+            throw new EntityException(e.getMessage(), "", HttpServletResponse.SC_NOT_FOUND);
+        } catch (SecurityException e) {
+            throw new EntityException(e.getMessage(), "", HttpServletResponse.SC_FORBIDDEN);
+        } catch (IllegalArgumentException e) {
+            throw new EntityException(e.getMessage(), "", HttpServletResponse.SC_BAD_REQUEST);
+        }
+    }
+
+    private boolean hasValidImageContent(FileItem fileItem) {
+
+        try (InputStream input = fileItem.getInputStream()) {
+            byte[] header = input.readNBytes(8);
+            return switch (fileItem.getContentType()) {
+                case "image/png" -> header.length == 8
+                        && header[0] == (byte) 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
+                        && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A;
+                case "image/jpg", "image/jpeg" -> header.length >= 3
+                        && header[0] == (byte) 0xFF && header[1] == (byte) 0xD8 && header[2] == (byte) 0xFF;
+                case "image/gif" -> header.length >= 6 && header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46
+                        && header[3] == 0x38 && (header[4] == 0x37 || header[4] == 0x39) && header[5] == 0x61;
+                default -> false;
+            };
+        } catch (IOException e) {
+            log.warn("Failed to inspect uploaded image", e);
+            return false;
+        }
     }
 
     private void sendPriorityEmail(String siteId, String postContent){
