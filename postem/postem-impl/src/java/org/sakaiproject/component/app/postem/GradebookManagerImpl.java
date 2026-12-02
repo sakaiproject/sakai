@@ -23,8 +23,10 @@ package org.sakaiproject.component.app.postem;
 
 import java.io.Serializable;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
@@ -206,6 +208,47 @@ public class GradebookManagerImpl implements GradebookManager, Serializable {
         }
     }
 
+    @Override
+    public boolean replaceGradebook(Gradebook upload) {
+        Gradebook existing = getGradebookByIdWithHeadingsAndStudents(upload.getId(), upload.getContext());
+        if (existing == null) {
+            return false;
+        }
+
+        existing.setTitle(upload.getTitle());
+        existing.setReleased(upload.getReleased());
+        existing.setFileReference(upload.getFileReference());
+        existing.setLastUpdater(upload.getLastUpdater());
+        existing.setLastUpdated(upload.getLastUpdated());
+        existing.getHeadings().clear();
+        existing.getHeadings().addAll(upload.getHeadings());
+
+        Map<String, StudentGrades> previousRows = new HashMap<>();
+        for (Object row : existing.getStudents()) {
+            StudentGrades student = (StudentGrades) row;
+            previousRows.put(student.getUsername(), student);
+        }
+
+        for (Object row : upload.getStudents()) {
+            StudentGrades uploadedStudent = (StudentGrades) row;
+            StudentGrades student = previousRows.remove(uploadedStudent.getUsername());
+            if (student == null) {
+                createStudentGradesInGradebook(uploadedStudent.getUsername(), uploadedStudent.getGrades(), existing);
+            } else {
+                student.getGrades().clear();
+                student.getGrades().addAll(uploadedStudent.getGrades());
+                student.setLastChecked(null);
+            }
+        }
+
+        Session session = sessionFactory.getCurrentSession();
+        for (StudentGrades student : previousRows.values()) {
+            existing.getStudents().remove(student);
+            session.remove(student);
+        }
+        return true;
+    }
+
     public void updateGrades(Gradebook gradebook, List headings, SortedSet students) {
         gradebook.setHeadings(headings);
         gradebook.setStudents(students);
@@ -246,7 +289,7 @@ public class GradebookManagerImpl implements GradebookManager, Serializable {
         }
     }
 
-    public Gradebook getGradebookByIdWithHeadingsAndStudents(final Long gradebookId) {
+    public Gradebook getGradebookByIdWithHeadingsAndStudents(final Long gradebookId, final String context) {
         if (gradebookId == null) {
             throw new IllegalArgumentException("Null gradebookId passed to getGradebookByIdWithStudents");
         }
@@ -256,11 +299,13 @@ public class GradebookManagerImpl implements GradebookManager, Serializable {
         Root<GradebookImpl> root = query.from(GradebookImpl.class);
         root.fetch("headings", JoinType.LEFT);
         root.fetch(STUDENTS, JoinType.LEFT);
-        query.select(root).where(cb.equal(root.get(ID), gradebookId));
-        return session.createQuery(query).uniqueResult();
+        query.select(root).where(cb.equal(root.get(ID), gradebookId), cb.equal(root.get(CONTEXT), context));
+        Gradebook gradebook = session.createQuery(query).uniqueResult();
+        // Site IDs must also match exactly when the database uses a case-insensitive collation.
+        return gradebook != null && context.equals(gradebook.getContext()) ? gradebook : null;
     }
 
-    public Gradebook getGradebookByIdWithHeadings(final Long gradebookId) {
+    public Gradebook getGradebookByIdWithHeadings(final Long gradebookId, final String context) {
         if (gradebookId == null) {
             throw new IllegalArgumentException("Null gradebookId passed to getGradebookByIdWithHeadings");
         }
@@ -269,8 +314,10 @@ public class GradebookManagerImpl implements GradebookManager, Serializable {
         CriteriaQuery<GradebookImpl> query = cb.createQuery(GradebookImpl.class);
         Root<GradebookImpl> root = query.from(GradebookImpl.class);
         root.fetch("headings", JoinType.LEFT);
-        query.select(root).where(cb.equal(root.get(ID), gradebookId));
-        return session.createQuery(query).uniqueResult();
+        query.select(root).where(cb.equal(root.get(ID), gradebookId), cb.equal(root.get(CONTEXT), context));
+        Gradebook gradebook = session.createQuery(query).uniqueResult();
+        // Site IDs must also match exactly when the database uses a case-insensitive collation.
+        return gradebook != null && context.equals(gradebook.getContext()) ? gradebook : null;
     }
 
     public StudentGrades getStudentByGBAndUsername(final Gradebook gradebook, final String username) {

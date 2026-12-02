@@ -43,6 +43,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
 @Controller
@@ -84,14 +85,17 @@ public class UploadController {
 
         String userId = sessionManager.getCurrentSessionUserId();
         boolean isGradebookUpdate = gradebookForm.isGradebookUpdate();
-        model.addAttribute("visible", Boolean.toString(postemSakaiService.canUpdateSite()));
+        if (!postemSakaiService.canUpdateSite()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        model.addAttribute("visible", "true");
         final Locale locale = preferencesService.getLocale(userId);
         ToolSession toolSession = sessionManager.getCurrentToolSession();
-        Gradebook sessionGradebook = (Gradebook) toolSession.getAttribute("currentGradebook");
+        toolSession.setAttribute("currentGradebook", null);
         String siteId = toolManager.getCurrentPlacement().getContext();
         Gradebook currentGradebook = postemSakaiService.createEmptyGradebook(userId, siteId);
 
-        String literalErrorMessage = null;
+        String literalErrorMessage;
 
         String fileId = (String) toolSession.getAttribute("attachmentId");
         if (null == fileId || StringUtils.isEmpty(fileId)) {
@@ -106,52 +110,40 @@ public class UploadController {
             model.addAttribute("fileReference", partFileReference);
         }
 
-        if (null != sessionGradebook && !sessionGradebook.getFileReference().equals(fileId)) {
-            toolSession.setAttribute("attachmentId", fileId);
-            toolSession.setAttribute("currentGradebook", null);
-            sessionGradebook = null;
-        }
+        currentGradebook.setRelease(gradebookForm.isReleased());
+        currentGradebook.setTitle(gradebookForm.getTitle());
+        currentGradebook.setFileReference(fileId);
+        currentGradebook.setId(gradebookForm.getId());
 
-        if (null != sessionGradebook && (null == fileId) || fileId.isEmpty()) {
-            fileId = sessionGradebook.getFileReference();
-            toolSession.setAttribute("attachmentId", fileId);
-        }
-
-        if (null == sessionGradebook) {
-            currentGradebook.setRelease(gradebookForm.isReleased());
-            currentGradebook.setTitle(gradebookForm.getTitle());
-            currentGradebook.setFileReference(fileId);
-            currentGradebook.setId(gradebookForm.getId());
-
-            String result = postemSakaiService.processCreate(currentGradebook, isGradebookUpdate);
-            //Errors process gradebook
-            switch (result) {
-                case PostemToolConstants.HAS_DUPLICATE_USERNAME:
-                    literalErrorMessage = MessageFormat.format(messageSource.getMessage(PostemToolConstants.HAS_DUPLICATE_USERNAME, null, locale),
-                        postemSakaiService.getDuplicateUserNames());
-                    model.addAttribute("literalErrorMessage", literalErrorMessage);
-                    return PostemToolConstants.ADD_ITEM;
-                case PostemToolConstants.TITLE_TOO_LONG:
-                    literalErrorMessage = MessageFormat.format(messageSource.getMessage(PostemToolConstants.TITLE_TOO_LONG, null, locale),
-                        Integer.valueOf(currentGradebook.getTitle().trim().length()), TITLE_MAX_LENGTH);
-                    model.addAttribute("literalErrorMessage", literalErrorMessage);
-                    return PostemToolConstants.ADD_ITEM;
-                case PostemToolConstants.INVALID_EXT:
-                    literalErrorMessage = MessageFormat.format(messageSource.getMessage(PostemToolConstants.INVALID_EXT, null, locale),
-                        partFileReference, TITLE_MAX_LENGTH);
-                    break;
-                case PostemToolConstants.HEADING_TOO_LONG:
-                    literalErrorMessage = MessageFormat.format(messageSource.getMessage(PostemToolConstants.HEADING_TOO_LONG, null, locale),
-                        Integer.valueOf(HEADING_MAX_LENGTH));
-                    break;
-                case PostemToolConstants.RESULT_OK:
-                    break;
-                default:
-                    model.addAttribute("errorMessage", result);
-                    return PostemToolConstants.ADD_ITEM;
-            }
-        } else {
-            currentGradebook = sessionGradebook;
+        String result = postemSakaiService.processCreate(currentGradebook, isGradebookUpdate);
+        switch (result) {
+            case PostemToolConstants.PERMISSION_ERROR:
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            case PostemToolConstants.HAS_DUPLICATE_USERNAME:
+                literalErrorMessage = MessageFormat.format(messageSource.getMessage(result, null, locale),
+                    postemSakaiService.getDuplicateUserNames());
+                model.addAttribute("literalErrorMessage", literalErrorMessage);
+                return PostemToolConstants.ADD_ITEM;
+            case PostemToolConstants.TITLE_TOO_LONG:
+                literalErrorMessage = MessageFormat.format(messageSource.getMessage(result, null, locale),
+                    Integer.valueOf(currentGradebook.getTitle().trim().length()), TITLE_MAX_LENGTH);
+                model.addAttribute("literalErrorMessage", literalErrorMessage);
+                return PostemToolConstants.ADD_ITEM;
+            case PostemToolConstants.INVALID_EXT:
+                literalErrorMessage = MessageFormat.format(messageSource.getMessage(result, null, locale),
+                    partFileReference, TITLE_MAX_LENGTH);
+                model.addAttribute("literalErrorMessage", literalErrorMessage);
+                return PostemToolConstants.ADD_ITEM;
+            case PostemToolConstants.HEADING_TOO_LONG:
+                literalErrorMessage = MessageFormat.format(messageSource.getMessage(result, null, locale),
+                    Integer.valueOf(HEADING_MAX_LENGTH));
+                model.addAttribute("literalErrorMessage", literalErrorMessage);
+                return PostemToolConstants.ADD_ITEM;
+            case PostemToolConstants.RESULT_OK:
+                break;
+            default:
+                model.addAttribute("errorMessage", result);
+                return PostemToolConstants.ADD_ITEM;
         }
 
         //to populate verify view
@@ -171,10 +163,23 @@ public class UploadController {
     public String createGradebookOk(Model model) {
         log.debug("createGradebookOk");
 
+        if (!postemSakaiService.canUpdateSite()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         ToolSession toolSession = sessionManager.getCurrentToolSession();
         Gradebook gradebook = (Gradebook) toolSession.getAttribute("currentGradebook");
-        if (null != gradebook) {
-            postemSakaiService.processCreateOk(gradebook);
+        if (gradebook == null) {
+            Locale locale = preferencesService.getLocale(sessionManager.getCurrentSessionUserId());
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                messageSource.getMessage("preview_expired", null, locale));
+        }
+
+        String result = postemSakaiService.processCreateOk(gradebook);
+        if (PostemToolConstants.PERMISSION_ERROR.equals(result)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (PostemToolConstants.RESULT_KO.equals(result)) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
         }
         toolSession.setAttribute("currentGradebook", null);
         toolSession.setAttribute("attachmentId", "");
