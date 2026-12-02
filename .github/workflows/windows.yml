@@ -25,6 +25,23 @@ jobs:
           # GitHub-hosted runners share egress that Maven Central rate-limits.
           # Mirror only central. Sakai, Shibboleth, CodeLibs, and snapshot repositories stay on their own URLs.
           mvn-mirrors: google-maven-central:https://maven-central.storage-download.googleapis.com/maven2/:central
+      - name: Set up Maven 3.10.2
+        shell: pwsh
+        run: |
+          # Match the Maven version that writes the shared dependency cache.
+          $version = '3.10.2'
+          $distribution = "apache-maven-$version"
+          $archive = Join-Path $env:RUNNER_TEMP "$distribution-bin.zip"
+          $url = "https://maven-central.storage-download.googleapis.com/maven2/org/apache/maven/apache-maven/$version/$distribution-bin.zip"
+          $sha512 = 'a24007fbf26eb885de8ba07c54fa05bb12e97082d16bfcd37283708b9db60232768435a0165ef0ed7c1309af843c11bf797f9959b9ca0a7343b055a165d8761c'
+
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          if ((Get-FileHash -Path $archive -Algorithm SHA512).Hash -ne $sha512) {
+            throw "SHA-512 mismatch for $distribution"
+          }
+          Expand-Archive -Path $archive -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP "$distribution/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Restore master Maven repository cache
         uses: actions/cache/restore@v6.1.0
         with:
