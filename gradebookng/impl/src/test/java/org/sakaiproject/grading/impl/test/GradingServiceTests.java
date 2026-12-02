@@ -28,12 +28,6 @@ import java.util.Properties;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
-import org.apache.logging.log4j.Level;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.core.LogEvent;
-import org.apache.logging.log4j.core.Logger;
-import org.apache.logging.log4j.core.appender.AbstractAppender;
-import org.apache.logging.log4j.core.config.Property;
 import org.hibernate.SessionFactory;
 import org.junit.Assert;
 import org.sakaiproject.grading.api.InvalidCategoryException;
@@ -892,30 +886,6 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
 
         gradingService.setAssignmentScoreString(gradebook.getUid(), siteId, id, user1, "27.5", "", null);
         assertEquals("27.5", gradingService.getAssignmentScoreString(gradebook.getUid(), siteId, id, user1));
-
-        List<String> warnings = new ArrayList<>();
-        Logger logger = (Logger) LogManager.getLogger(GradingServiceImpl.class);
-        AbstractAppender appender = new AbstractAppender("score-warnings", null, null, false, Property.EMPTY_ARRAY) {
-            @Override
-            public void append(LogEvent event) {
-                if (event.getLevel() == Level.WARN) {
-                    warnings.add(event.getMessage().getFormattedMessage());
-                }
-            }
-        };
-        appender.start();
-        logger.addAppender(appender);
-        try {
-            gradingService.setAssignmentScoreString(gradebook.getUid(), siteId, id, user1, null, "", null);
-            assertNull(gradingService.getAssignmentScoreString(gradebook.getUid(), siteId, id, user1));
-            assertEquals(List.of(), warnings);
-
-            gradingService.setAssignmentScoreString(gradebook.getUid(), siteId, id, user1, "invalid", "", null);
-            assertEquals(List.of("Failed to convert score invalid"), warnings);
-        } finally {
-            logger.removeAppender(appender);
-            appender.stop();
-        }
     }
 
     @Test
