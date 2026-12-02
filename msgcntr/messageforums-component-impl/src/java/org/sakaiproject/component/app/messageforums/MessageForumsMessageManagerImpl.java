@@ -2496,7 +2496,9 @@ public class MessageForumsMessageManagerImpl implements MessageForumsMessageMana
       CriteriaBuilder cb = session.getCriteriaBuilder();
       CriteriaQuery<PrivateMessageImpl> cq = cb.createQuery(PrivateMessageImpl.class);
       Root<PrivateMessageImpl> message = cq.from(PrivateMessageImpl.class);
-      Join<PrivateMessageImpl, PrivateMessageRecipientImpl> recipient = message.join("recipients", JoinType.INNER);
+      // Filter the fetched recipients to the viewer's record in this folder.
+      Join<PrivateMessageImpl, PrivateMessageRecipientImpl> recipient =
+          (Join<PrivateMessageImpl, PrivateMessageRecipientImpl>) message.<PrivateMessageImpl, PrivateMessageRecipientImpl>fetch("recipients", JoinType.INNER);
 
       List<Predicate> searchPredicates = new ArrayList<>();
       if (searchByText) {
