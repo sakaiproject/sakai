@@ -329,6 +329,21 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         page.locator("[id$=':job_name']").fill(job);
         page.locator("form select").selectOption("Auto Submit Assessments Job");
         page.locator("input[type='submit'][value='Post']").click();
+        try {
+            runAndWait(job);
+        } catch (RuntimeException | Error failure) {
+            // The job is deleted even if it is still running: Quartz lets the run in progress finish.
+            try {
+                deleteJob(job);
+            } catch (RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+        deleteJob(job);
+    }
+
+    private void runAndWait(String job) {
         Locator row = jobRow(job);
         assertThat(row).isVisible();
         row.locator("a").filter(new Locator.FilterOptions().setHasText("Triggers")).click();
@@ -340,7 +355,6 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         for (int checks = 0; checks < 30; checks++) {
             openEventLog();
             if (completed.count() > 0) {
-                deleteJob(job);
                 return;
             }
             page.waitForTimeout(2_000);
