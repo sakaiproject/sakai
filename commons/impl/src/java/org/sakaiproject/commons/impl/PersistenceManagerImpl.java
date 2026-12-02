@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -77,7 +78,6 @@ public class PersistenceManagerImpl implements PersistenceManager {
     private static final String LIKE_GET = "SELECT * FROM COMMONS_LIKE WHERE POST_ID = ? AND USER_ID=?";
     private static final String LIKE_UPDATE = "UPDATE COMMONS_LIKE SET VOTE = ?, MODIFIED_DATE = ? WHERE USER_ID = ? AND POST_ID = ?";
     private static final String LIKE_COUNT = "SELECT COUNT(POST_ID) FROM COMMONS_LIKE WHERE POST_ID = ? AND VOTE = 1";
-    private static final String LIKE_USER = "SELECT * FROM COMMONS_LIKE WHERE USER_ID = ? AND VOTE = 1";
     private static final String LIKES_FOR_POST = "SELECT * FROM COMMONS_LIKE WHERE POST_ID = ? AND VOTE = 1";
     private static final String COMMONS_POST_DELETE = "DELETE FROM COMMONS_COMMONS_POST WHERE POST_ID = ?";
     private static final String COMMENTS_DELETE = "DELETE FROM COMMONS_COMMENT WHERE POST_ID = ?";
@@ -319,8 +319,16 @@ public class PersistenceManagerImpl implements PersistenceManager {
         return likeRecord != null && likeRecord.isLiked() ? 1 : 0;
     }
 
-    public List<PostLike> getAllUserLikes(String userId){
-        List<PostLike> results = sqlService.dbRead(LIKE_USER, new Object[]{userId}, new SqlReader<PostLike>(){
+    public List<PostLike> getUserLikes(String userId, List<String> postIds){
+        if (postIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        String placeholders = String.join(",", Collections.nCopies(postIds.size(), "?"));
+        String sql = "SELECT * FROM COMMONS_LIKE WHERE POST_ID IN (" + placeholders + ") AND USER_ID = ? AND VOTE = 1";
+        List<Object> params = new ArrayList<>(postIds);
+        params.add(userId);
+        List<PostLike> results = sqlService.dbRead(sql, params.toArray(), new SqlReader<PostLike>(){
             public PostLike readSqlResultRecord(ResultSet result) {
                 return loadPostLikeFromResult(result);
             }

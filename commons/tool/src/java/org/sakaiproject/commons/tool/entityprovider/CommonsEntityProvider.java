@@ -298,10 +298,19 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
     }
 
     @EntityCustomAction(action = "userLikes", viewKey = EntityView.VIEW_LIST)
-    public List<PostLike> getAllUserLikes(){
+    public List<PostLike> getUserLikes(Map<String, Object> params){
         String userId = getCheckedUser();
-        List<PostLike> allLikes = commonsManager.getAllUserLikes(userId);
-        return allLikes;
+        String requestedPostIds = (String) params.get("postIds");
+        if (StringUtils.isBlank(requestedPostIds)) {
+            return new ArrayList<>();
+        }
+
+        List<String> postIds = Arrays.stream(requestedPostIds.split(","))
+                .map(String::trim)
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .toList();
+        return commonsManager.getUserLikes(userId, postIds);
     }
 
     @EntityCustomAction(action = "postLikes", viewKey = EntityView.VIEW_LIST)

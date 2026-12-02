@@ -194,8 +194,8 @@ public class CommonsManagerImpl implements CommonsManager {
         return persistenceManager.doesUserLike(postId, userId);
     }
 
-    public List<PostLike> getAllUserLikes(String userId){
-        return persistenceManager.getAllUserLikes(userId);
+    public List<PostLike> getUserLikes(String userId, List<String> postIds){
+        return persistenceManager.getUserLikes(userId, postIds);
     }
 
     public List<PostLike> getAllPostLikes(String postId){
