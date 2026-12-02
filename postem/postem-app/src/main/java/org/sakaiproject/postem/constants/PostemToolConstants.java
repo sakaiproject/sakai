@@ -45,7 +45,6 @@ public class PostemToolConstants {
     public static final String POSTEM_TRUE_CONSTANT = "true";
     public static final String POSTEM_FALSE_CONSTANT = "false";
     public static final String CSV_WITHOUT_STUDENTS = "csv_without_students";
-    public static final String CSV_DELETE_FAIL = "csv_delete_fail";
     public static final String GENERIC_UPLOAD_ERROR = "generic_upload_error";
     public static final String BLANK_ROWS = "blank_rows";
     public static final String EMPTY_FILE = "empty_file";

@@ -32,9 +32,9 @@ import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.content.api.ContentHostingService;
 import org.sakaiproject.postem.constants.PostemToolConstants;
 import org.sakaiproject.postem.form.GradebookForm;
-import org.sakaiproject.postem.helpers.CSV;
 import org.sakaiproject.postem.helpers.MediaTypeUtils;
 import org.sakaiproject.postem.service.PostemSakaiService;
+import org.sakaiproject.postem.service.PostemSakaiService.CsvDownload;
 import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.tool.api.ToolSession;
 import org.sakaiproject.user.api.PreferencesService;
@@ -44,12 +44,14 @@ import org.sakaiproject.user.api.UserNotDefinedException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
 @Controller
@@ -79,7 +81,10 @@ public class ColumnsController {
     @GetMapping(value = {"/gradebook_view/{gradebookId}"})
     public String getViewGradebook(@PathVariable("gradebookId") Long gradebookId, Model model) {
         log.debug("getViewGradebook");
-        Gradebook currentGradebook = postemSakaiService.getGradebookByIdWithHeadingsAndStudents(gradebookId);
+        Gradebook currentGradebook = postemSakaiService.getInstructorGradebook(gradebookId);
+        if (currentGradebook == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         model.addAttribute("visible", Boolean.toString(postemSakaiService.canUpdateSite()));
         model.addAttribute("currentGradebook", currentGradebook);
         model.addAttribute("studentsList", new ArrayList<>(currentGradebook.getStudents()));
@@ -89,7 +94,10 @@ public class ColumnsController {
     @GetMapping(value = {"/student_grades_view/{gradebookId}"})
     public String getStudentGradeView(@PathVariable("gradebookId") Long gradebookId, Model model) {
         log.debug("getStudentGradeView");
-        Gradebook currentGradebook = postemSakaiService.getGradebookByIdWithHeadingsAndStudents(gradebookId);
+        Gradebook currentGradebook = postemSakaiService.getStudentGradebook(gradebookId);
+        if (currentGradebook == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         String userId = sessionManager.getCurrentSessionUserId();
         String userEid = null;
         if (userId != null) {
@@ -125,6 +133,9 @@ public class ColumnsController {
         log.debug("getViewStudent");
 
         TreeMap<String, String> studentMap = postemSakaiService.processGradebookView(gradebookId);
+        if (studentMap == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         model.addAttribute("visible", Boolean.toString(postemSakaiService.canUpdateSite()));
         model.addAttribute("studentMap", studentMap);
         model.addAttribute("gradebookId", gradebookId);
@@ -136,14 +147,20 @@ public class ColumnsController {
         log.debug("getViewStudentResult");
 
         TreeMap<String, String> studentMap = postemSakaiService.processGradebookView(gradebookId);
-        Gradebook currentGradebook = postemSakaiService.getGradebookByIdWithHeadingsAndStudents(gradebookId);
+        if (studentMap == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        Gradebook currentGradebook = postemSakaiService.getInstructorGradebook(gradebookId);
+        if (currentGradebook == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         StudentGrades selStudent = null;
         String lastSelected = "";
 
         if (selectedStudent!=null && !selectedStudent.equals("blank")) {
             selStudent = postemSakaiService.getStudentByGBAndUsername(currentGradebook, selectedStudent);
-            selStudent.setGradebook(currentGradebook);
             if (selStudent != null) {
+                selStudent.setGradebook(currentGradebook);
                 lastSelected = selStudent.getUsername();
             }
         }
@@ -161,7 +178,10 @@ public class ColumnsController {
     public String getDeleteConfirm(@PathVariable("gradebookId") Long gradebookId, Model model) {
         log.debug("getDeleteConfirm");
 
-        Gradebook currentGradebook = postemSakaiService.getGradebookByIdWithHeadingsAndStudents(gradebookId);
+        Gradebook currentGradebook = postemSakaiService.getInstructorGradebook(gradebookId);
+        if (currentGradebook == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
 
         model.addAttribute("visible", Boolean.toString(postemSakaiService.canUpdateSite()));
         model.addAttribute("currentGradebook", currentGradebook);
@@ -175,7 +195,7 @@ public class ColumnsController {
         String result = postemSakaiService.processDelete(gradebookId);
 
         if (result.equals(PostemToolConstants.RESULT_KO)) {
-            return PostemToolConstants.PERMISSION_ERROR;
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
 
         model.addAttribute("visible", Boolean.toString(postemSakaiService.canUpdateSite()));
@@ -183,22 +203,21 @@ public class ColumnsController {
     }
 
     @GetMapping(value = {"/process_csv_download/{gradebookId}"})
-    public ResponseEntity<byte[]> processCsvDownload(@PathVariable("gradebookId") Long gradebookId, Model model) {
+    public ResponseEntity<byte[]> processCsvDownload(@PathVariable("gradebookId") Long gradebookId) {
         log.debug("processCsvDownload()");
 
-        CSV csv = postemSakaiService.processCsvDownload(gradebookId);
-        if (null == csv) {
-            return ResponseEntity.noContent().build();
+        CsvDownload download = postemSakaiService.processCsvDownload(gradebookId);
+        if (download == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        Gradebook currentGradebook = postemSakaiService.getGradebookByIdWithHeadingsAndStudents(gradebookId);
-        String fileName = "postem_" + currentGradebook.getTitle() + ".csv";
+        String fileName = "postem_" + download.title() + ".csv";
         MediaType mediaType = MediaTypeUtils.getMediaTypeForFileName(context, fileName);
 
         try {
             return ResponseEntity.ok()
                 .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment;filename=" + fileName)
-                .body(csv.getCsv().getBytes(StandardCharsets.UTF_8.name()));
+                .body(download.csv().getCsv().getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
             return ResponseEntity.noContent().build();
         }
@@ -208,7 +227,10 @@ public class ColumnsController {
     public String getGradebookUpdate(@PathVariable("gradebookId") Long gradebookId, Model model) {
         log.debug("getGradebookUpdate");
 
-        Gradebook currentGradebook = postemSakaiService.getGradebookByIdWithHeadingsAndStudents(gradebookId);
+        Gradebook currentGradebook = postemSakaiService.getInstructorGradebook(gradebookId);
+        if (currentGradebook == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
 
         model.addAttribute("visible", Boolean.toString(postemSakaiService.canUpdateSite()));
         String fileReference = currentGradebook.getFileReference();
