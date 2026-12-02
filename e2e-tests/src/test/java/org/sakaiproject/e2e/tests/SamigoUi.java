@@ -324,12 +324,12 @@ final class SamigoUi {
         assertThat(page.locator("[id='editform:namefield']")).hasValue(pool);
     }
 
-    /** Questions of the open pool, with the table showing every row. */
+    /** Questions of the open pool, with the table set to show all of them instead of the first 20. */
     Locator poolQuestions() {
-        Locator length = page.locator("select[name$='questionpool-questions_length']");
-        if (length.count() > 0) {
-            length.selectOption("-1");
-        }
+        // The page size menu appears once the table script has run.
+        Locator length = page.locator(".dt-length select, .dataTables_length select").first();
+        assertThat(length).isVisible();
+        length.selectOption("-1");
         return page.locator("[id='editform:questionpool-questions'] > tbody > tr");
     }
 
