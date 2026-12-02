@@ -315,29 +315,32 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         page.locator("[id='assessmentSettingsAction:automaticSubmission']").check();
     }
 
-    /** Runs the job that submits saved work and waits for it to finish. */
+    /**
+     * Runs the job that submits saved work and waits for it to finish. Each run gets a job of its own, deleted
+     * afterwards, so the events of another run cannot be mistaken for the ones of this run.
+     */
     protected void runJob() {
+        String job = JOB + " " + sakai.randomId();
         sakai.login("admin");
         sakai.gotoPath("/portal/site/!admin");
         sakai.toolClick("Job Scheduler");
-        String before = jobEvents();
         menu("Jobs");
-        Locator row = jobRow();
-        assertThat(page.locator("a").filter(new Locator.FilterOptions().setHasText("New Job")).first()).isVisible();
-        if (row.count() == 0) {
-            menu("New Job");
-            page.locator("[id$=':job_name']").fill(JOB);
-            page.locator("form select").selectOption("Auto Submit Assessments Job");
-            page.locator("input[type='submit'][value='Post']").click();
-            assertThat(row).isVisible();
-        }
+        menu("New Job");
+        page.locator("[id$=':job_name']").fill(job);
+        page.locator("form select").selectOption("Auto Submit Assessments Job");
+        page.locator("input[type='submit'][value='Post']").click();
+        Locator row = jobRow(job);
+        assertThat(row).isVisible();
         row.locator("a").filter(new Locator.FilterOptions().setHasText("Triggers")).click();
         menu("Run Job Now");
         page.locator("input[type='submit'][value='Run Now']").click();
-        assertThat(page.locator("a").filter(new Locator.FilterOptions().setHasText("Running Jobs")).first()).isVisible();
+        assertThat(menuLink("Running Jobs")).isVisible();
+
+        Locator completed = jobRow(job).filter(new Locator.FilterOptions().setHasText("COMPLETE"));
         for (int checks = 0; checks < 30; checks++) {
-            // Each run adds its events at the top of the Event Log, the last one when it is complete.
-            if (!jobEvents().equals(before) && jobRow().first().innerText().contains("COMPLETE")) {
+            openEventLog();
+            if (completed.count() > 0) {
+                deleteJob(job);
                 return;
             }
             page.waitForTimeout(2_000);
@@ -345,14 +348,22 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         fail("The job has not finished");
     }
 
-    /** Opens the Event Log, which is not refreshed by itself, and returns the events of the job, newest first. */
-    private String jobEvents() {
+    /** Opens the Event Log, newest events first, which is not refreshed by itself. */
+    private void openEventLog() {
         if (menuLink("Event Log").count() == 0) {
             menu("Jobs");
         }
         menu("Event Log");
         assertThat(page.locator("body")).containsText("Event type");
-        return String.join("\n", jobRow().allInnerTexts());
+    }
+
+    private void deleteJob(String job) {
+        menu("Jobs");
+        jobRow(job).locator("input[type='checkbox']").check();
+        menu("Delete");
+        page.locator("input[type='submit'][value='OK']").click();
+        assertThat(menuLink("New Job")).isVisible();
+        assertThat(jobRow(job)).hasCount(0);
     }
 
     private void menu(String label) {
@@ -364,8 +375,8 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
             .setHasText(Pattern.compile("^\\s*" + label + "\\s*$"))).first();
     }
 
-    private Locator jobRow() {
-        return page.locator("table tr").filter(new Locator.FilterOptions().setHasText(JOB));
+    private Locator jobRow(String job) {
+        return page.locator("table tr").filter(new Locator.FilterOptions().setHasText(job));
     }
 
     /** A student with a browser session of their own, so that several can be taking the same quiz. */
