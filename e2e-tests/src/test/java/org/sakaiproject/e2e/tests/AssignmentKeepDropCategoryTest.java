@@ -76,7 +76,7 @@ class AssignmentKeepDropCategoryTest extends SakaiUiTestBase {
         Locator categoryHeader = page.locator("#gradeTable .relative:has(> .gb-drop-info)");
         assertThat(categoryHeader.locator(".gb-drop-info")).hasText(
                 "dropLowest".equals(rule) ? "Drop Lowest: 1" : "Keep Highest: 1");
-        assertThat(categoryHeader.locator(".gb-category-points-section")).hasCount(0);
+        assertThat(categoryHeader.locator(".gb-category-points-section .gb-total-points")).hasText("n/a");
         if (categoryMode.contains("weighting")) {
             assertThat(categoryHeader.locator(".gb-category-weight")).containsText("100%");
         }

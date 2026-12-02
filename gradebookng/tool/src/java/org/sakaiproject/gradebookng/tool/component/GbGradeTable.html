@@ -196,18 +196,20 @@
                         {/if}
                     </span>
                 </a>
-                {if !dropInfo.length}
-                    <div class="gb-grade-section gb-category-points-section overflow-hidden text-truncate">
-                        {if settings.isPercentageGradeEntry}
-                            <wicket:message key="label.relativeweight"/>
+                <div class="gb-grade-section gb-category-points-section overflow-hidden text-truncate">
+                    {if settings.isPercentageGradeEntry}
+                        <wicket:message key="label.relativeweight"/>
+                    {else}
+                        <wicket:message key="label.total"/>
+                    {/if}
+                    <span class="gb-total-points">
+                        {if dropInfo.length}
+                            <wicket:message key="label.category.total.notApplicable"/>
                         {else}
-                            <wicket:message key="label.total"/>
-                        {/if}
-                        <span class="gb-total-points">
                             ${totalPoints}
-                        </span>
-                    </div>
-                {/if}
+                        {/if}
+                    </span>
+                </div>
                 {for info in dropInfo}
                 <div class="gb-drop-info overflow-hidden text-truncate">${info}</div>
                 {/for}
