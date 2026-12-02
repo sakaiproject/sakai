@@ -111,9 +111,9 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             assertThat(feedback).containsText(MC_TEXT);
             assertThat(feedback).not().containsText("Answer Key");
             assertThat(feedback).not().containsText(QUESTION_FEEDBACK);
-            assertThat(reviewRowAfterFeedback(title)).not().containsText("(Highest)");
-
             assertThat(feedback.locator(".si-check-lg, .si-remove")).hasCount(0);
+            assertScoreIsHidden(reviewRowAfterFeedback(title));
+
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER);
             feedback = openFeedback(student);
             assertThat(feedback).containsText("Answer Key");
@@ -136,12 +136,22 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             feedback = openFeedback(student);
             assertThat(feedback).containsText(GRADER_COMMENT);
             assertThat(feedback).not().containsText("10.0 / 20.0");
+            // Without question scores their boxes are empty.
+            assertThat(feedback.locator("input.adjustedScore")).hasCount(2);
+            for (Locator questionScore : feedback.locator("input.adjustedScore").all()) {
+                assertThat(questionScore).hasValue("");
+            }
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS,
                 QUESTION_SCORES);
             feedback = openFeedback(student);
             assertThat(feedback).containsText("10.0 / 20.0");
-            assertThat(reviewRowAfterFeedback(title)).not().containsText("(Highest)");
+            // The wrong multiple choice answer and the right true false answer.
+            Locator questionScores = feedback.locator("input.adjustedScore");
+            assertThat(questionScores).hasCount(2);
+            assertThat(questionScores.nth(0)).hasValue(Pattern.compile("^0(\\.0+)?$"));
+            assertThat(questionScores.nth(1)).hasValue(Pattern.compile("^10(\\.0+)?$"));
+            assertScoreIsHidden(reviewRowAfterFeedback(title));
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS,
                 QUESTION_SCORES, TOTAL_SCORE);
@@ -158,7 +168,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             studentList(student);
             assertThat(feedbackLink()).hasCount(0);
             assertThat(statisticsLink()).hasCount(0);
-            assertThat(reviewRow(title)).not().containsText("(Highest)");
+            assertScoreIsHidden(reviewRow(title));
         }
     }
 
@@ -197,6 +207,12 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             assertThat(statisticsLink()).hasCount(1);
             assertThat(reviewRow(title)).containsText("10 (Highest)");
 
+            // The due date has passed, but the feedback does not start until tomorrow.
+            closeWithFeedbackDates(title, LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(2));
+            studentList(student);
+            assertThat(reviewRow(title)).isVisible();
+            assertThat(feedbackLink()).hasCount(0);
+
             closeWithFeedbackDates(title, LocalDateTime.now().minusDays(2), LocalDateTime.now().minusDays(1));
             studentList(student);
             assertThat(reviewRow(title)).isVisible();
@@ -219,14 +235,20 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         samigo.saveSettingsAndPublish();
         samigo.confirmPublish(title);
 
-        try (TestUser low = newStudent(); TestUser high = newStudent()) {
+        try (TestUser low = newStudent(); TestUser half = newStudent(); TestUser high = newStudent()) {
             takeQuiz(low, title, false, false);
+            takeQuiz(half, title, true, false);
             takeQuiz(high, title, true, true);
             closeWithFeedbackDates(title, LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1));
 
             studentList(low);
             assertThat(feedbackLink()).hasCount(1);
             assertThat(reviewRow(title).locator("td").nth(2)).hasText("0 (Highest)");
+
+            // Exactly at the threshold is not below it.
+            studentList(half);
+            assertThat(reviewRow(title)).isVisible();
+            assertThat(feedbackLink()).hasCount(0);
 
             studentList(high);
             assertThat(reviewRow(title)).isVisible();
@@ -395,6 +417,11 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         Locator content = page.locator(".portletBody");
         assertThat(content).containsText(MC_TEXT);
         return content;
+    }
+
+    /** The Recorded Score column of the submission row shows no score. */
+    private static void assertScoreIsHidden(Locator row) {
+        assertThat(row.locator("td").nth(2)).not().containsText(Pattern.compile("[0-9]"));
     }
 
     /** The submission row, after going back from the feedback page. */

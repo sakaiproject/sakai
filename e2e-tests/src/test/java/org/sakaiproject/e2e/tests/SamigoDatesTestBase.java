@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +71,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     Path importFolder;
 
     protected SamigoUi samigo;
+    private ZoneId zone;
     protected TestUser instructor;
 
     @BeforeEach
@@ -168,12 +170,23 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     }
 
     /** A whole minute, because that is what the date fields hold. */
-    protected static LocalDateTime minutesFromNow(int minutes) {
-        return LocalDateTime.now().plusMinutes(minutes).truncatedTo(ChronoUnit.MINUTES);
+    /**
+     * The time in the zone the portal reads the dates of the Settings page in, which may not be the zone the
+     * tests run in.
+     */
+    protected LocalDateTime now() {
+        if (zone == null) {
+            zone = ZoneId.of((String) page.evaluate("() => portal.user.timezone"));
+        }
+        return LocalDateTime.now(zone);
+    }
+
+    protected LocalDateTime minutesFromNow(int minutes) {
+        return now().plusMinutes(minutes).truncatedTo(ChronoUnit.MINUTES);
     }
 
     protected void waitUntil(LocalDateTime time) {
-        page.waitForTimeout(Math.max(0, LocalDateTime.now().until(time, ChronoUnit.MILLIS)));
+        page.waitForTimeout(Math.max(0, now().until(time, ChronoUnit.MILLIS)));
     }
 
     // ---- Scores ------------------------------------------------------------------------------
@@ -256,7 +269,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     /** The timer ends at {@code end}, give or take what it takes to load the page. */
     protected void assertSecondsLeft(LocalDateTime end) {
         int left = secondsLeft();
-        long expected = LocalDateTime.now().until(end, ChronoUnit.SECONDS);
+        long expected = now().until(end, ChronoUnit.SECONDS);
         assertTrue(Math.abs(left - expected) <= 15, "The timer shows " + left + " s and the date is in " + expected + " s");
     }
 
@@ -307,6 +320,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         sakai.login("admin");
         sakai.gotoPath("/portal/site/!admin");
         sakai.toolClick("Job Scheduler");
+        String before = jobEvents();
         menu("Jobs");
         Locator row = jobRow();
         assertThat(page.locator("a").filter(new Locator.FilterOptions().setHasText("New Job")).first()).isVisible();
@@ -321,24 +335,33 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         menu("Run Job Now");
         page.locator("input[type='submit'][value='Run Now']").click();
         assertThat(page.locator("a").filter(new Locator.FilterOptions().setHasText("Running Jobs")).first()).isVisible();
-        for (int checks = 0; checks < 15; checks++) {
-            // The job has been launched by the time this page is asked for, and it is not refreshed by itself.
-            menu("Running Jobs");
-            assertThat(page.locator("a").filter(new Locator.FilterOptions().setHasText("Event Log")).first()).isVisible();
-            assertThat(page.locator("body")).containsText("Job Start Date/Time");
-            if (jobRow().count() == 0) {
+        for (int checks = 0; checks < 30; checks++) {
+            // Each run adds its events at the top of the Event Log, the last one when it is complete.
+            if (!jobEvents().equals(before) && jobRow().first().innerText().contains("COMPLETE")) {
                 return;
             }
             page.waitForTimeout(2_000);
-            menu("Jobs");
-            assertThat(page.locator("a").filter(new Locator.FilterOptions().setHasText("New Job")).first()).isVisible();
         }
-        fail("The job is still running");
+        fail("The job has not finished");
+    }
+
+    /** Opens the Event Log, which is not refreshed by itself, and returns the events of the job, newest first. */
+    private String jobEvents() {
+        if (menuLink("Event Log").count() == 0) {
+            menu("Jobs");
+        }
+        menu("Event Log");
+        assertThat(page.locator("body")).containsText("Event type");
+        return String.join("\n", jobRow().allInnerTexts());
     }
 
     private void menu(String label) {
-        page.locator("a").filter(new Locator.FilterOptions()
-            .setHasText(Pattern.compile("^\\s*" + label + "\\s*$"))).first().click();
+        menuLink(label).click();
+    }
+
+    private Locator menuLink(String label) {
+        return page.locator("a").filter(new Locator.FilterOptions()
+            .setHasText(Pattern.compile("^\\s*" + label + "\\s*$"))).first();
     }
 
     private Locator jobRow() {

@@ -515,8 +515,12 @@ class SamigoGradebookTest extends SakaiUiTestBase {
     }
 
     /** Some cell of the rows holds exactly that score. */
-    private static void assertScore(Locator rows, String score) {
-        assertThat(rows.locator("td").filter(new Locator.FilterOptions()
+    /** One of the rows has that score in the Final Score column, whose header sorts by it. */
+    private void assertScore(Locator rows, String score) {
+        Locator headers = page.locator("[id='editTotalResults:totalScoreTable'] > thead > tr > th");
+        int column = ((Number) headers.evaluateAll("cells => cells.findIndex(cell => cell.querySelector(\"a[id$=':finalScore']\"))")).intValue();
+        assertTrue(column >= 0, "Total Scores has a Final Score column");
+        assertThat(rows.locator(":scope > td:nth-child(" + (column + 1) + ")").filter(new Locator.FilterOptions()
             .setHasText(Pattern.compile("^\\s*" + score.replace(".", "\\.") + "(\\.0+)?\\s*$"))).first()).isVisible();
     }
 
@@ -569,8 +573,27 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         return page.locator("#gradeTable a.gb-title").filter(new Locator.FilterOptions().setHasText(title));
     }
 
-    private void assertGradebookPoints(String title, String points) {
+    /**
+     * The header of the item in the Gradebook grid. The grid only renders the columns in sight, so it is scrolled
+     * sideways until the column shows up.
+     */
+    private Locator gradebookColumn(String title) {
         Locator column = page.locator(".tabulator-col[data-assignment-id]").filter(new Locator.FilterOptions().setHasText(title));
+        Locator grid = page.locator("#gradeTable .tabulator-tableholder");
+        assertThat(grid).isVisible();
+        grid.evaluate("grid => grid.scrollLeft = 0");
+        for (int step = 0; step < 30 && column.count() == 0; step++) {
+            boolean moved = (Boolean) grid.evaluate("grid => { const before = grid.scrollLeft; grid.scrollLeft += grid.clientWidth / 2; return grid.scrollLeft > before; }");
+            if (!moved) {
+                break;
+            }
+            page.waitForTimeout(300);
+        }
+        return column;
+    }
+
+    private void assertGradebookPoints(String title, String points) {
+        Locator column = gradebookColumn(title);
         assertThat(column.locator(".gb-total-points")).hasText(Pattern.compile("\\s*" + points + "(?:\\.0+)?\\s*"));
     }
 
@@ -581,7 +604,7 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         Locator filter = page.locator("#studentFilterInput");
         filter.fill(student.username());
         filter.press("Enter");
-        Locator column = page.locator(".tabulator-col[data-assignment-id]").filter(new Locator.FilterOptions().setHasText(title));
+        Locator column = gradebookColumn(title);
         assertThat(column).hasCount(1);
         String assignmentId = column.getAttribute("data-assignment-id");
         assertNotNull(assignmentId);
