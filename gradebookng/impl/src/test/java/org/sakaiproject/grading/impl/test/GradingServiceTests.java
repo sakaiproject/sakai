@@ -886,6 +886,9 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
 
         gradingService.setAssignmentScoreString(gradebook.getUid(), siteId, id, user1, "27.5", "", null);
         assertEquals("27.5", gradingService.getAssignmentScoreString(gradebook.getUid(), siteId, id, user1));
+
+        gradingService.setAssignmentScoreString(gradebook.getUid(), siteId, id, user1, null, "", null);
+        assertNull(gradingService.getAssignmentScoreString(gradebook.getUid(), siteId, id, user1));
     }
 
     @Test
