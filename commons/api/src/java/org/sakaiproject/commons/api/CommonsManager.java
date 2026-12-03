@@ -40,7 +40,7 @@ public interface CommonsManager extends EntityProducer {
 
     public Post savePost(Post post);
 
-    public boolean deletePost(String postId);
+    public Optional<Post> deletePost(String postId);
 
     public boolean likePost(String postId, String userId);
 
@@ -48,13 +48,13 @@ public interface CommonsManager extends EntityProducer {
 
     public int doesUserLike(String postId, String userId);
 
-    public List<PostLike> getAllUserLikes(String userId);
+    public List<PostLike> getUserLikes(String userId, List<String> postIds);
 
     public List<PostLike> getAllPostLikes(String postId);
 
     public Optional<Comment> getComment(String commentId);
 
-    public Comment saveComment(String commonsId, Comment comment);
+    public Comment saveComment(Comment comment);
 
-    public boolean deleteComment(String siteId, String commonsId, String embedder, String commentId, String commentCreatorId, String postCreatorId);
+    public Optional<Comment> deleteComment(String commentId);
 }

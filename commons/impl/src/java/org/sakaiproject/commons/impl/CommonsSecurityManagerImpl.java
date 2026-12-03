@@ -20,12 +20,12 @@ package org.sakaiproject.commons.impl;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import org.sakaiproject.assignment.api.AssignmentServiceConstants;
 import org.sakaiproject.authz.api.SecurityService;
+import org.sakaiproject.commons.api.datamodel.Comment;
 import org.sakaiproject.commons.api.datamodel.Post;
 import org.sakaiproject.commons.api.CommonsConstants;
 import org.sakaiproject.commons.api.CommonsFunctions;
@@ -54,6 +54,10 @@ public class CommonsSecurityManagerImpl implements CommonsSecurityManager {
     public boolean canCurrentUserCommentOnPost(Post post) {
 
         log.debug("canCurrentUserCommentOnPost()");
+
+        if (!canCurrentUserReadPost(post)) {
+            return false;
+        }
 
         // This acts as an override
         if (sakaiProxy.isAllowedFunction(CommonsFunctions.COMMENT_UPDATE_ANY, post.getSiteId())) {
@@ -107,21 +111,33 @@ public class CommonsSecurityManagerImpl implements CommonsSecurityManager {
     }
 
     @Override
-    public boolean canCurrentUserDeleteComment(String siteId, String embedder, String commentCreatorId, String postCreatorId) throws SecurityException {
+    public boolean canCurrentUserUpdateComment(Comment comment, Post post) {
 
         String currentUserId = sakaiProxy.getCurrentUserId();
+        String siteId = post.getSiteId();
 
-        if (sakaiProxy.isAllowedFunction(CommonsFunctions.COMMENT_DELETE_ANY, siteId)) {
+        if (sakaiProxy.isAllowedFunction(CommonsFunctions.COMMENT_UPDATE_ANY, siteId)) {
             return true;
         }
 
-        if (sakaiProxy.isAllowedFunction(CommonsFunctions.COMMENT_DELETE_OWN, siteId)
-                && commentCreatorId.equals(currentUserId)) {
-            return true;
-        }
+        return currentUserId != null && currentUserId.equals(comment.getCreatorId())
+                && (CommonsConstants.SOCIAL.equals(post.getEmbedder())
+                    || sakaiProxy.isAllowedFunction(CommonsFunctions.COMMENT_UPDATE_OWN, siteId));
+    }
 
-        // You can always delete comments on your social posts
-        return embedder.equals(CommonsConstants.SOCIAL) && postCreatorId.equals(currentUserId);
+    @Override
+    public boolean canCurrentUserDeleteComment(Comment comment, Post post) throws SecurityException {
+
+        String currentUserId = sakaiProxy.getCurrentUserId();
+        String siteId = post.getSiteId();
+
+        return sakaiProxy.isAllowedFunction(CommonsFunctions.COMMENT_DELETE_ANY, siteId)
+                || (currentUserId != null && currentUserId.equals(comment.getCreatorId())
+                    && (CommonsConstants.SOCIAL.equals(post.getEmbedder())
+                        || sakaiProxy.isAllowedFunction(CommonsFunctions.COMMENT_DELETE_OWN, siteId)))
+                // You can always delete comments on your social posts
+                || (CommonsConstants.SOCIAL.equals(post.getEmbedder())
+                    && currentUserId != null && currentUserId.equals(post.getCreatorId()));
     }
 
     /**
@@ -129,31 +145,10 @@ public class CommonsSecurityManagerImpl implements CommonsSecurityManager {
      * that post out of the resulting list
      */
     @Override
-    public List<Post> filter(List<Post> posts, String siteId, String embedder) {
+    public List<Post> filter(List<Post> posts) {
 
         if (posts != null && !posts.isEmpty()) {
-            long now = Instant.now().toEpochMilli();
-            posts = posts.stream().filter(p -> p.getReleaseDate() <= now).collect(Collectors.toList());
-            switch (embedder) {
-                case CommonsConstants.SITE:
-                    if (securityService.unlock(CommonsFunctions.POST_READ_ANY, siteService.siteReference(siteId))) {
-                        return posts;
-                    } else {
-                        // Filter to only keep posts authored by current user
-                        String currentUserId = sakaiProxy.getCurrentUserId();
-                        return posts.stream()
-                                .filter(post -> post.getCreatorId().equals(currentUserId))
-                                .collect(Collectors.toList());
-                    }
-                case CommonsConstants.ASSIGNMENT:
-                    boolean readAny = securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT_SUBMISSION, "/site/" + siteId);
-                    return (readAny) ? posts : new ArrayList<>();
-                case CommonsConstants.SOCIAL:
-                case CommonsConstants.SEARCH:
-                    return posts;
-                default:
-                    return new ArrayList<>();
-            }
+            return posts.stream().filter(this::canCurrentUserReadPost).collect(Collectors.toList());
         } else {
             return posts;
         }
@@ -162,10 +157,28 @@ public class CommonsSecurityManagerImpl implements CommonsSecurityManager {
     @Override
     public boolean canCurrentUserReadPost(Post post) {
 
+        if (post.getReleaseDate() > Instant.now().toEpochMilli()) {
+            return false;
+        }
+
+        String currentUserId = sakaiProxy.getCurrentUserId();
+        if (currentUserId != null && currentUserId.equals(post.getCreatorId())) {
+            return true;
+        }
+
+        if (CommonsConstants.SOCIAL.equals(post.getEmbedder())) {
+            return false;
+        }
+
         Site site = sakaiProxy.getSiteOrNull(post.getSiteId());
 
         if (site != null) {
-            return securityService.unlock(CommonsFunctions.POST_READ_ANY, "/site/" + post.getSiteId());
+            String siteReference = siteService.siteReference(post.getSiteId());
+            if (CommonsConstants.ASSIGNMENT.equals(post.getEmbedder())) {
+                return securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT_SUBMISSION, siteReference)
+                        || securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT, siteReference);
+            }
+            return securityService.unlock(CommonsFunctions.POST_READ_ANY, siteReference);
         } else {
             return false;
         }
