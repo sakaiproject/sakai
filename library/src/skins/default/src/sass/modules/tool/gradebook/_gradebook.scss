@@ -336,7 +336,7 @@
   #gradeTableWrapper .tabulator .tabulator-cell.gb-dropped-grade-cell,
   #gradeTableWrapper .tabulator .tabulator-row:nth-child(2n) .tabulator-cell .gb-dropped-grade-cell,
   #gradeTableWrapper .tabulator .tabulator-row:nth-child(2n) .tabulator-cell .relative .gb-dropped-grade-cell {
-    background-image: repeating-linear-gradient(135deg, var(--sakai-background-color-2), var(--sakai-background-color-2) 5px, var(--sakai-background-color-1) 5px, var(--sakai-background-color-1) 10px);
+    background-image: repeating-linear-gradient(135deg, var(--sakai-background-color-4), var(--sakai-background-color-4) 5px, var(--sakai-background-color-1) 5px, var(--sakai-background-color-1) 10px);
     background-clip: padding-box;
   }
   #gradeTableWrapper .tabulator .tabulator-cell.gb-dropped-grade-cell .gb-value {
