@@ -25,7 +25,7 @@ import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectArgs;
-import io.minio.http.Method;
+import io.minio.Http.Method;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -47,6 +47,7 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
     private String baseContainer;
     private boolean useIdForPath = false;
     private String invalidCharactersRegex = "[:*?<|>]";
+    private String region;
 
     private MinioClient client;
 
@@ -128,10 +129,17 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
         }
 
         // All checks passed; construct the MinIO client last
-        this.client = MinioClient.builder()
+        MinioClient.Builder clientBuilder = MinioClient.builder()
                 .endpoint(endpoint)
-                .credentials(identity, credential)
-                .build();
+                .credentials(identity, credential);
+
+        // Optional override: only set when explicitly configured, otherwise let the SDK detect the region
+        String region = getRegion();
+        if (region != null && !region.trim().isEmpty()) {
+            clientBuilder.region(region.trim());
+        }
+
+        this.client = clientBuilder.build();
     }
 
     private static final String LEGACY_BEAN_ID = "org.sakaiproject.content.api.FileSystemHandler.blobstore";
@@ -171,13 +179,16 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
     public URI getAssetDirectLink(String id, String root, String filePath) throws IOException {
         ContainerAndName can = getContainerAndName(id, root, filePath);
         try {
-            String url = client.getPresignedObjectUrl(
-                    GetPresignedObjectUrlArgs.builder()
-                            .bucket(can.container)
-                            .object(can.name)
-                            .method(Method.GET)
-                            .expiry(signedUrlExpiry, TimeUnit.SECONDS)
-                            .build());
+            GetPresignedObjectUrlArgs.Builder gpob = GetPresignedObjectUrlArgs.builder()
+                    .bucket(can.container)
+                    .object(can.name)
+                    .method(Method.GET)
+                    .expiry(signedUrlExpiry, TimeUnit.SECONDS);
+            String region = getRegion();
+            if (region != null && !region.isEmpty()) {
+                gpob.region(region);
+            }
+            String url = client.getPresignedObjectUrl(gpob.build());
             return URI.create(url);
         } catch (Exception e) {
             throw new IOException("Unable to get presigned URL", e);
@@ -187,11 +198,15 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
     @Override
     public InputStream getInputStream(String id, String root, String filePath) throws IOException {
         ContainerAndName can = getContainerAndName(id, root, filePath);
+        GetObjectArgs.Builder gob = GetObjectArgs.builder().bucket(can.container).object(can.name);
+        String region = getRegion();
+        if (region != null && !region.isEmpty()) {
+            gob.region(region);
+        }
         try {
             // Always drain/close the underlying HTTP response because Spring may never read it
             // (e.g. when returning 304 from a cached request), leading OkHttp to log leaked bodies.
-            try (InputStream responseStream = client.getObject(
-                    GetObjectArgs.builder().bucket(can.container).object(can.name).build())) {
+            try (InputStream responseStream = client.getObject(gob.build())) {
                 // Accumulate in memory until we overshoot the threshold; only then spill to disk.
                 int initial = (int) Math.min(maxBlobStreamSize, 4L * 1024 * 1024); // up to 4 MiB
                 ByteArrayOutputStream memory = new ByteArrayOutputStream(initial);
@@ -327,7 +342,7 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
                     PutObjectArgs.builder()
                             .bucket(can.container)
                             .object(can.name)
-                            .stream(cis, -1, partSize)
+                            .stream(cis, -1L, (long) partSize)
                             .headers(headers)
                             .build());
 
@@ -341,8 +356,12 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
     public boolean delete(String id, String root, String filePath) {
         ContainerAndName can = getContainerAndName(id, root, filePath);
         try {
-            client.removeObject(
-                    RemoveObjectArgs.builder().bucket(can.container).object(can.name).build());
+            RemoveObjectArgs.Builder rob = RemoveObjectArgs.builder().bucket(can.container).object(can.name);
+            String region = getRegion();
+            if (region != null && !region.isEmpty()) {
+                rob.region(region);
+            }
+            client.removeObject(rob.build());
             return true;
         } catch (Exception e) {
             log.warn("Failed to delete object {}/{}: {}", can.container, can.name, e.getMessage(), e);
@@ -352,9 +371,18 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
 
     private void createContainerIfNotExist(String container) throws IOException {
         try {
-            boolean exists = client.bucketExists(BucketExistsArgs.builder().bucket(container).build());
+            String region = getRegion();
+            BucketExistsArgs.Builder mb = BucketExistsArgs.builder().bucket(container);
+            if (region != null && !region.isEmpty()) {
+                mb.region(region);
+            }
+            boolean exists = client.bucketExists(mb.build());
             if (!exists) {
-                client.makeBucket(MakeBucketArgs.builder().bucket(container).build());
+                MakeBucketArgs.Builder mba = MakeBucketArgs.builder().bucket(container);
+                if (region != null && !region.isEmpty()) {
+                    mba.region(region);
+                }
+                client.makeBucket(mba.build());
             }
         } catch (Exception e) {
             throw new IOException("Unable to ensure bucket exists: " + container, e);
@@ -392,6 +420,14 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
             can.name = path;
         }
         return can;
+    }
+
+    public String getRegion() {
+        if (region == null) {
+            String configured = serverConfigurationService.getString("cloud.content.region", null);
+            region = (configured == null ? null : configured.trim());
+        }
+        return region;
     }
 
     /**
