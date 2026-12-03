@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -66,6 +67,7 @@ public class PersistenceManagerImpl implements PersistenceManager {
     private static final String COMMONS_INSERT = "INSERT INTO COMMONS_COMMONS VALUES(?,?,?)";
     private static final String COMMENT_SELECT = "SELECT * FROM COMMONS_COMMENT WHERE ID = ?";
     private static final String COMMENTS_SELECT = "SELECT * FROM COMMONS_COMMENT WHERE POST_ID = ? ORDER BY CREATED_DATE ASC";
+    private static final String COMMENT_IDS_SELECT = "SELECT ID FROM COMMONS_COMMENT WHERE POST_ID = ?";
     private static final String COMMENT_INSERT = "INSERT INTO COMMONS_COMMENT VALUES(?,?,?,?,?,?)";
     private static final String COMMENT_UPDATE = "UPDATE COMMONS_COMMENT SET CONTENT = ?, MODIFIED_DATE = ? WHERE ID = ?";
     private static final String COMMENT_DELETE = "DELETE FROM COMMONS_COMMENT WHERE ID = ?";
@@ -76,10 +78,10 @@ public class PersistenceManagerImpl implements PersistenceManager {
     private static final String LIKE_GET = "SELECT * FROM COMMONS_LIKE WHERE POST_ID = ? AND USER_ID=?";
     private static final String LIKE_UPDATE = "UPDATE COMMONS_LIKE SET VOTE = ?, MODIFIED_DATE = ? WHERE USER_ID = ? AND POST_ID = ?";
     private static final String LIKE_COUNT = "SELECT COUNT(POST_ID) FROM COMMONS_LIKE WHERE POST_ID = ? AND VOTE = 1";
-    private static final String LIKE_USER = "SELECT * FROM COMMONS_LIKE WHERE USER_ID = ? AND VOTE = 1";
     private static final String LIKES_FOR_POST = "SELECT * FROM COMMONS_LIKE WHERE POST_ID = ? AND VOTE = 1";
     private static final String COMMONS_POST_DELETE = "DELETE FROM COMMONS_COMMONS_POST WHERE POST_ID = ?";
     private static final String COMMENTS_DELETE = "DELETE FROM COMMONS_COMMENT WHERE POST_ID = ?";
+    private static final String LIKES_DELETE = "DELETE FROM COMMONS_LIKE WHERE POST_ID = ?";
 
     private SakaiProxy sakaiProxy;
     private ServerConfigurationService serverConfigurationService;
@@ -256,7 +258,18 @@ public class PersistenceManagerImpl implements PersistenceManager {
             public void run() {
 
                 Object[] params = new Object [] { post.getId() };
+                List<String> commentIds = sqlService.dbRead(COMMENT_IDS_SELECT, params, new SqlReader<String>() {
+                    public String readSqlResultRecord(ResultSet result) {
+                        try {
+                            return result.getString("ID");
+                        } catch (SQLException sqle) {
+                            throw new IllegalStateException("Failed to read comment ID while deleting post '" + post.getId() + "'", sqle);
+                        }
+                    }
+                });
+                commentIds.forEach(commentId -> sqlService.dbWrite(LIKES_DELETE, new Object[] { commentId }));
                 sqlService.dbWrite(COMMENTS_DELETE, params);
+                sqlService.dbWrite(LIKES_DELETE, params);
                 sqlService.dbWrite(COMMONS_POST_DELETE, params);
                 sqlService.dbWrite(POST_DELETE, params);
             }
@@ -305,8 +318,16 @@ public class PersistenceManagerImpl implements PersistenceManager {
         return likeRecord.isLiked() ? 1 : 0;
     }
 
-    public List<PostLike> getAllUserLikes(String userId){
-        List<PostLike> results = sqlService.dbRead(LIKE_USER, new Object[]{userId}, new SqlReader<PostLike>(){
+    public List<PostLike> getUserLikes(String userId, List<String> postIds){
+        if (postIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        String placeholders = String.join(",", Collections.nCopies(postIds.size(), "?"));
+        String sql = "SELECT * FROM COMMONS_LIKE WHERE POST_ID IN (" + placeholders + ") AND USER_ID = ? AND VOTE = 1";
+        List<Object> params = new ArrayList<>(postIds);
+        params.add(userId);
+        List<PostLike> results = sqlService.dbRead(sql, params.toArray(), new SqlReader<PostLike>(){
             public PostLike readSqlResultRecord(ResultSet result) {
                 return loadPostLikeFromResult(result);
             }
