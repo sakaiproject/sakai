@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import lombok.Setter;
@@ -459,26 +460,28 @@ public class SakaiProxyImpl implements SakaiProxy {
 
     public String storeFile(FileItem fileItem, String siteId) {
 
-        SecurityAdvisor advisor = new SecurityAdvisor() {
-            public SecurityAdvice isAllowed(String userId, String function, String reference) {
-                return SecurityAdvice.ALLOWED;
-            }
-        };
+        if (getCurrentUserId() == null || !isAllowedFunction(CommonsFunctions.POST_CREATE, siteId)) {
+            return null;
+        }
+
+        String toolCollection = Entity.SEPARATOR + "group" + Entity.SEPARATOR
+                + siteId + Entity.SEPARATOR + "commons" + Entity.SEPARATOR;
+        String contentReferencePrefix = ContentHostingService.REFERENCE_ROOT + toolCollection;
+        SecurityAdvisor advisor = (userId, function, reference) ->
+                (ContentHostingService.AUTH_RESOURCE_ADD.equals(function)
+                    || ContentHostingService.AUTH_RESOURCE_READ.equals(function))
+                    && reference != null && reference.startsWith(contentReferencePrefix)
+                        ? SecurityAdvisor.SecurityAdvice.ALLOWED
+                        : SecurityAdvisor.SecurityAdvice.PASS;
         securityService.pushAdvisor(advisor);
         try {
-            String fileName = fileItem.getName();
-            int lastIndexOf = fileName.lastIndexOf("/");
-            if (lastIndexOf != -1 && (fileName.length() > lastIndexOf + 1)) {
-                fileName = fileName.substring(lastIndexOf + 1);
-            }
-            String suffix = "";
-            lastIndexOf = fileName.lastIndexOf(".");
-            if (lastIndexOf != -1 && (fileName.length() > lastIndexOf + 1)) {
-                suffix = fileName.substring(lastIndexOf + 1);
-                fileName = fileName.substring(0, lastIndexOf);
-            }
-            String toolCollection = Entity.SEPARATOR + "group" + Entity.SEPARATOR +
-                siteId + Entity.SEPARATOR + "commons" + Entity.SEPARATOR;
+            String fileName = UUID.randomUUID().toString();
+            String suffix = switch (fileItem.getContentType()) {
+                case "image/png" -> "png";
+                case "image/gif" -> "gif";
+                case "image/jpg", "image/jpeg" -> "jpg";
+                default -> throw new IllegalArgumentException("Unsupported image type");
+            };
 
             try {
                 contentHostingService.checkCollection(toolCollection);

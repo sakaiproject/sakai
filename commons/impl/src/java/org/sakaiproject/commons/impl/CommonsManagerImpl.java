@@ -20,6 +20,7 @@ import java.util.*;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
+import org.apache.commons.lang3.StringUtils;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -27,6 +28,7 @@ import org.w3c.dom.NodeList;
 
 import org.sakaiproject.commons.api.*;
 import org.sakaiproject.commons.api.datamodel.Comment;
+import org.sakaiproject.commons.api.datamodel.Commons;
 import org.sakaiproject.commons.api.datamodel.Post;
 import org.sakaiproject.commons.api.datamodel.PostLike;
 import org.sakaiproject.entity.api.Entity;
@@ -72,7 +74,7 @@ public class CommonsManagerImpl implements CommonsManager {
     private List<Post> getPosts(String siteId) throws Exception {
 
         QueryBean query = QueryBean.builder().siteId(siteId).build();
-        return commonsSecurityManager.filter(persistenceManager.getAllPost(query), siteId, CommonsConstants.SITE);
+        return commonsSecurityManager.filter(persistenceManager.getAllPost(query));
     }
 
     public Optional<Post> getPost(String postId, boolean loadComments) {
@@ -81,73 +83,102 @@ public class CommonsManagerImpl implements CommonsManager {
 
     public List<Post> getPosts(QueryBean query) throws Exception {
 
+        Commons commons = persistenceManager.getCommons(query.getCommonsId());
+        if (commons == null) {
+            return new ArrayList<>();
+        }
+
+        List<String> fromIds = new ArrayList<>(query.getFromIds());
+        if (commons.isSocial() && StringUtils.isNotBlank(query.getCallerId()) && !fromIds.contains(query.getCallerId())) {
+            fromIds.add(query.getCallerId());
+        }
+        QueryBean storedQuery = QueryBean.builder()
+                .commonsId(commons.getId())
+                .siteId(commons.getSiteId())
+                .embedder(commons.getEmbedder())
+                .userSite(commons.isSocial())
+                .fromIds(fromIds)
+                .callerId(query.getCallerId())
+                .build();
+
         Cache cache = sakaiProxy.getCache(POST_CACHE);
 
         // Social commons caches are keyed on the owner's user id
-        String key = (query.isUserSite()) ? query.getCallerId() : query.getCommonsId();
+        String key = storedQuery.isUserSite() ? storedQuery.getCallerId() : storedQuery.getCommonsId();
 
         List<Post> posts = cache.get(key, List.class);
         if (posts == null) {
             log.debug("Cache miss or expired on id: {}", key);
-            if (query.isUserSite()) {
-                log.debug("Getting posts for a user site ...");
-                query.getFromIds().add(query.getCallerId());
-            }
-            List<Post> unfilteredPosts = persistenceManager.getAllPost(query, true);
+            List<Post> unfilteredPosts = persistenceManager.getAllPost(storedQuery, true);
             cache.put(key, unfilteredPosts);
-            return commonsSecurityManager.filter(unfilteredPosts, query.getSiteId(), query.getEmbedder());
+            return commonsSecurityManager.filter(unfilteredPosts);
         } else {
             log.debug("Cache hit on id: {}", key);
-            return commonsSecurityManager.filter(posts, query.getSiteId(), query.getEmbedder());
+            return commonsSecurityManager.filter(posts);
         }
     }
 
     public Post savePost(Post post) {
 
-        if (commonsSecurityManager.canCurrentUserEditPost(post)) {
-            try {
-                post.setContent(formattedText.processFormattedText(post.getContent(), null, true, false));
-                Post newOrUpdatedPost = persistenceManager.savePost(post);
-                if (newOrUpdatedPost != null) {
-                    String commonsId = post.getCommonsId();
-                    List<String> contextIds = new ArrayList();
-                    contextIds.add(post.getCommonsId());
-                    removeContextIdsFromCache(contextIds);
-                    return newOrUpdatedPost;
-                } else {
-                    log.error("Failed to save post");
+        try {
+            Post postToSave = post;
+            if (StringUtils.isBlank(post.getId())) {
+                validateNewPostContext(post);
+            } else {
+                Post storedPost = persistenceManager.getPost(post.getId(), false);
+                if (storedPost == null) {
+                    throw new NoSuchElementException("No post with id '" + post.getId() + "'");
                 }
-            } catch (Exception e) {
-                log.error("Caught exception whilst saving post", e);
+                storedPost.setContent(post.getContent());
+                storedPost.setReleaseDate(post.getReleaseDate());
+                postToSave = storedPost;
             }
-        } else {
-            log.warn("Current user cannot save post with id '{}'. Null will be returned.", post.getId());
+
+            if (!commonsSecurityManager.canCurrentUserEditPost(postToSave)) {
+                throw new SecurityException("Current user cannot save post with id '" + postToSave.getId() + "'");
+            }
+
+            postToSave.setContent(formattedText.processFormattedText(postToSave.getContent(), null, true, false));
+            Post savedPost = persistenceManager.savePost(postToSave);
+            if (savedPost != null) {
+                List<String> contextIds = new ArrayList();
+                contextIds.add(postToSave.getCommonsId());
+                removeContextIdsFromCache(contextIds);
+                return savedPost;
+            }
+            log.error("Failed to save post with id '{}'", postToSave.getId());
+        } catch (SecurityException | NoSuchElementException | IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Caught exception whilst saving post", e);
         }
 
         return null;
     }
 
-    public boolean deletePost(String postId) {
+    public Optional<Post> deletePost(String postId) {
 
         try {
             Post post = persistenceManager.getPost(postId, false);
-            if (commonsSecurityManager.canCurrentUserDeletePost(post)) {
-                if (persistenceManager.deletePost(post)) {
-                    List<String> contextIds = new ArrayList();
-                    String commonsId = post.getCommonsId();
-                    contextIds.add(post.getCommonsId());
-                    // Invalidate all caches for this site
-                    removeContextIdsFromCache(contextIds);
-                    return true;
-                }
-            } else {
-                log.warn("Can't delete post '" + postId + "'");
+            if (post == null) {
+                throw new NoSuchElementException("No post with id '" + postId + "'");
             }
+            if (!commonsSecurityManager.canCurrentUserDeletePost(post)) {
+                throw new SecurityException("Current user cannot delete post with id '" + postId + "'");
+            }
+            if (persistenceManager.deletePost(post)) {
+                List<String> contextIds = new ArrayList();
+                contextIds.add(post.getCommonsId());
+                removeContextIdsFromCache(contextIds);
+                return Optional.of(post);
+            }
+        } catch (SecurityException | NoSuchElementException e) {
+            throw e;
         } catch (Exception e) {
-            log.error(e.getMessage(), e);
+            log.error("Caught exception whilst deleting post with id '{}'", postId, e);
         }
 
-        return false;
+        return Optional.empty();
     }
 
     public boolean likePost(String postId, String userId){
@@ -163,8 +194,8 @@ public class CommonsManagerImpl implements CommonsManager {
         return persistenceManager.doesUserLike(postId, userId);
     }
 
-    public List<PostLike> getAllUserLikes(String userId){
-        return persistenceManager.getAllUserLikes(userId);
+    public List<PostLike> getUserLikes(String userId, List<String> postIds){
+        return persistenceManager.getUserLikes(userId, postIds);
     }
 
     public List<PostLike> getAllPostLikes(String postId){
@@ -175,19 +206,47 @@ public class CommonsManagerImpl implements CommonsManager {
         return persistenceManager.getComment(commentId);
     }
 
-    public Comment saveComment(String commonsId, Comment comment) {
+    public Comment saveComment(Comment comment) {
 
         try {
-            Post post = persistenceManager.getPost(comment.getPostId(), false);
-            if (commonsSecurityManager.canCurrentUserCommentOnPost(post)) {
-                Comment savedComment = persistenceManager.saveComment(comment);
-                if (savedComment != null) {
-                    List<String> contextIds = new ArrayList();
-                    contextIds.add(commonsId);
-                    removeContextIdsFromCache(contextIds);
-                    return savedComment;
+            Post post;
+            boolean canSave;
+            if (StringUtils.isBlank(comment.getId())) {
+                comment.setId("");
+                post = persistenceManager.getPost(comment.getPostId(), false);
+                if (post == null) {
+                    throw new NoSuchElementException("No post with id '" + comment.getPostId() + "'");
                 }
+                canSave = commonsSecurityManager.canCurrentUserCommentOnPost(post);
+            } else {
+                Optional<Comment> existingComment = persistenceManager.getComment(comment.getId());
+                if (existingComment.isEmpty()) {
+                    throw new NoSuchElementException("No comment with id '" + comment.getId() + "'");
+                }
+                Comment storedComment = existingComment.get();
+                post = persistenceManager.getPost(storedComment.getPostId(), false);
+                if (post == null) {
+                    throw new NoSuchElementException("No post with id '" + storedComment.getPostId() + "'");
+                }
+                canSave = commonsSecurityManager.canCurrentUserUpdateComment(storedComment, post);
+                comment.setPostId(storedComment.getPostId());
+                comment.setCreatorId(storedComment.getCreatorId());
             }
+
+            if (!canSave) {
+                throw new SecurityException("Current user cannot save comment with id '" + comment.getId() + "'");
+            }
+
+            comment.setContent(formattedText.processFormattedText(comment.getContent(), null, FormattedText.Level.HIGH));
+            Comment savedComment = persistenceManager.saveComment(comment);
+            if (savedComment != null) {
+                List<String> contextIds = new ArrayList();
+                contextIds.add(post.getCommonsId());
+                removeContextIdsFromCache(contextIds);
+                return savedComment;
+            }
+        } catch (SecurityException | NoSuchElementException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Caught exception whilst saving comment", e);
         }
@@ -195,21 +254,63 @@ public class CommonsManagerImpl implements CommonsManager {
         return null;
     }
 
-    public boolean deleteComment(String siteId, String commonsId, String embedder, String commentId, String commentCreatorId, String postCreatorId) {
+    public Optional<Comment> deleteComment(String commentId) {
 
         try {
-            if (commonsSecurityManager.canCurrentUserDeleteComment(siteId, embedder, commentCreatorId, postCreatorId)
-                    && persistenceManager.deleteComment(commentId)) {
-                List<String> contextIds = new ArrayList();
-                contextIds.add(commonsId);
-                removeContextIdsFromCache(contextIds);
-                return true;
+            Optional<Comment> existingComment = persistenceManager.getComment(commentId);
+            if (existingComment.isEmpty()) {
+                throw new NoSuchElementException("No comment with id '" + commentId + "'");
             }
+
+            Comment comment = existingComment.get();
+            Post post = persistenceManager.getPost(comment.getPostId(), false);
+            if (post == null) {
+                throw new NoSuchElementException("No post with id '" + comment.getPostId() + "'");
+            }
+            if (!commonsSecurityManager.canCurrentUserDeleteComment(comment, post)) {
+                throw new SecurityException("Current user cannot delete comment with id '" + commentId + "'");
+            }
+            comment.setPost(post);
+            if (persistenceManager.deleteComment(commentId)) {
+                List<String> contextIds = new ArrayList();
+                contextIds.add(post.getCommonsId());
+                removeContextIdsFromCache(contextIds);
+                return Optional.of(comment);
+            }
+        } catch (SecurityException | NoSuchElementException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Caught exception whilst deleting comment.", e);
         }
 
-        return false;
+        return Optional.empty();
+    }
+
+    private void validateNewPostContext(Post post) {
+
+        Commons commons = persistenceManager.getCommons(post.getCommonsId());
+        if (commons == null) {
+            if (CommonsConstants.SITE.equals(post.getEmbedder()) && Objects.equals(post.getCommonsId(), post.getSiteId())) {
+                return;
+            }
+            if (CommonsConstants.SOCIAL.equals(post.getEmbedder())
+                    && CommonsConstants.SOCIAL.equals(post.getCommonsId())
+                    && sakaiProxy.isUserSite(post.getSiteId())) {
+                return;
+            }
+            throw new IllegalArgumentException("Invalid Commons context for new post");
+        }
+
+        if (!commons.getEmbedder().equals(post.getEmbedder())) {
+            throw new IllegalArgumentException("Post embedder does not match stored Commons");
+        }
+        if (commons.isSocial()) {
+            if (!sakaiProxy.isUserSite(post.getSiteId())) {
+                throw new IllegalArgumentException("Social posts must use a user site");
+            }
+        } else if (!commons.getSiteId().equals(post.getSiteId())) {
+            throw new IllegalArgumentException("Post site does not match stored Commons");
+        }
     }
 
     private String serviceName() {
@@ -284,13 +385,18 @@ public class CommonsManagerImpl implements CommonsManager {
 
             Post post = new Post();
             post.fromXml(postElement);
+            post.setCommonsId(siteId);
             post.setSiteId(siteId);
+            post.setEmbedder(CommonsConstants.SITE);
 
-            savePost(post);
+            Post savedPost = savePost(post);
+            if (savedPost == null) {
+                continue;
+            }
 
             for (Comment comment : post.getComments()) {
-                comment.setPostId(post.getId());
-                saveComment(siteId, comment);
+                comment.setPostId(savedPost.getId());
+                saveComment(comment);
             }
 
             postCount++;

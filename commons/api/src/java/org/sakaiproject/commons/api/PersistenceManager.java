@@ -42,6 +42,6 @@ public interface PersistenceManager {
     public boolean likePost(String postId, String userId);
     public int countPostLikes(String postId);
     public int doesUserLike(String postId, String userId);
-    public List<PostLike> getAllUserLikes(String userId);
+    public List<PostLike> getUserLikes(String userId, List<String> postIds);
     public List<PostLike> getAllPostLikes(String postId);
 }
