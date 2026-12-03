@@ -2538,13 +2538,14 @@ public class GradingServiceImpl implements GradingService {
         final Date now = new Date();
         final String graderId = sessionManager.getCurrentSessionUserId();
         AssignmentGradeRecord gradeRecord = getAssignmentGradeRecord(assignment, studentUid);
+        final Double newPointsEarned = convertStringToDouble(score);
         if (gradeRecord == null) {
             // Creating a new grade record.
-            gradeRecord = new AssignmentGradeRecord(assignment, studentUid, convertStringToDouble(score));
+            gradeRecord = new AssignmentGradeRecord(assignment, studentUid, newPointsEarned);
             // TODO: test if it's ungraded item or not. if yes, set ungraded grade for this record. if not, need validation??
         } else {
             // TODO: test if it's ungraded item or not. if yes, set ungraded grade for this record. if not, need validation??
-            gradeRecord.setPointsEarned(convertStringToDouble(score));
+            gradeRecord.setPointsEarned(newPointsEarned);
         }
         gradeRecord.setGraderId(graderId);
         gradeRecord.setDateRecorded(now);
@@ -2553,7 +2554,7 @@ public class GradingServiceImpl implements GradingService {
         gradingPersistenceManager.saveGradingEvent(new GradingEvent(assignment, graderId, studentUid, score));
 
         // Post an event in SAKAI_EVENT table
-        postUpdateGradeEvent(gradebookUid, assignment.getName(), studentUid, convertStringToDouble(score));
+        postUpdateGradeEvent(gradebookUid, assignment.getName(), studentUid, newPointsEarned);
 
         log.debug("Score updated in gradebookUid={}, assignmentId={} by userUid={} from client={}, new score={}", gradebookUid, assignmentId, getUserUid()
                 , clientServiceDescription, score);
@@ -2798,9 +2799,11 @@ public class GradingServiceImpl implements GradingService {
      */
     private Double convertStringToDouble(final String doubleAsString) {
 
-        final Double scoreAsDouble = StringUtils.isBlank(doubleAsString)
-                ? null
-                : localeService.parseDouble(doubleAsString);
+        if (StringUtils.isBlank(doubleAsString)) {
+            return null;
+        }
+
+        final Double scoreAsDouble = localeService.parseDouble(doubleAsString);
 
         if (scoreAsDouble == null || !Double.isFinite(scoreAsDouble)) {
             log.warn("Failed to convert score {}", doubleAsString);
