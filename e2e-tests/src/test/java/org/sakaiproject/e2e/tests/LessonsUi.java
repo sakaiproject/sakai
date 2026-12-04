@@ -280,7 +280,7 @@ final class LessonsUi {
         item.hover();
         item.locator(".edit-col a.edit-link").first().click();
         Locator dialog = page.locator("#edit-item-dialog");
-        assertThat(dialog).isVisible();
+        assertThat(dialog).isFocused();
         return dialog;
     }
 
@@ -407,7 +407,7 @@ final class LessonsUi {
     Locator openPageSettings() {
         page.locator("#edit-title").click();
         Locator dialog = page.locator("#edit-title-dialog");
-        assertThat(dialog).isVisible();
+        assertThat(dialog).isFocused();
         return dialog;
     }
 
