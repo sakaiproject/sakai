@@ -915,14 +915,10 @@ public class RWikiObjectServiceImpl implements RWikiObjectService
 				String newCommentName = MessageFormat.format(
 						"{0}.{1,number,000}", new Object[] { name, //$NON-NLS-1$
 								Integer.valueOf(cnum) });
-				String originRwikiPageName = NameHelper.globaliseName(name.substring(0, (name.lastIndexOf(".") != -1? name.lastIndexOf(".") : name.length())), realm);
-				RWikiObject originRwikiPage = cdao.findByGlobalName(originRwikiPageName);
-				List<String> originRwikiPageGroups = originRwikiPage.getPageGroupsAsList();
-				if (originRwikiPageGroups != null) {
-					update(newCommentName, realm, version, content, originRwikiPageGroups, null);
-				} else {
-					update(newCommentName, realm, version, content);
-				}
+				String parentPageName = NameHelper.globaliseName(name, realm);
+				RWikiObject parentPage = cdao.findByGlobalName(parentPageName);
+				List<String> pageGroups = parentPage == null ? null : parentPage.getPageGroupsAsList();
+				update(newCommentName, realm, version, content, pageGroups, null);
 				break;
 			}
 			catch (VersionException e)
