@@ -60,8 +60,11 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     private static final Path PARTS_QUIZ = Path.of("src", "test", "resources", "fixtures", "samigo-parts-quiz.zip");
     private static final String JOB = "E2E Auto Submit Assessments";
-    /** Whether the server runs scheduled jobs, found out once by the first test that needs it. */
-    private static Boolean schedulerRuns;
+    /**
+     * Whether the server is known to run scheduled jobs. Only a job that started is remembered: a probe that
+     * saw nothing is repeated by the next test, so a slow start once does not skip the rest of the tests.
+     */
+    private static boolean schedulerRuns;
     protected static final String NO_LATE = "The due date for this assessment has passed and late submissions are not allowed.";
     protected static final String RETRACTED = "Submitting this assessment is no longer allowed.";
     protected static final String SUBMITTED = "This assessment has already been submitted and no further amendments are allowed.";
@@ -345,7 +348,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
      * never starts, so nothing would be submitted.
      */
     protected void assumeSchedulerRuns() {
-        if (schedulerRuns == null) {
+        if (!schedulerRuns) {
             String job = JOB + " " + sakai.randomId();
             newJob(job);
             try {
@@ -365,7 +368,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
             }
             sakai.login(instructor.username());
         }
-        assumeTrue(schedulerRuns, "The server does not run scheduled jobs (startScheduler is false)");
+        assumeTrue(schedulerRuns, "A job run by hand did not start within 30 seconds: the server does not seem to run scheduled jobs (startScheduler)");
     }
 
     private void newJob(String job) {
