@@ -158,7 +158,8 @@ class SamigoPoolsScoringTest extends SakaiUiTestBase {
                 total += score;
             }
             assertThat(row).isVisible();
-            String totalScores = row.innerText();
+            double autoScore = scoreIn(row, "totalAutoScore");
+            double finalScore = scoreIn(row, "finalScore");
 
             row.locator("a").filter(new Locator.FilterOptions().setHasText("Test, E2E")).first().click();
             Locator scores = page.locator("input[id$=':adjustedScore']");
@@ -176,8 +177,21 @@ class SamigoPoolsScoringTest extends SakaiUiTestBase {
             }
             assertTrue(wrong.isEmpty(), String.join("\n", wrong));
             assertEquals(EXPECTED.length, actual.size());
-            assertTrue(totalScores.contains(Double.toString(total)), "Total " + total + " not in: " + totalScores);
+            assertEquals(total, autoScore, 0.001, "Score");
+            assertEquals(total, finalScore, 0.001, "Final Score");
         }
+    }
+
+    /** The number in the Total Scores column whose header sorts by {@code sortBy}, e.g. "finalScore". */
+    private double scoreIn(Locator row, String sortBy) {
+        Locator headers = page.locator("[id='editTotalResults:totalScoreTable'] > thead > tr > th");
+        int column = ((Number) headers.evaluateAll(
+            "(cells, id) => cells.findIndex(cell => cell.querySelector(`a[id$=':${id}']`))", sortBy)).intValue();
+        assertTrue(column >= 0, "Total Scores has a column sorted by " + sortBy);
+        String text = row.locator(":scope > td:nth-child(" + (column + 1) + ")").innerText().strip();
+        Matcher number = Pattern.compile("-?\\d+(\\.\\d+)?").matcher(text);
+        assertTrue(number.find(), sortBy + " has no score: " + text);
+        return Double.parseDouble(number.group());
     }
 
     // ---- Delivery ----------------------------------------------------------------------------
