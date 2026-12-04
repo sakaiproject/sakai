@@ -36,6 +36,8 @@ class SamigoDeliveryTimedTest extends SamigoDatesTestBase {
         timeLimit(10);
         noLateSubmissions();
         LocalDateTime due = minutesFromNow(4);
+        // The full availability window must fit the timer, even when the student starts late in that window.
+        samigo.settingsDate("startDate", due.minusMinutes(15));
         samigo.settingsDate("endDate", due);
         publish(title);
 
