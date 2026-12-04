@@ -15,6 +15,8 @@
  */
 package org.sakaiproject.content.impl.test;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.util.List;
@@ -27,6 +29,7 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.content.api.ContentCollection;
 import org.sakaiproject.content.api.ContentCollectionEdit;
 import org.sakaiproject.content.api.ContentHostingService;
@@ -41,6 +44,7 @@ import org.sakaiproject.test.SakaiKernelTestBase;
 import org.sakaiproject.thread_local.api.ThreadLocalManager;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
+import org.sakaiproject.util.BasicConfigItem;
 
 /**
  * Test for deleting files.
@@ -81,6 +85,29 @@ public class ContentHostingServiceRecycleTest  extends SakaiKernelTestBase {
         // Delete the file (into the recycle bin)
         ch.removeResource(filename);
         ch.restoreResource(filename);
+    }
+
+    @Test
+    public void testReplaceResourceWithIdenticalContent() throws Exception {
+        getService(ServerConfigurationService.class).registerConfigItem(
+                BasicConfigItem.makeConfigItem("content.singleInstanceStore", "true", ServerConfigurationService.UNKNOWN));
+        ContentHostingService contentHosting = getService(ContentHostingService.class);
+        Session session = getService(SessionManager.class).getCurrentSession();
+        session.setUserId("admin");
+        session.setUserEid("admin");
+
+        String resourceId = "/" + UUID.randomUUID() + ".txt";
+        byte[] content = resourceId.getBytes(StandardCharsets.UTF_8);
+        ContentResourceEdit resource = contentHosting.addResource(resourceId);
+        resource.setContent(new ByteArrayInputStream(content));
+        contentHosting.commitResource(resource);
+        Assert.assertArrayEquals(content, contentHosting.getResource(resourceId).getContent());
+
+        ContentResourceEdit replacement = contentHosting.editResource(resourceId);
+        replacement.setContent(new ByteArrayInputStream(content));
+        contentHosting.commitResource(replacement);
+
+        Assert.assertArrayEquals(content, contentHosting.getResource(resourceId).getContent());
     }
 
     /**
