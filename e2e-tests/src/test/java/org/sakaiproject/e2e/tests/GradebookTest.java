@@ -78,6 +78,56 @@ class GradebookTest extends SakaiUiTestBase {
     }
 
     @Test
+    @Order(10)
+    void canSwitchBetweenDropAndKeepRulesInOneEdit() {
+        sakai.login("instructor1");
+        page.navigate(sakai.createFreshCourse("instructor1", List.of("sakai\\.gradebookng")));
+        sakai.toolClick("Gradebook");
+        page.locator(".navIntraTool a").filter(new Locator.FilterOptions().setHasText("Settings")).first().click();
+
+        ElementHandle categoriesPanel = page.locator("#settingsCategories").elementHandle();
+        page.locator(".accordion button").filter(new Locator.FilterOptions().setHasText("Categories")).first().click();
+        page.waitForFunction("panel => !panel.isConnected", categoriesPanel);
+        categoriesPanel.dispose();
+        page.getByLabel("Categories only", new Page.GetByLabelOptions().setExact(true)).check();
+
+        Locator category = page.locator(".gb-category-row").first();
+        Locator dropHighest = category.locator(".gb-category-drophighest input");
+        Locator dropLowest = category.locator(".gb-category-droplowest input");
+        Locator keepHighest = category.locator(".gb-category-keephighest input");
+        for (String rule : List.of("Drop highest", "Drop lowest", "Keep highest")) {
+            ElementHandle row = category.elementHandle();
+            page.getByLabel(rule, new Page.GetByLabelOptions().setExact(true)).check();
+            page.waitForFunction("row => !row.isConnected", row);
+            row.dispose();
+        }
+
+        category.locator("input[name$='name']").fill("Quizzes");
+        dropHighest.fill("1");
+        page.waitForResponse(response -> response.url().contains("categoryDropHighest") && response.ok(),
+                () -> dropHighest.press("Tab"));
+        dropLowest.fill("1");
+        page.waitForResponse(response -> response.url().contains("categoryDropLowest") && response.ok(),
+                () -> dropLowest.press("Tab"));
+
+        assertThat(keepHighest).isEditable();
+        keepHighest.fill("3");
+        keepHighest.press("Tab");
+        assertThat(dropHighest).hasValue("0");
+        assertThat(dropLowest).hasValue("0");
+        assertThat(keepHighest).hasValue("3");
+
+        dropLowest.fill("1");
+        dropLowest.press("Tab");
+        assertThat(keepHighest).hasValue("0");
+        assertThat(dropLowest).hasValue("1");
+
+        page.locator(".act button.active").first().click();
+        assertThat(page.getByText("The settings were successfully updated", new Page.GetByTextOptions().setExact(true))).isVisible();
+        assertThat(dropLowest).hasValue("1");
+    }
+
+    @Test
     @Order(3)
     void canCreateGradebookItems() throws Exception {
         sakai.login("instructor1");
