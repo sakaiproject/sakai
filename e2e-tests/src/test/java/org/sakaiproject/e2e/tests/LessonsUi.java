@@ -26,6 +26,7 @@ import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.LoadState;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 import org.sakaiproject.e2e.support.SakaiHelper;
 
 /** Shared steps for building and reading Lessons pages. */
@@ -201,6 +202,18 @@ final class LessonsUi {
         assertThat(dialog).isVisible();
         dialog.locator("#subpage-title").fill(title);
         return dialog;
+    }
+
+    void submitGrade(Locator row, String points) {
+        Locator status = row.locator("img.statusImg");
+        // The pane assigns numbered status IDs when it initializes the grade inputs.
+        assertThat(status).hasAttribute("id", Pattern.compile("^statusImg[0-9]+$"));
+        Locator pointsBox = row.locator(".pointsBox");
+        pointsBox.fill(points);
+        pointsBox.blur();
+        assertThat(row.locator(".pointsBox.unsubmitted")).hasCount(1);
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Update points").setExact(true)).click();
+        assertThat(status).hasAttribute("src", Pattern.compile("success\\.png$"));
     }
 
     Locator openColumnSettings(Locator column) {

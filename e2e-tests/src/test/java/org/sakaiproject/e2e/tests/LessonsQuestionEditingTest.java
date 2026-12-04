@@ -360,9 +360,7 @@ class LessonsQuestionEditingTest extends SakaiUiTestBase {
             assertThat(row).containsText("Plants turn light into energy");
             Locator pointsBox = row.locator(".pointsBox");
             assertThat(pointsBox).hasValue("");
-            pointsBox.fill("7");
-            pointsBox.press("Enter");
-            assertThat(row.locator("img.statusImg")).hasAttribute("src", Pattern.compile("success\\.png$"));
+            lessons.submitGrade(row, "7");
 
             assertThat(gradebookScore(student, gradebookTitle)).hasText(points("7"));
         }
