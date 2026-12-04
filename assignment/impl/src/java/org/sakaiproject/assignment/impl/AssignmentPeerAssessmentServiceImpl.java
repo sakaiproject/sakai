@@ -35,6 +35,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.SessionFactory;
 import org.sakaiproject.api.app.scheduler.ScheduledInvocationManager;
+import org.sakaiproject.assignment.api.AssignmentConstants;
 import org.sakaiproject.assignment.api.AssignmentPeerAssessmentService;
 import org.sakaiproject.assignment.api.AssignmentReferenceReckoner;
 import org.sakaiproject.assignment.api.AssignmentService;
@@ -51,6 +52,7 @@ import org.sakaiproject.event.api.EventTrackingService;
 import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.PermissionException;
 import org.sakaiproject.grading.api.GradingAuthz;
+import org.sakaiproject.grading.api.GradingService;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
@@ -76,6 +78,7 @@ public class AssignmentPeerAssessmentServiceImpl implements AssignmentPeerAssess
     private SessionManager sessionManager;
     private SiteService siteService;
     private EventTrackingService eventTrackingService;
+    private GradingService gradingService;
 
     @Override
     public void schedulePeerReview(String assignmentId) {
@@ -522,8 +525,9 @@ public class AssignmentPeerAssessmentServiceImpl implements AssignmentPeerAssess
         sessionFactory.getCurrentSession().flush();
     }
 
+    @Override
     public boolean updateScore(String submissionId, String assessorId) {
-        boolean saved = false;
+        AssignmentSubmission updatedSubmission = null;
         SecurityAdvisor sa = new SecurityAdvisor() {
             public SecurityAdvice isAllowed(String userId, String function, String reference) {
                 if (AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION.equals(function)
@@ -584,7 +588,7 @@ public class AssignmentPeerAssessmentServiceImpl implements AssignmentPeerAssess
                         submission.setGraded(true);
                         submission.setGradeReleased(false);
                         assignmentService.updateSubmission(submission);
-                        saved = true;
+                        updatedSubmission = submission;
                     }
                 }
             }
@@ -594,7 +598,22 @@ public class AssignmentPeerAssessmentServiceImpl implements AssignmentPeerAssess
             // remove advisor
             securityService.popAdvisor(sa);
         }
-        return saved;
+        if (updatedSubmission == null) {
+            return false;
+        }
+
+        Assignment assignment = updatedSubmission.getAssignment();
+        String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
+        if (StringUtils.isNotBlank(assignment.getProperties().get(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT))
+                && assignmentService.allowGradeSubmission(assignmentRef)
+                && gradingService.currentUserHasGradingPerm(assignment.getContext())) {
+            try {
+                assignmentService.syncSubmissionToGradebook(updatedSubmission);
+            } catch (PermissionException e) {
+                throw new IllegalStateException("Could not sync peer score to Gradebook for submission " + submissionId, e);
+            }
+        }
+        return true;
     }
 
     /**
