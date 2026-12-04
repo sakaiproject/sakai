@@ -27,7 +27,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
@@ -99,6 +103,30 @@ class SamigoPoolsTest extends SakaiUiTestBase {
         assertTrue(index >= 0, header);
         return rows.locator(":scope > td:nth-child(" + (index + 1) + ")").allInnerTexts().stream()
             .map(text -> text.strip().split("\\R", 2)[0].strip()).toList();
+    }
+
+    /** Whether the question table is sorted by that column in ascending order, as its header says. */
+    private boolean sortedAscending(String header) {
+        String sort = page.locator("[id='editform:questionpool-questions'] > thead th")
+            .filter(new Locator.FilterOptions().setHasText(header)).first().getAttribute("aria-sort");
+        assertTrue("ascending".equals(sort) || "descending".equals(sort), header + " is sorted: " + sort);
+        return "ascending".equals(sort);
+    }
+
+    /** Checks the order of the values, leaving out the texts without a number when the order needs one. */
+    private static void assertSorted(String header, List<String> values, Comparator<String> order) {
+        List<String> checked = "Question Text".equals(header)
+            ? values.stream().filter(value -> !Double.isNaN(firstNumber(value))).toList()
+            : values;
+        List<String> sorted = new ArrayList<>(checked);
+        sorted.sort(order);
+        assertEquals(sorted, checked, header);
+    }
+
+    /** The first number of a text, or NaN when it has none. */
+    private static double firstNumber(String text) {
+        Matcher number = Pattern.compile("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)").matcher(text.replace(',', '.'));
+        return number.find() ? Double.parseDouble(number.group()) : Double.NaN;
     }
 
     private Locator poolList() {
@@ -289,21 +317,26 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             samigo.clickSubmit("Save");
             assertThat(page.locator("[id='editform:questionpool-questions']")).containsText("edited last");
 
-            for (String header : List.of("Question Text", "Question Type", "Points")) {
+            // The question text is sorted by its first number, as the "any-number" ordering of the table does: the
+            // number of the question, which the cell starts with. The table may already be sorted by a column, so the
+            // direction of each click is read from the header.
+            Map<String, Comparator<String>> orders = new LinkedHashMap<>();
+            orders.put("Question Text", Comparator.comparingDouble(SamigoPoolsTest::firstNumber));
+            orders.put("Question Type", String.CASE_INSENSITIVE_ORDER);
+            orders.put("Points", Comparator.comparingDouble(Double::parseDouble));
+            orders.forEach((header, order) -> {
                 sortBy(header);
-                List<String> ascending = column(header);
+                List<String> first = column(header);
+                assertSorted(header, first, sortedAscending(header) ? order : order.reversed());
                 sortBy(header);
-                List<String> descending = column(header);
-                assertEquals(IMPORTED_QUESTIONS, ascending.size(), header);
-                assertNotEquals(ascending, descending, header);
-                List<String> reversed = new ArrayList<>(descending);
+                List<String> second = column(header);
+                assertSorted(header, second, sortedAscending(header) ? order : order.reversed());
+                assertEquals(IMPORTED_QUESTIONS, first.size(), header);
+                assertNotEquals(first, second, header);
+                List<String> reversed = new ArrayList<>(second);
                 Collections.reverse(reversed);
-                assertEquals(ascending, reversed, header);
-            }
-            List<Double> points = column("Points").stream().map(Double::valueOf).toList();
-            List<Double> sorted = new ArrayList<>(points);
-            sorted.sort(Comparator.reverseOrder());
-            assertEquals(sorted, points);
+                assertEquals(first, reversed, header);
+            });
 
             // The question edited last is the newest one.
             sortBy("Last Modified");
