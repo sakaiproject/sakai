@@ -1113,8 +1113,6 @@ implements ActionListener
 							log.warn("oh well, must have been added already:"+e.getMessage());
 						}
 					}
-
-					gbsHelper.manageScoresToNewGradebook(new GradingService(), gradingServiceApi, assessment, evaluation);
 				}
 
 				/* WE WILL NEED TO UPDATE THE ITEMS FROM CASE 2 IF THE TITLE, SCORE, OR ANY OF THE CATEGORIES
@@ -1143,6 +1141,10 @@ implements ActionListener
 						log.warn("Exception thrown in updateGB():" + e.getMessage());
 						return false;
 					}
+				}
+
+				if (isScoringTypeChanged || !createGradebookCategoryMap.isEmpty()) {
+					gbsHelper.manageScoresToNewGradebook(new GradingService(), gradingServiceApi, assessment, evaluation);
 				}
 			}
         } else {
