@@ -750,8 +750,8 @@ function includeWebjarLibrary(library, options = {}) {
 			jsReferences.push('/lib/browser/math.js');
 			break;
 		case 'handlebars':
-			libraryVersion = "4.4.0";
-			jsReferences.push('/handlebars.runtime.min.js');
+			libraryVersion = "4.7.10";
+			jsReferences.push('/dist/handlebars.runtime.min.js');
 			break;
 		case 'qtip2':
 			libraryVersion = "3.0.3-1";
