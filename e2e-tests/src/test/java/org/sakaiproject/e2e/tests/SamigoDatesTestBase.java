@@ -65,6 +65,11 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
      * saw nothing is repeated by the next test, so a slow start once does not skip the rest of the tests.
      */
     private static boolean schedulerRuns;
+    /**
+     * Set this system property to true when the server is known to run scheduled jobs: a job that does not start
+     * then fails the test instead of skipping it.
+     */
+    private static final String SCHEDULER_EXPECTED = "sakai.test.samigoScheduler";
     protected static final String NO_LATE = "The due date for this assessment has passed and late submissions are not allowed.";
     protected static final String RETRACTED = "Submitting this assessment is no longer allowed.";
     protected static final String SUBMITTED = "This assessment has already been submitted and no further amendments are allowed.";
@@ -345,7 +350,8 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     /**
      * Skips the test when the server does not run scheduled jobs, as when it is started with
      * {@code startScheduler@org.sakaiproject.api.app.scheduler.SchedulerManager=false}: a job run by hand then
-     * never starts, so nothing would be submitted.
+     * never starts, so nothing would be submitted. The setting cannot be read from the UI, so a job is run to find
+     * out; with {@code -Dsakai.test.samigoScheduler=true} a job that does not start fails the test instead.
      */
     protected void assumeSchedulerRuns() {
         if (!schedulerRuns) {
@@ -368,7 +374,11 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
             }
             sakai.login(instructor.username());
         }
-        assumeTrue(schedulerRuns, "A job run by hand did not start within 30 seconds: the server does not seem to run scheduled jobs (startScheduler)");
+        String message = "A job run by hand did not start within 30 seconds: the server does not seem to run scheduled jobs (startScheduler)";
+        if (Boolean.getBoolean(SCHEDULER_EXPECTED)) {
+            assertTrue(schedulerRuns, message);
+        }
+        assumeTrue(schedulerRuns, message);
     }
 
     private void newJob(String job) {
