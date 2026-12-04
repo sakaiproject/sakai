@@ -5,6 +5,9 @@
 <body>
 	<wicket:panel>
 		<div class="gb-grade-summary-content">
+			<div class="d-flex justify-content-end">
+				<button type="button" class="btn btn-link btn-xs gb-summary-print"><wicket:message key="button.print" /></button>
+			</div>
 			<span wicket:id="tabs" class="tabpanel">[tabbed panel will be here]</span>
 
 			<div class="gb-summary-modal-actions">
@@ -19,7 +22,6 @@
 					<div class="col-md-12 d-flex flex-wrap gap-2">
 						<button type="submit" class="button_color btn btn-link gb-summary-close" wicket:id="done"><wicket:message key="button.done" /></button>
 						<button type="button" class="button_color gb-summary-fake-close" style="display: none;"><wicket:message key="button.done" /></button>
-						<button type="button" class="btn btn-link btn-xs gb-summary-print"><wicket:message key="button.print" /></button>
 					</div>
 				</div>
 			</div>
