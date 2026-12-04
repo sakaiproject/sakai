@@ -109,6 +109,7 @@ import org.sakaiproject.lessonbuildertool.tool.view.GeneralViewParameters;
 import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.portal.util.ToolUtils;
 import org.sakaiproject.grading.api.ConflictingAssignmentNameException;
+import org.sakaiproject.section.api.SectionAwareness;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SitePage;
@@ -8850,7 +8851,7 @@ public class SimplePageBean {
 	 * zero them and not instructors or inactive members.
 	 */
 	private Set<String> gradeableStudentIds() {
-	    return securityService.unlockUsers("section.role.student", getCurrentSite().getReference()).stream()
+	    return securityService.unlockUsers(SectionAwareness.STUDENT_MARKER, getCurrentSite().getReference()).stream()
 		.map(User::getId)
 		.collect(Collectors.toCollection(HashSet::new));
 	}
@@ -9861,7 +9862,7 @@ public class SimplePageBean {
 				task.setDescription(title);
 				task.setDue(dueDate == null ? null : dueDate.toInstant());
 				Site site = siteService.getSite(siteId);
-				Set<String> users = site.getUsersIsAllowed("section.role.student");
+				Set<String> users = site.getUsersIsAllowed(SectionAwareness.STUDENT_MARKER);
 				taskService.createTask(task, users, Priorities.HIGH);
 			} catch (Exception e) {
 				log.error(messageLocator.getMessage("simplepage.errorCreatingTask"), e);
