@@ -276,6 +276,7 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
   private List<ExtendedTime> extendedTimes;
   private ExtendedTime extendedTime;
   private ExtendedTime transitoryExtendedTime;
+  private ExtendedTime extendedTimeToDelete;
   private boolean editingExtendedTime = false;
   
   // SAM-2323 jQuery-UI datepicker
@@ -2088,6 +2089,10 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
         this.transitoryExtendedTime = newExTime;
     }
 
+    public void setExtendedTimeToDelete(ExtendedTime entry) {
+        this.extendedTimeToDelete = entry;
+    }
+
     //Internal to be able to supress error easier
     public void addExtendedTime() {
         ExtendedTime entry = this.extendedTime;
@@ -2101,18 +2106,16 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
         accessControl.setRetractDate(this.retractDate);
         this.extendedTime.syncDates(accessControl);
         ExtendedTimeValidator validator = new ExtendedTimeValidator();
-        List<ExtendedTime> extendedTimesTempList = new ArrayList<>(extendedTimes);
-        extendedTimesTempList.add(entry);
         if (validator.validateEntry(entry, context, this)
-                && validator.validateDuplicates(extendedTimesTempList, context, this)) {
+                && validator.validateDuplicates(entry, this.extendedTimes, context, this)) {
             this.extendedTimes.add(this.extendedTime);
             resetExtendedTime();
         }
     }
 
     public void deleteExtendedTime() {
-        this.extendedTimes.remove(this.transitoryExtendedTime);
-        this.transitoryExtendedTime = null;
+        this.extendedTimes.remove(this.extendedTimeToDelete);
+        this.extendedTimeToDelete = null;
     }
 
     public void editExtendedTime() {
@@ -2128,7 +2131,9 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
     }
 
     public void cancelEdit() {
-      this.extendedTimes.add(this.transitoryExtendedTime);
+      if (this.transitoryExtendedTime != null) {
+          this.extendedTimes.add(this.transitoryExtendedTime);
+      }
       resetExtendedTime();
     }
 

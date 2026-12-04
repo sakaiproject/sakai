@@ -189,30 +189,47 @@ public class ExtendedTimeValidator
     }
 
     /**
-     * Check a list of {@link ExtendedTime} entries for duplicate users or groups only.
-     * Does not run per-entry timing validation and does not mutate entries.
-     * @param entries The {@link ExtendedTime} entries to check
+     * Check whether the user or group on {@code entry} already exists among {@code existingEntries}.
+     * @param entry The {@link ExtendedTime} entry being added or edited
+     * @param existingEntries The current list of entries (without {@code entry})
      * @param context The {@link FacesContext}, in case validation errors are generated
      * @param settings The SettingsBean, for quiz settings (either {@link AssessmentSettingsBean} or {@link PublishedAssessmentSettingsBean})
-     * @return true if there are no duplicate users or groups; false otherwise.
+     * @return true if {@code entry}'s user/group is not already present; false otherwise.
      */
-    public boolean validateDuplicates( List<ExtendedTime> entries, FacesContext context, Object settings )
+    public boolean validateDuplicates( ExtendedTime entry, List<ExtendedTime> existingEntries, FacesContext context, Object settings )
     {
         valid = true;
         settingsBean = settings;
-        List<String> users = new ArrayList<>( entries.size() );
-        List<String> groups = new ArrayList<>( entries.size() );
-        for( ExtendedTime entry : entries )
+        List<String> users = new ArrayList<>();
+        List<String> groups = new ArrayList<>();
+
+        String entryUser = entry.getUser();
+        String entryGroup = entry.getGroup();
+
+        if( StringUtils.isNotEmpty( entryUser ) )
         {
-            if( StringUtils.isNotEmpty( entry.getUser() ) )
+            users.add( entryUser );
+            for( ExtendedTime existing : existingEntries )
             {
-                users.add( entry.getUser() );
-            }
-            if( StringUtils.isNotEmpty( entry.getGroup() ) )
-            {
-                groups.add( entry.getGroup() );
+                if( entryUser.equals( existing.getUser() ) )
+                {
+                    users.add( existing.getUser() );
+                }
             }
         }
+
+        if( StringUtils.isNotEmpty( entryGroup ) )
+        {
+            groups.add( entryGroup );
+            for( ExtendedTime existing : existingEntries )
+            {
+                if( entryGroup.equals( existing.getGroup() ) )
+                {
+                    groups.add( existing.getGroup() );
+                }
+            }
+        }
+
         checkDuplicateUsersAndGroups( users, groups, context );
         return valid;
     }
