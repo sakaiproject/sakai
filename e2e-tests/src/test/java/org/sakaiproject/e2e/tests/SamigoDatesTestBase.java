@@ -18,6 +18,7 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
@@ -59,6 +60,8 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     private static final Path PARTS_QUIZ = Path.of("src", "test", "resources", "fixtures", "samigo-parts-quiz.zip");
     private static final String JOB = "E2E Auto Submit Assessments";
+    /** Whether the server runs scheduled jobs, found out once by the first test that needs it. */
+    private static Boolean schedulerRuns;
     protected static final String NO_LATE = "The due date for this assessment has passed and late submissions are not allowed.";
     protected static final String RETRACTED = "Submitting this assessment is no longer allowed.";
     protected static final String SUBMITTED = "This assessment has already been submitted and no further amendments are allowed.";
@@ -321,14 +324,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
      */
     protected void runJob() {
         String job = JOB + " " + sakai.randomId();
-        sakai.login("admin");
-        sakai.gotoPath("/portal/site/!admin");
-        sakai.toolClick("Job Scheduler");
-        menu("Jobs");
-        menu("New Job");
-        page.locator("[id$=':job_name']").fill(job);
-        page.locator("form select").selectOption("Auto Submit Assessments Job");
-        page.locator("input[type='submit'][value='Post']").click();
+        newJob(job);
         try {
             runAndWait(job);
         } catch (RuntimeException | Error failure) {
@@ -343,13 +339,57 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         deleteJob(job);
     }
 
-    private void runAndWait(String job) {
+    /**
+     * Skips the test when the server does not run scheduled jobs, as when it is started with
+     * {@code startScheduler@org.sakaiproject.api.app.scheduler.SchedulerManager=false}: a job run by hand then
+     * never starts, so nothing would be submitted.
+     */
+    protected void assumeSchedulerRuns() {
+        if (schedulerRuns == null) {
+            String job = JOB + " " + sakai.randomId();
+            newJob(job);
+            try {
+                startRun(job);
+                Locator events = jobRow(job);
+                boolean started = false;
+                for (int checks = 0; checks < 15 && !started; checks++) {
+                    openEventLog();
+                    started = events.count() > 0;
+                    if (!started) {
+                        page.waitForTimeout(2_000);
+                    }
+                }
+                schedulerRuns = started;
+            } finally {
+                deleteJob(job);
+            }
+            sakai.login(instructor.username());
+        }
+        assumeTrue(schedulerRuns, "The server does not run scheduled jobs (startScheduler is false)");
+    }
+
+    private void newJob(String job) {
+        sakai.login("admin");
+        sakai.gotoPath("/portal/site/!admin");
+        sakai.toolClick("Job Scheduler");
+        menu("Jobs");
+        menu("New Job");
+        page.locator("[id$=':job_name']").fill(job);
+        page.locator("form select").selectOption("Auto Submit Assessments Job");
+        page.locator("input[type='submit'][value='Post']").click();
+    }
+
+    private void startRun(String job) {
         Locator row = jobRow(job);
         assertThat(row).isVisible();
         row.locator("a").filter(new Locator.FilterOptions().setHasText("Triggers")).click();
         menu("Run Job Now");
         page.locator("input[type='submit'][value='Run Now']").click();
         assertThat(menuLink("Running Jobs")).isVisible();
+    }
+
+    private void runAndWait(String job) {
+        startRun(job);
 
         Locator completed = jobRow(job).filter(new Locator.FilterOptions().setHasText("COMPLETE"));
         for (int checks = 0; checks < 30; checks++) {

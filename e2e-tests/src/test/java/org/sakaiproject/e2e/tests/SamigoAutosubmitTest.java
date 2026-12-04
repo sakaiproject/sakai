@@ -19,6 +19,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import java.time.LocalDateTime;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +29,11 @@ import org.junit.jupiter.api.Test;
  * from the Job Scheduler, as a scheduled run would, instead of waiting for it.
  */
 class SamigoAutosubmitTest extends SamigoDatesTestBase {
+
+    @BeforeEach
+    void requireScheduler() {
+        assumeSchedulerRuns();
+    }
 
     @Test
     void savedWorkIsSubmittedAfterTheDueDate() {

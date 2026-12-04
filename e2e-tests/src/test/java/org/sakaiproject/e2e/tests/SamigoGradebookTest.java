@@ -18,6 +18,7 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.ElementHandle;
@@ -454,9 +455,16 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         samigo.settingsRadio("unlimitedSubmissions", "1");
     }
 
-    /** The field is named differently when averages cannot be recorded. */
+    /**
+     * The field is named differently when averages cannot be recorded. The average is only offered with
+     * {@code samigo.canRecordAverage=true}, so the test is skipped without it.
+     */
     private void recordedSubmission(String scoring) {
-        page.locator("input[name^='assessmentSettingsAction:scoringType'][value='" + scoring + "']").check();
+        Locator option = page.locator("input[name^='assessmentSettingsAction:scoringType'][value='" + scoring + "']");
+        if (AVERAGE.equals(scoring)) {
+            assumeTrue(option.count() > 0, "The server does not offer to record the average (samigo.canRecordAverage)");
+        }
+        option.check();
     }
 
     /** Students only see their recorded score when the feedback includes it. */
