@@ -6935,9 +6935,7 @@ public class AssignmentAction extends PagedResourceActionII {
             ParameterParser params = data.getParameters();
             String submissionRef = params.getString("submissionId");
             String submissionId = null;
-            String assignmentRef = null;
             String siteId = null;
-            AssignmentSubmission submission = null;
             if(submissionRef != null){
             	submissionRef = submissionRef.endsWith("/") ? StringUtils.chop(submissionRef) : submissionRef;
             	AssignmentReferenceReckoner.AssignmentReference submissionReference = AssignmentReferenceReckoner.reckoner().reference(submissionRef).reckon();
@@ -6952,19 +6950,7 @@ public class AssignmentAction extends PagedResourceActionII {
                     assignmentPeerAssessmentService.savePeerAssessmentItem(item, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW);
                     if (item.getScore() != null) {
                         //item was part of the calculation, re-calculate
-                        boolean saved = assignmentPeerAssessmentService.updateScore(submissionId, peerAssessor);
-                        if (saved) {
-                        	submission = getSubmission(submissionRef, "saveReviewGradeForm", state);
-                        	Assignment a = submission.getAssignment();
-                        	if (a != null) {
-                        		assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(a).reckon().getReference();
-                                if (assignmentRef != null) {
-                                    String associateGradebookAssignment = a.getProperties().get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-                                    // update grade in gradebook
-                                    updateGradebookAssociation(state, siteId, assignmentRef, associateGradebookAssignment, submissionId, "update", a.getGroups());
-                                }
-                            }
-                        }
+                        assignmentPeerAssessmentService.updateScore(submissionId, peerAssessor);
                     }
                     state.setAttribute(GRADE_SUBMISSION_DONE, Boolean.TRUE);
                     state.setAttribute(PEER_ASSESSMENT_REMOVED_STATUS, item.getRemoved());
@@ -12181,22 +12167,7 @@ public class AssignmentAction extends PagedResourceActionII {
                             //save this in the DB
                             assignmentPeerAssessmentService.savePeerAssessmentItem(item, assignment.getContext(), event);
                             if (scoreChanged) {
-                                //need to re-calcuate the overall score:
-                                boolean saved = assignmentPeerAssessmentService.updateScore(submissionId, assessorUserId);
-                                if (saved) {
-                                    //we need to make sure the GB is updated correctly (or removed)
-                                    String assignmentId = (String) state.getAttribute(VIEW_ASSIGNMENT_ID);
-                                    if (assignmentId != null) {
-                                        Assignment a = getAssignment(assignmentId, "saveReviewGradeForm", state);
-                                        if (a != null) {
-                                            String aReference = AssignmentReferenceReckoner.reckoner().assignment(a).reckon().getReference();
-                                            String associateGradebookAssignment = a.getProperties().get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-                                            // update grade in gradebook
-                                            String siteId = assignment.getContext();
-                                            updateGradebookAssociation(state, siteId, aReference, associateGradebookAssignment, submissionId, "update", a.getGroups());
-                                        }
-                                    }
-                                }
+                                assignmentPeerAssessmentService.updateScore(submissionId, assessorUserId);
                             }
                             state.setAttribute(GRADE_SUBMISSION_DONE, Boolean.TRUE);
                             if ("submit".equals(gradeOption)) {
