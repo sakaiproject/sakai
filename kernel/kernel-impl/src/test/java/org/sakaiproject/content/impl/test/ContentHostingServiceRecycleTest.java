@@ -15,6 +15,7 @@
  */
 package org.sakaiproject.content.impl.test;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.util.List;
@@ -27,11 +28,13 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.content.api.ContentCollection;
 import org.sakaiproject.content.api.ContentCollectionEdit;
 import org.sakaiproject.content.api.ContentHostingService;
 import org.sakaiproject.content.api.ContentResource;
 import org.sakaiproject.content.api.ContentResourceEdit;
+import org.sakaiproject.db.api.SqlService;
 import org.sakaiproject.entity.api.ResourceProperties;
 import org.sakaiproject.entity.api.ResourcePropertiesEdit;
 import org.sakaiproject.exception.OverQuotaException;
@@ -41,6 +44,7 @@ import org.sakaiproject.test.SakaiKernelTestBase;
 import org.sakaiproject.thread_local.api.ThreadLocalManager;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
+import org.sakaiproject.util.BasicConfigItem;
 
 /**
  * Test for deleting files.
@@ -81,6 +85,45 @@ public class ContentHostingServiceRecycleTest  extends SakaiKernelTestBase {
         // Delete the file (into the recycle bin)
         ch.removeResource(filename);
         ch.restoreResource(filename);
+    }
+
+    @Test
+    public void testDeleteSharedResourceAfterDisablingSingleInstanceStore() throws Exception {
+        String property = "content.singleInstanceStore";
+        ServerConfigurationService configuration = getService(ServerConfigurationService.class);
+        boolean previouslyEnabled = configuration.getBoolean(property, true);
+        ContentHostingService contentHosting = getService(ContentHostingService.class);
+        Session session = getService(SessionManager.class).getCurrentSession();
+        session.setUserId("admin");
+        session.setUserEid("admin");
+
+        String firstId = "/" + UUID.randomUUID();
+        String secondId = "/" + UUID.randomUUID();
+        byte[] content = firstId.getBytes(StandardCharsets.UTF_8);
+        try {
+            configuration.registerConfigItem(BasicConfigItem.makeConfigItem(property, "true", ServerConfigurationService.UNKNOWN));
+            for (String id : List.of(firstId, secondId)) {
+                ContentResourceEdit resource = contentHosting.addResource(id);
+                resource.setContent(content);
+                contentHosting.commitResource(resource);
+            }
+
+            SqlService sql = getService(SqlService.class);
+            List<String> paths = sql.dbRead("select FILE_PATH from CONTENT_RESOURCE where RESOURCE_ID in (?, ?)",
+                    new Object[] { firstId, secondId }, null);
+            Assert.assertEquals(2, paths.size());
+            Assert.assertNotNull(paths.get(0));
+            Assert.assertEquals(paths.get(0), paths.get(1));
+
+            configuration.registerConfigItem(BasicConfigItem.makeConfigItem(property, "false", ServerConfigurationService.UNKNOWN));
+            Assert.assertFalse(configuration.getBoolean(property, true));
+            contentHosting.removeResource(firstId);
+
+            Assert.assertArrayEquals(content, contentHosting.getResource(secondId).getContent());
+        } finally {
+            configuration.registerConfigItem(BasicConfigItem.makeConfigItem(
+                    property, Boolean.toString(previouslyEnabled), ServerConfigurationService.UNKNOWN));
+        }
     }
 
     /**
