@@ -3131,6 +3131,50 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
     }
 
     @Test
+    public void peerScoreSyncRequiresGradingPermission() throws Exception {
+        String siteId = UUID.randomUUID().toString();
+        String reviewer = "reviewer";
+        String submitter = "reviewed-student";
+        String gradebookItem = "linked-item";
+        Assignment assignment = createNewAssignment(siteId);
+        assignment.setAllowPeerAssessment(true);
+        assignment.setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
+        assignment.setScaleFactor(100);
+        assignment.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, AssignmentConstants.GRADEBOOK_INTEGRATION_ADD);
+        assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, gradebookItem);
+        AssignmentSubmission submission = createNewSubmission(siteId, submitter, assignment);
+        String submissionRef = AssignmentReferenceReckoner.reckoner().submission(submission).reckon().getReference();
+        String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT_SUBMISSION, submissionRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_UPDATE_ASSIGNMENT, submissionRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(false);
+        when(gradingService.currentUserHasGradingPerm(siteId)).thenReturn(false);
+        when(gradingService.isExternalAssignmentDefined(siteId, gradebookItem)).thenReturn(true);
+        when(sessionManager.getCurrentSessionUserId()).thenReturn(reviewer);
+
+        PeerAssessmentItem review = new PeerAssessmentItem();
+        review.setId(new AssessorSubmissionId(submission.getId(), reviewer));
+        review.setAssignmentId(assignment.getId());
+        review.setScore(800);
+        review.setSubmitted(true);
+        assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW);
+
+        Assert.assertTrue(assignmentPeerAssessmentService.updateScore(submission.getId(), reviewer));
+        Assert.assertEquals("800", assignmentService.getSubmission(submission.getId()).getGrade());
+        verify(gradingService, Mockito.never()).isExternalAssignmentDefined(siteId, gradebookItem);
+
+        when(sessionManager.getCurrentSessionUserId()).thenReturn("instructor");
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(true);
+        when(gradingService.currentUserHasGradingPerm(siteId)).thenReturn(true);
+        review.setRemoved(true);
+        assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW);
+
+        Assert.assertTrue(assignmentPeerAssessmentService.updateScore(submission.getId(), reviewer));
+        Assert.assertNull(assignmentService.getSubmission(submission.getId()).getGrade());
+        verify(gradingService).updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
+    }
+
+    @Test
     public void peerFeedbackWithoutScoreIsCommented() throws Exception {
         String context = UUID.randomUUID().toString();
         Assignment assignment = createNewAssignment(context);
