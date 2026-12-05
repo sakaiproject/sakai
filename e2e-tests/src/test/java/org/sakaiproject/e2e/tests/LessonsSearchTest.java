@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -184,8 +183,7 @@ class LessonsSearchTest extends AbstractToolSearchTest {
     }
 
     private void addStudent(String siteId, String eid) {
-        String studentId = JsonParser.parseString(page.request().get("/direct/user/" + eid + ".json").text())
-            .getAsJsonObject().get("id").getAsString();
+        String studentId = sakai.getUserId(eid);
         APIResponse membership = page.request().post("/direct/membership/new", RequestOptions.create().setForm(FormData.create()
             .set("locationReference", "/site/" + siteId).set("userId", studentId).set("memberRole", "Student").set("active", "true")));
         assertTrue(membership.ok(), membership.text());

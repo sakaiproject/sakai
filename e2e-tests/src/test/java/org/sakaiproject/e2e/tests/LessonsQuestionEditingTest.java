@@ -19,7 +19,6 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -150,9 +149,7 @@ class LessonsQuestionEditingTest extends SakaiUiTestBase {
             if (active) {
                 sakai.addMember(siteUrl, student.username(), "Student");
             } else {
-                APIResponse user = page.request().get("/direct/user/" + student.username() + ".json");
-                assertTrue(user.ok(), user.text());
-                String userId = JsonParser.parseString(user.text()).getAsJsonObject().get("id").getAsString();
+                String userId = sakai.getUserId(student.username());
                 APIResponse membership = page.request().post("/direct/membership/new", RequestOptions.create()
                     .setForm(FormData.create().set("locationReference", "/site/" + sakai.siteIdFromUrl(siteUrl))
                         .set("userId", userId).set("memberRole", "Student").set("active", "false")));
@@ -360,9 +357,7 @@ class LessonsQuestionEditingTest extends SakaiUiTestBase {
             assertThat(row).containsText("Plants turn light into energy");
             Locator pointsBox = row.locator(".pointsBox");
             assertThat(pointsBox).hasValue("");
-            pointsBox.fill("7");
-            pointsBox.press("Enter");
-            assertThat(row.locator("img.statusImg")).hasAttribute("src", Pattern.compile("success\\.png$"));
+            lessons.submitGrade(row, "7");
 
             assertThat(gradebookScore(student, gradebookTitle)).hasText(points("7"));
         }

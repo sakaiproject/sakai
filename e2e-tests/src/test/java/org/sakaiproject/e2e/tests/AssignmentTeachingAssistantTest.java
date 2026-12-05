@@ -19,7 +19,6 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -100,9 +99,7 @@ class AssignmentTeachingAssistantTest extends SakaiUiTestBase {
     }
 
     private String addMember(String siteId, String eid, String role) {
-        APIResponse user = page.request().get("/direct/user/" + eid + ".json");
-        assertTrue(user.ok(), user.text());
-        String userId = JsonParser.parseString(user.text()).getAsJsonObject().get("id").getAsString();
+        String userId = sakai.getUserId(eid);
         APIResponse membership = page.request().post("/direct/membership/new", RequestOptions.create().setForm(FormData.create()
             .set("locationReference", "/site/" + siteId).set("userId", userId).set("memberRole", role).set("active", "true")));
         assertTrue(membership.ok(), membership.text());

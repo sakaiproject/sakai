@@ -335,14 +335,7 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
 
     private void begin(String title) {
         samigo.open(siteUrl);
-        page.locator("[id='selectIndexForm:selectTable'] a[id$=':takeAssessment']")
-            .filter(new Locator.FilterOptions().setHasText(title)).click();
-        Locator pledge = page.locator("[id='takeAssessmentForm:honor_pledge']");
-        if (pledge.count() > 0) {
-            pledge.check();
-        }
-        page.locator("input[type='submit'][value='Begin Assessment'], button:has-text('Begin Assessment')").first().click();
-        assertThat(page.locator(".samigo-question-callout").first()).isVisible();
+        samigo.begin(title);
     }
 
     private void submit() {

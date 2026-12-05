@@ -35,6 +35,7 @@ import org.sakaiproject.content.api.ContentCollectionEdit;
 import org.sakaiproject.content.api.ContentHostingService;
 import org.sakaiproject.content.api.ContentResource;
 import org.sakaiproject.content.api.ContentResourceEdit;
+import org.sakaiproject.db.api.SqlService;
 import org.sakaiproject.entity.api.ResourceProperties;
 import org.sakaiproject.entity.api.ResourcePropertiesEdit;
 import org.sakaiproject.exception.OverQuotaException;
@@ -108,6 +109,45 @@ public class ContentHostingServiceRecycleTest  extends SakaiKernelTestBase {
         contentHosting.commitResource(replacement);
 
         Assert.assertArrayEquals(content, contentHosting.getResource(resourceId).getContent());
+    }
+
+    @Test
+    public void testDeleteSharedResourceAfterDisablingSingleInstanceStore() throws Exception {
+        String property = "content.singleInstanceStore";
+        ServerConfigurationService configuration = getService(ServerConfigurationService.class);
+        boolean previouslyEnabled = configuration.getBoolean(property, true);
+        ContentHostingService contentHosting = getService(ContentHostingService.class);
+        Session session = getService(SessionManager.class).getCurrentSession();
+        session.setUserId("admin");
+        session.setUserEid("admin");
+
+        String firstId = "/" + UUID.randomUUID();
+        String secondId = "/" + UUID.randomUUID();
+        byte[] content = firstId.getBytes(StandardCharsets.UTF_8);
+        try {
+            configuration.registerConfigItem(BasicConfigItem.makeConfigItem(property, "true", ServerConfigurationService.UNKNOWN));
+            for (String id : List.of(firstId, secondId)) {
+                ContentResourceEdit resource = contentHosting.addResource(id);
+                resource.setContent(content);
+                contentHosting.commitResource(resource);
+            }
+
+            SqlService sql = getService(SqlService.class);
+            List<String> paths = sql.dbRead("select FILE_PATH from CONTENT_RESOURCE where RESOURCE_ID in (?, ?)",
+                    new Object[] { firstId, secondId }, null);
+            Assert.assertEquals(2, paths.size());
+            Assert.assertNotNull(paths.get(0));
+            Assert.assertEquals(paths.get(0), paths.get(1));
+
+            configuration.registerConfigItem(BasicConfigItem.makeConfigItem(property, "false", ServerConfigurationService.UNKNOWN));
+            Assert.assertFalse(configuration.getBoolean(property, true));
+            contentHosting.removeResource(firstId);
+
+            Assert.assertArrayEquals(content, contentHosting.getResource(secondId).getContent());
+        } finally {
+            configuration.registerConfigItem(BasicConfigItem.makeConfigItem(
+                    property, Boolean.toString(previouslyEnabled), ServerConfigurationService.UNKNOWN));
+        }
     }
 
     /**
