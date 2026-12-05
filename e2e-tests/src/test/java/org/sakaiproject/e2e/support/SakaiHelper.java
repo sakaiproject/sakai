@@ -405,12 +405,20 @@ public class SakaiHelper {
             throw new IllegalStateException("Site fixture addGroupToSite failed for " + siteId);
         }
         for (String username : usernames) {
-            String userId = sakaiScript("getUserId", Map.of("eid", resolveUser(username)));
+            String userId = getUserId(username);
             if (!"true".equals(sakaiScript("addMemberToGroup", Map.of("siteid", siteId, "groupid", groupId, "userid", userId)))) {
                 throw new IllegalStateException("Site fixture addMemberToGroup failed for " + username);
             }
         }
         return groupId;
+    }
+
+    public String getUserId(String username) {
+        String userId = sakaiScript("getUserId", Map.of("eid", resolveUser(username)));
+        if (userId.isEmpty()) {
+            throw new IllegalStateException("Unable to find fixture user: " + username);
+        }
+        return userId;
     }
 
     private String fixtureSession() {

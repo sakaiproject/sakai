@@ -512,6 +512,10 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
     }
 
     private List<RosterMember> filterMembers(Site site, String currentUserId, List<RosterMember> unfiltered, String groupId) {
+        if (currentUserId == null) {
+            return List.of();
+        }
+
 
         List<RosterMember> filtered = new ArrayList<>();
 
@@ -537,8 +541,10 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
                     }
                 }
 
-                // Now add any instructors
-                filtered.addAll(unfiltered.stream().filter(RosterMember::isInstructor).toList());
+                Member caller = site.getMember(currentUserId);
+                if (caller != null && caller.isActive()) {
+                    filtered.addAll(unfiltered.stream().filter(RosterMember::isInstructor).toList());
+                }
 
                 // The group loop is shuffling members, sort the list again
                 filtered.sort(getMemberComparator());
