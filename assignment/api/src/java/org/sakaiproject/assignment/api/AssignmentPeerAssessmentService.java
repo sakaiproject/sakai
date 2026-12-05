@@ -34,6 +34,8 @@ public interface AssignmentPeerAssessmentService extends ScheduledInvocationComm
 
     public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event);
 
+    public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event, boolean recalculateScore);
+
     public List<PeerAssessmentItem> getPeerAssessmentItems(String submissionId, Integer scaledFactor);
 
     public List<PeerAssessmentItem> getPeerAssessmentItemsByAssignmentId(String assignmentId, Integer scaledFactor);

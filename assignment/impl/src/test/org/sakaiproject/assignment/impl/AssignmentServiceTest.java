@@ -148,6 +148,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.AbstractTransactionalJUnit4SpringContextTests;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Propagation;
@@ -3151,7 +3152,7 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
     }
 
     @Test
-    public void peerScoreSyncRequiresGradingPermission() throws Exception {
+    public void peerScoreSyncRequiresGradingPermissionAndRollsBackReviewOnFailure() throws Exception {
         String siteId = UUID.randomUUID().toString();
         String reviewer = "reviewer";
         String submitter = "reviewed-student";
@@ -3177,21 +3178,31 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         review.setAssignmentId(assignment.getId());
         review.setScore(800);
         review.setSubmitted(true);
-        assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW);
-
-        Assert.assertTrue(assignmentPeerAssessmentService.updateScore(submission.getId(), reviewer));
+        assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW, true);
         Assert.assertEquals("800", assignmentService.getSubmission(submission.getId()).getGrade());
         verify(gradingService, Mockito.never()).isExternalAssignmentDefined(siteId, gradebookItem);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
 
         when(sessionManager.getCurrentSessionUserId()).thenReturn("instructor");
         when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(true);
         when(gradingService.currentUserHasGradingPerm(siteId)).thenReturn(true);
+        IllegalStateException syncFailure = new IllegalStateException("Gradebook write failed");
+        Mockito.doThrow(syncFailure).doNothing().when(gradingService)
+                .updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
         review.setRemoved(true);
-        assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW);
+        Assert.assertSame(syncFailure, Assert.assertThrows(IllegalStateException.class, () ->
+                assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW, true)));
 
-        Assert.assertTrue(assignmentPeerAssessmentService.updateScore(submission.getId(), reviewer));
+        PeerAssessmentItem savedReview = assignmentPeerAssessmentService.getPeerAssessmentItem(submission.getId(), reviewer);
+        Assert.assertFalse(savedReview.getRemoved());
+        Assert.assertEquals("800", assignmentService.getSubmission(submission.getId()).getGrade());
+
+        savedReview.setRemoved(true);
+        assignmentPeerAssessmentService.savePeerAssessmentItem(savedReview, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW, true);
+        Assert.assertTrue(assignmentPeerAssessmentService.getPeerAssessmentItem(submission.getId(), reviewer).getRemoved());
         Assert.assertNull(assignmentService.getSubmission(submission.getId()).getGrade());
-        verify(gradingService).updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
+        verify(gradingService, Mockito.times(2)).updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
     }
 
     @Test

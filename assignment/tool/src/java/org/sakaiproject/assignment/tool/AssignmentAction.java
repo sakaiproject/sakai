@@ -6947,11 +6947,8 @@ public class AssignmentAction extends PagedResourceActionII {
                 PeerAssessmentItem item = assignmentPeerAssessmentService.getPeerAssessmentItem(submissionId, peerAssessor);
                 if (item != null) {
                     item.setRemoved(!item.getRemoved());
-                    assignmentPeerAssessmentService.savePeerAssessmentItem(item, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW);
-                    if (item.getScore() != null) {
-                        //item was part of the calculation, re-calculate
-                        assignmentPeerAssessmentService.updateScore(submissionId, peerAssessor);
-                    }
+                    assignmentPeerAssessmentService.savePeerAssessmentItem(item, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW,
+                            item.getScore() != null);
                     state.setAttribute(GRADE_SUBMISSION_DONE, Boolean.TRUE);
                     state.setAttribute(PEER_ASSESSMENT_REMOVED_STATUS, item.getRemoved());
                     //update session state:
@@ -12164,11 +12161,7 @@ public class AssignmentAction extends PagedResourceActionII {
                     if (("submit".equals(gradeOption) || "save".equals(gradeOption))) {
                         if (changed && state.getAttribute(STATE_MESSAGE) == null) {
                             String event = "submit".equals(gradeOption) ? AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW : AssignmentConstants.EVENT_SAVE_PEER_REVIEW;
-                            //save this in the DB
-                            assignmentPeerAssessmentService.savePeerAssessmentItem(item, assignment.getContext(), event);
-                            if (scoreChanged) {
-                                assignmentPeerAssessmentService.updateScore(submissionId, assessorUserId);
-                            }
+                            assignmentPeerAssessmentService.savePeerAssessmentItem(item, assignment.getContext(), event, scoreChanged);
                             state.setAttribute(GRADE_SUBMISSION_DONE, Boolean.TRUE);
                             if ("submit".equals(gradeOption)) {
                                 state.setAttribute(GRADE_SUBMISSION_SUBMIT, Boolean.TRUE);
