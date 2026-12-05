@@ -103,7 +103,7 @@ class GradebookTest extends SakaiUiTestBase {
         }
 
         category.locator("input[name$='name']").fill("Quizzes");
-        dropHighest.fill("1");
+        dropHighest.fill("-1");
         page.waitForResponse(response -> response.url().contains("categoryDropHighest") && response.ok(),
                 () -> dropHighest.press("Tab"));
         dropLowest.fill("1");
