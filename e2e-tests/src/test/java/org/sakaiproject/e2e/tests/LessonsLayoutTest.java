@@ -237,8 +237,11 @@ class LessonsLayoutTest extends SakaiUiTestBase {
         lessons.addText("<p>Second text</p>");
         lessons.addText("<p>Third text</p>");
 
+        Locator addContent = page.locator("#addContentDiv");
         lessons.addAboveButton(lessons.item("Third text")).click();
-        page.locator("#addContentDiv a.add-break-column").click();
+        assertThat(addContent).isFocused();
+        addContent.locator("a.add-break-column").click();
+        assertThat(addContent).isHidden();
         Locator firstSection = lessons.sections().first();
         assertThat(lessons.columns(firstSection)).hasCount(2);
         Locator settings = lessons.openColumnSettings(lessons.columns(firstSection).nth(1));
@@ -246,7 +249,9 @@ class LessonsLayoutTest extends SakaiUiTestBase {
         assertThat(settings).isHidden();
 
         lessons.addAboveButton(lessons.item("Second text")).click();
-        page.locator("#addContentDiv a.add-break-section").click();
+        assertThat(addContent).isFocused();
+        addContent.locator("a.add-break-section").click();
+        assertThat(addContent).isHidden();
         assertThat(lessons.sections()).hasCount(2);
         settings = lessons.openColumnSettings(lessons.columns(lessons.sections().nth(1)).first());
         settings.locator("#column-cancel").click();
