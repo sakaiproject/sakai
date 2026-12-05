@@ -682,7 +682,7 @@ function includeLatestJQuery(where) {
 }
 
 function includeWebjarLibrary(library, options = {}) {
-	let webjars = (window.portal && window.portal.pageWebjarsPath) ? window.portal.pageWebjarsPath : '/library/webjars';
+	const webjars = (window.portal?.pageWebjarsPath || '/library/webjars').replace(/\/+$/, '');
 	let ver = (window.portal && window.portal.portalCDNQuery) ? window.portal.portalCDNQuery : '';
 	let libraryVersion = '';
 	const jsReferences = [];
