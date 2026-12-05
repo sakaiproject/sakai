@@ -509,9 +509,18 @@ public class AssignmentPeerAssessmentServiceImpl implements AssignmentPeerAssess
 
     @Override
     public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event, boolean recalculateScore) {
+        savePeerAssessmentItem(item, siteId, event, recalculateScore, null);
+    }
+
+    @Override
+    public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event, boolean recalculateScore,
+            List<PeerAssessmentAttachment> attachmentsToRemove) {
         if (item != null && item.getId().getAssessorUserId() != null && item.getId().getSubmissionId() != null) {
             sessionFactory.getCurrentSession().saveOrUpdate(item);
             sessionFactory.getCurrentSession().flush();
+            if (attachmentsToRemove != null) {
+                savePeerAssessmentAttachments(item, attachmentsToRemove);
+            }
             if (recalculateScore) {
                 updateScore(item.getId().getSubmissionId(), item.getId().getAssessorUserId());
             }
@@ -520,8 +529,15 @@ public class AssignmentPeerAssessmentServiceImpl implements AssignmentPeerAssess
         }
     }
 
+    @Override
     public void savePeerAssessmentAttachments(PeerAssessmentItem item) {
+        savePeerAssessmentAttachments(item, List.of());
+    }
+
+    @Override
+    public void savePeerAssessmentAttachments(PeerAssessmentItem item, List<PeerAssessmentAttachment> attachmentsToRemove) {
         if (item != null && item.getAttachmentList() != null) {
+            attachmentsToRemove.forEach(this::removePeerAttachment);
             for (PeerAssessmentAttachment element : item.getAttachmentList()) {
                 sessionFactory.getCurrentSession().saveOrUpdate(element);
             }

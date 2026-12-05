@@ -12109,6 +12109,7 @@ public class AssignmentAction extends PagedResourceActionII {
                         submittedAttachmentRefs = (List) state.getAttribute(PEER_ATTACHMENTS);
                     }
 
+                    List<PeerAssessmentAttachment> attachmentsToRemove = new ArrayList<>();
                     boolean attachmentsChanged = false;
                     // if review was saved/submitted with attachments added
                     if (submittedAttachmentRefs != null && !submittedAttachmentRefs.isEmpty()) {
@@ -12128,22 +12129,15 @@ public class AssignmentAction extends PagedResourceActionII {
 
                         // check if there were previously saved attachments
                         if (savedAttachments != null && !savedAttachments.isEmpty()) {
-                            // Find if any previously saved attachments need to be removed from item's attachments
-                            List<PeerAssessmentAttachment> attachmentsToDelete = new ArrayList<>(savedAttachments);
-                            attachmentsToDelete.removeAll(attachmentsFromForm);
-
-                            // remove no longer needed attachments from peer review item's attachments
-                            if (!attachmentsToDelete.isEmpty()) {
-                                // remove previously saved attachments
-                                attachmentsToDelete.forEach(assignmentPeerAssessmentService::removePeerAttachment);
-                            }
+                            attachmentsToRemove.addAll(savedAttachments);
+                            attachmentsToRemove.removeAll(attachmentsFromForm);
                         }
                         item.setAttachmentList(attachmentsFromForm);
                         attachmentsChanged = true;
                     } else {
                         // no attachments added to the review so we need to clear out previously saved attachments
                         if (savedAttachments != null && !savedAttachments.isEmpty()) {
-                            savedAttachments.forEach(assignmentPeerAssessmentService::removePeerAttachment);
+                            attachmentsToRemove.addAll(savedAttachments);
                             attachmentsChanged = true;
                         }
                         item.setAttachmentList(new ArrayList<>());
@@ -12159,17 +12153,17 @@ public class AssignmentAction extends PagedResourceActionII {
                         }
                     }
                     if (("submit".equals(gradeOption) || "save".equals(gradeOption))) {
+                        boolean saveAttachments = attachmentsChanged && !preExistingAlerts;
                         if (changed && state.getAttribute(STATE_MESSAGE) == null) {
                             String event = "submit".equals(gradeOption) ? AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW : AssignmentConstants.EVENT_SAVE_PEER_REVIEW;
-                            assignmentPeerAssessmentService.savePeerAssessmentItem(item, assignment.getContext(), event, scoreChanged);
+                            assignmentPeerAssessmentService.savePeerAssessmentItem(item, assignment.getContext(), event, scoreChanged,
+                                    saveAttachments ? attachmentsToRemove : null);
                             state.setAttribute(GRADE_SUBMISSION_DONE, Boolean.TRUE);
                             if ("submit".equals(gradeOption)) {
                                 state.setAttribute(GRADE_SUBMISSION_SUBMIT, Boolean.TRUE);
                             }
-                        }
-                        if (attachmentsChanged && !preExistingAlerts) {
-                            //save new attachments to the DB as long as there weren't any pre-existing alerts from prior to the form validation
-                            assignmentPeerAssessmentService.savePeerAssessmentAttachments(item);
+                        } else if (saveAttachments) {
+                            assignmentPeerAssessmentService.savePeerAssessmentAttachments(item, attachmentsToRemove);
                         }
                     }
 
