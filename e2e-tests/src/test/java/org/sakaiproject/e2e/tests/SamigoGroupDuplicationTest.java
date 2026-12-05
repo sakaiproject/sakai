@@ -18,7 +18,6 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -136,9 +135,7 @@ class SamigoGroupDuplicationTest extends SakaiUiTestBase {
     }
 
     private void addTeachingAssistant(String siteUrl) {
-        APIResponse user = page.request().get("/direct/user/" + sakai.resolveUsername("ta1") + ".json");
-        assertTrue(user.ok(), user.text());
-        String userId = JsonParser.parseString(user.text()).getAsJsonObject().get("id").getAsString();
+        String userId = sakai.getUserId("ta1");
         APIResponse membership = page.request().post("/direct/membership/new", RequestOptions.create().setForm(FormData.create()
             .set("locationReference", "/site/" + sakai.siteIdFromUrl(siteUrl)).set("userId", userId)
             .set("memberRole", "Teaching Assistant").set("active", "true")));

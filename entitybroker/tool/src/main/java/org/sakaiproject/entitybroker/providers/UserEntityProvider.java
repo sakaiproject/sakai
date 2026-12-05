@@ -40,9 +40,9 @@ import org.sakaiproject.entitybroker.entityprovider.extension.ActionReturn;
 import org.sakaiproject.entitybroker.entityprovider.extension.Formats;
 import org.sakaiproject.entitybroker.entityprovider.search.Restriction;
 import org.sakaiproject.entitybroker.entityprovider.search.Search;
+import org.sakaiproject.entitybroker.exception.EntityNotFoundException;
 import org.sakaiproject.entitybroker.providers.model.EntityUser;
 import org.sakaiproject.entitybroker.util.AbstractEntityProvider;
-import org.sakaiproject.profile2.api.ProfileService;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserAlreadyDefinedException;
 import org.sakaiproject.user.api.UserDirectoryService;
@@ -67,7 +67,6 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
     private UserDirectoryService userDirectoryService;
     private DeveloperHelperService developerHelperService;
     private ServerConfigurationService serverConfigurationService;
-    private ProfileService profileService;
 
     public static String PREFIX = "user";
     public String getEntityPrefix() {
@@ -82,10 +81,8 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
 
     @EntityCustomAction(action="exists", viewKey=EntityView.VIEW_SHOW)
     public boolean checkUserExists(EntityView view) {
-        String userId = view.getEntityReference().getId();
-        userId = findAndCheckUserId(userId, null);
-        boolean exists = (userId != null);
-        return exists;
+        EntityReference ref = view.getEntityReference();
+        return canViewUser(ref, getUserByIdEid(ref.getId()));
     }
 
     @EntityCustomAction(action="validatePassword", viewKey=EntityView.VIEW_NEW)
@@ -198,13 +195,14 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
             throw new IllegalArgumentException("Cannot update, No userId in provided reference: " + ref);
         }
         User user = getUserByIdEid(userId);
-        UserEdit edit = null;
+        if (user == null) {
+            throw userNotFound(ref);
+        }
+        UserEdit edit;
         try {
             edit = userDirectoryService.editUser(user.getId());
-        } catch (UserNotDefinedException e) {
-            throw new IllegalArgumentException("Invalid user: " + ref + ":" + e.getMessage());
-        } catch (UserPermissionException e) {
-            throw new SecurityException("Permission denied: User cannot be updated: " + ref);
+        } catch (UserNotDefinedException | UserPermissionException e) {
+            throw userNotFound(ref);
         } catch (UserLockedException e) {
             throw new RuntimeException("Something strange has failed with Sakai: " + e.getMessage());
         }
@@ -246,17 +244,16 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
             throw new IllegalArgumentException("Cannot delete, No userId in provided reference: " + ref);
         }
         User user = getUserByIdEid(userId);
-        if (user != null) {
-            try {
-                UserEdit edit = userDirectoryService.editUser(user.getId());
-                userDirectoryService.removeUser(edit);
-            } catch (UserNotDefinedException e) {
-                throw new IllegalArgumentException("Invalid user: " + ref + ":" + e.getMessage());
-            } catch (UserPermissionException e) {
-                throw new SecurityException("Permission denied: User cannot be removed: " + ref);
-            } catch (UserLockedException e) {
-                throw new RuntimeException("Something strange has failed with Sakai: " + e.getMessage());
-            }
+        if (user == null) {
+            throw userNotFound(ref);
+        }
+        try {
+            UserEdit edit = userDirectoryService.editUser(user.getId());
+            userDirectoryService.removeUser(edit);
+        } catch (UserNotDefinedException | UserPermissionException e) {
+            throw userNotFound(ref);
+        } catch (UserLockedException e) {
+            throw new RuntimeException("Something strange has failed with Sakai: " + e.getMessage());
         }
     }
 
@@ -264,11 +261,15 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
         if (ref.getId() == null) {
             return new EntityUser();
         }
-        String userId = ref.getId();
-        User user = getUserByIdEid(userId);
-        // convert and check permissions
-        EntityUser eu = convertUser(ref, user, hasProfile());
-        return eu;
+        User user = getUserByIdEid(ref.getId());
+        if (!canViewUser(ref, user)) {
+            throw userNotFound(ref);
+        }
+        return new EntityUser(user);
+    }
+
+    private EntityNotFoundException userNotFound(EntityReference ref) {
+        return new EntityNotFoundException("User record not found", ref.toString());
     }
 
     /**
@@ -327,18 +328,10 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
             }
         }
 
-        // convert these into EntityUser objects
         List<EntityUser> entityUsers = new ArrayList<>();
-        boolean hasProfile = hasProfile();
-        String currentRequestingUserId = developerHelperService.getCurrentUserId(); // Get once for logging efficiency
         for (User user : users) {
-            // Apply permission checks during conversion
-            try {
-                entityUsers.add(convertUser(ref, user, hasProfile));
-            } catch (SecurityException e) {
-                // Log users the current user cannot see, but continue processing others
-                log.debug("User {} cannot view user {} due to SecurityException, skipping. Message: {}", 
-                          currentRequestingUserId, user.getId(), e.getMessage());
+            if (canViewUser(ref, user)) {
+                entityUsers.add(new EntityUser(user));
             }
         }
         return entityUsers;
@@ -561,37 +554,14 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
         return entityUser;
     }
 
-    /**
-     * This checks how what details the current user should be able to see about user.
-     * @param user The user to convert.
-     * @return The user ready to be serialised
-     * @throws SecurityException If the current user can't access this user.
-     */
-     EntityUser convertUser(EntityReference ref, User user, boolean hasProfile) {
-        if (developerHelperService.getCurrentUserId() == null) {
-            throw new SecurityException("Anonymous access is not permitted to user information: "+ ref);
-        }
-        // If config, internal request or admin, give full access
-        if (developerHelperService.getConfigurationSetting("entity.users.viewall", false) ||
+    private boolean canViewUser(EntityReference ref, User user) {
+        String currentUserId = developerHelperService.getCurrentUserId();
+        return user != null && currentUserId != null
+                && (developerHelperService.getConfigurationSetting("entity.users.viewall", false) ||
                 developerHelperService.isEntityRequestInternal(ref.toString()) ||
-                user.getId().equals(developerHelperService.getCurrentUserId()) ||
-                developerHelperService.isUserAllowedInEntityReference(developerHelperService.getCurrentUserReference(), UserDirectoryService.SECURE_VIEW_USER_ANY, user.getReference())) {
-            EntityUser eu = new EntityUser(user);
-            return eu;
-        } else if (hasProfile) {
-            // Show restricted view
-            EntityUser eu = new EntityUser(user.getEid(), user.getEmail(), user.getFirstName(), user.getLastName(), user.getDisplayName(), user.getDisplayId(), null, user.getType());
-            eu.setId(user.getId());
-            return eu;
-        }
-        throw new SecurityException("Current user ("+developerHelperService.getCurrentUserReference()+") cannot access information for: " + ref);
-    }
-
-    /**
-     * @return <code>true</code> if the current user has the profile tool in their My Workspace.
-     */
-    private boolean hasProfile() {
-        return profileService != null;
+                user.getId().equals(currentUserId) ||
+                developerHelperService.isUserAllowedInEntityReference(developerHelperService.getCurrentUserReference(),
+                        UserDirectoryService.SECURE_VIEW_USER_ANY, user.getReference()));
     }
 
     /**

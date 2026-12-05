@@ -16,14 +16,48 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.SelectOption;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
 class RosterSearchTest extends SakaiUiTestBase {
+
+    @Test
+    void instructorEntriesAreOnlyVisibleToSiteMembersWithoutRosterPermission() {
+        sakai.login("instructor1");
+        String siteUrl = sakai.createFreshCourse("instructor1", List.of("sakai\\.site\\.roster2"));
+        String instructorId = sakai.getUserId("instructor1");
+        String rosterPath = "/direct/roster-membership/" + sakai.siteIdFromUrl(siteUrl);
+
+        try (TestUser student = sakai.createUser("roster-visitor")) {
+            sakai.login(student.username());
+            assertFalse(getRosterData(rosterPath + "/get-search-index.json").contains(instructorId));
+            assertFalse(getRosterData(rosterPath + "/get-membership.json").contains(instructorId));
+
+            sakai.addMember(siteUrl, student.username(), "Student");
+            sakai.login(student.username());
+            assertTrue(getRosterData(rosterPath + "/get-search-index.json").contains(instructorId));
+            assertTrue(getRosterData(rosterPath + "/get-membership.json").contains(instructorId));
+        }
+    }
+
+    private String getRosterData(String path) {
+        APIResponse response = page.request().get(path);
+        try {
+            String body = response.text();
+            assertTrue(response.ok(), body);
+            return body;
+        } finally {
+            response.dispose();
+        }
+    }
 
     @Test
     void clearingTheSearchRestoresResultsWithinTheSelectedGroupAndRole() {
