@@ -56,7 +56,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -149,8 +151,29 @@ public class UserEntityProviderRestrictedViewTest {
             entityRequestHandler.handleEntityAccess(userRequest(method, "/direct/user/admin"), response, null);
             assertEquals(HttpServletResponse.SC_NO_CONTENT, response.getStatus());
         }
+        verify(edit).setFirstName("Updated");
+        verify(edit, never()).setLastName(nullable(String.class));
+        verify(edit, never()).setEmail(nullable(String.class));
         verify(userDirectoryService).commitEdit(edit);
         verify(userDirectoryService).removeUser(edit);
+    }
+
+    @Test
+    public void preservesOmittedFieldsInJsonUpdates() throws Exception {
+        UserEdit edit = mock(UserEdit.class);
+        when(edit.getPropertiesEdit()).thenReturn(new BaseResourcePropertiesEdit());
+        when(userDirectoryService.editUser("admin")).thenReturn(edit);
+
+        EntityHttpServletRequest request = new EntityHttpServletRequest("PUT", "/direct/user/admin.json");
+        request.setContentType("application/json");
+        request.setContent("{\"lastName\":\"Updated\",\"email\":null}");
+        EntityHttpServletResponse response = new EntityHttpServletResponse();
+        entityRequestHandler.handleEntityAccess(request, response, null);
+
+        assertEquals(HttpServletResponse.SC_NO_CONTENT, response.getStatus());
+        verify(edit).setLastName("Updated");
+        verify(edit).setEmail(null);
+        verify(edit, never()).setFirstName(nullable(String.class));
     }
 
     @Test

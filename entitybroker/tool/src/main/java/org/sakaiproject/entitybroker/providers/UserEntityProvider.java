@@ -219,9 +219,15 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
         } else if (entity.getClass().isAssignableFrom(EntityUser.class)) {
             // if they instead pass in the myuser object
             EntityUser u = (EntityUser) entity;
-            edit.setEmail(u.getEmail());
-            edit.setFirstName(u.getFirstName());
-            edit.setLastName(u.getLastName());
+            if (u.hasEmailUpdate()) {
+                edit.setEmail(u.getEmail());
+            }
+            if (u.hasFirstNameUpdate()) {
+                edit.setFirstName(u.getFirstName());
+            }
+            if (u.hasLastNameUpdate()) {
+                edit.setLastName(u.getLastName());
+            }
             // put in properties
             ResourcePropertiesEdit rpe = edit.getPropertiesEdit();
             for (String key : u.getProps().keySet()) {
