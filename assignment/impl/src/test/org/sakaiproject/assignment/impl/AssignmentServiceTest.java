@@ -92,6 +92,7 @@ import org.sakaiproject.assignment.api.model.Assignment;
 import org.sakaiproject.assignment.api.model.AssignmentSubmission;
 import org.sakaiproject.assignment.api.model.AssignmentSubmissionSubmitter;
 import org.sakaiproject.assignment.api.model.AssessorSubmissionId;
+import org.sakaiproject.assignment.api.model.PeerAssessmentAttachment;
 import org.sakaiproject.assignment.api.model.PeerAssessmentItem;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroupService;
@@ -3158,7 +3159,10 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         review.setAssignmentId(assignment.getId());
         review.setScore(800);
         review.setSubmitted(true);
-        assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW, true);
+        PeerAssessmentAttachment originalAttachment = new PeerAssessmentAttachment(submission.getId(), reviewer, "original");
+        review.setAttachmentList(List.of(originalAttachment));
+        assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW,
+                true, List.of());
         Assert.assertEquals("800", assignmentService.getSubmission(submission.getId()).getGrade());
         verify(gradingService, Mockito.never()).isExternalAssignmentDefined(siteId, gradebookItem);
         TestTransaction.flagForCommit();
@@ -3170,16 +3174,25 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         IllegalStateException syncFailure = new IllegalStateException("Gradebook write failed");
         Mockito.doThrow(syncFailure).doNothing().when(gradingService)
                 .updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
+        PeerAssessmentAttachment replacement = new PeerAssessmentAttachment(submission.getId(), reviewer, "replacement");
+        review.setAttachmentList(List.of(replacement));
         review.setRemoved(true);
         Assert.assertSame(syncFailure, Assert.assertThrows(IllegalStateException.class, () ->
-                assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW, true)));
+                assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW,
+                        true, List.of(originalAttachment))));
 
         PeerAssessmentItem savedReview = assignmentPeerAssessmentService.getPeerAssessmentItem(submission.getId(), reviewer);
         Assert.assertFalse(savedReview.getRemoved());
+        Assert.assertNotNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "original"));
+        Assert.assertNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "replacement"));
         Assert.assertEquals("800", assignmentService.getSubmission(submission.getId()).getGrade());
 
         savedReview.setRemoved(true);
-        assignmentPeerAssessmentService.savePeerAssessmentItem(savedReview, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW, true);
+        savedReview.setAttachmentList(List.of(new PeerAssessmentAttachment(submission.getId(), reviewer, "replacement")));
+        assignmentPeerAssessmentService.savePeerAssessmentItem(savedReview, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW,
+                true, List.of(originalAttachment));
+        Assert.assertNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "original"));
+        Assert.assertNotNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "replacement"));
         Assert.assertTrue(assignmentPeerAssessmentService.getPeerAssessmentItem(submission.getId(), reviewer).getRemoved());
         Assert.assertNull(assignmentService.getSubmission(submission.getId()).getGrade());
         verify(gradingService, Mockito.times(2)).updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
