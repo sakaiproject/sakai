@@ -1113,6 +1113,12 @@ implements ActionListener
 							log.warn("oh well, must have been added already:"+e.getMessage());
 						}
 					}
+					// Seed created items even if the metadata update below rejects the settings.
+					PublishedEvaluationModel initialScoring = new PublishedEvaluationModel();
+					initialScoring.setToGradeBook(toGradebook);
+					initialScoring.setScoringType(originalEvaluation != null && originalEvaluation.getScoringType() != null
+							? originalEvaluation.getScoringType() : evaluation.getScoringType());
+					gbsHelper.manageScoresToNewGradebook(new GradingService(), gradingServiceApi, assessment, initialScoring);
 				}
 
 				/* WE WILL NEED TO UPDATE THE ITEMS FROM CASE 2 IF THE TITLE, SCORE, OR ANY OF THE CATEGORIES
@@ -1143,7 +1149,7 @@ implements ActionListener
 					}
 				}
 
-				if (isScoringTypeChanged || !createGradebookCategoryMap.isEmpty()) {
+				if (isScoringTypeChanged) {
 					gbsHelper.manageScoresToNewGradebook(new GradingService(), gradingServiceApi, assessment, evaluation);
 				}
 			}
