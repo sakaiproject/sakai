@@ -934,15 +934,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
     @Override
     @Transactional
     public Assignment addAssignment(String context) throws PermissionException {
-        // security check
-        if (!allowAddAssignment(context)) {
-            throw new PermissionException(sessionManager.getCurrentSessionUserId(), SECURE_ADD_ASSIGNMENT, null);
-        }
-
-        Assignment assignment = new Assignment();
-        assignment.setContext(context);
-        assignment.setAuthor(sessionManager.getCurrentSessionUserId());
-        assignment.setPosition(0);
+        Assignment assignment = prepareNewAssignment(context);
         assignmentRepository.newAssignment(assignment);
 
         log.debug("Created new assignment {}", assignment.getId());
@@ -952,6 +944,18 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
         // the event should come at the end of that logic, eventually that logic should be moved here
         // eventTrackingService.post(eventTrackingService.newEvent(AssignmentConstants.EVENT_ADD_ASSIGNMENT, reference, true));
 
+        return assignment;
+    }
+
+    private Assignment prepareNewAssignment(String context) throws PermissionException {
+        if (!allowAddAssignment(context)) {
+            throw new PermissionException(sessionManager.getCurrentSessionUserId(), SECURE_ADD_ASSIGNMENT, null);
+        }
+
+        Assignment assignment = new Assignment();
+        assignment.setContext(context);
+        assignment.setAuthor(sessionManager.getCurrentSessionUserId());
+        assignment.setPosition(0);
         return assignment;
     }
 
@@ -5440,7 +5444,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
             return "";
         } catch (Exception e) {
             log.error(e.toString());
-            return e.getMessage();
+            return StringUtils.defaultIfBlank(e.getMessage(), e.toString());
         }
     }
 
@@ -5507,15 +5511,12 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
 
             if (ids == null || ids.isEmpty() || ids.contains(oAssignmentId)) {
                 try {
-                    Assignment nAssignment = addAssignment(toContext);
-                    nAssignmentId = nAssignment.getId();
+                    Assignment nAssignment = prepareNewAssignment(toContext);
+                    if (!allowUpdateAssignmentInContext(toContext)) {
+                        throw new PermissionException(sessionManager.getCurrentSessionUserId(), SECURE_UPDATE_ASSIGNMENT, null);
+                    }
 
                     nAssignment.setTitle(oAssignment.getTitle());
-                    // replace all occurrence of old context with new context inside instruction text
-                    if(StringUtils.isNotBlank(oAssignment.getInstructions())){
-                        String newInstructions = ltiService.fixLtiLaunchUrls(oAssignment.getInstructions(), fromContext, toContext, transversalMap);
-                    	nAssignment.setInstructions(newInstructions.replaceAll(fromContext, toContext));
-                    }
                     nAssignment.setTypeOfGrade(oAssignment.getTypeOfGrade());
                     nAssignment.setTypeOfSubmission(oAssignment.getTypeOfSubmission());
 
@@ -5548,47 +5549,56 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                     nAssignment.setEstimateRequired(oAssignment.getEstimateRequired());
                     nAssignment.setEstimate(oAssignment.getEstimate());
 
+                    if (!createGroupsOnImport) {
+                        nAssignment.setTypeOfAccess(SITE);
+                    } else if (oAssignment.getTypeOfAccess() == GROUP) {
+                        Site sourceSite = siteService.getSite(fromContext);
+                        List<Group> sourceGroups = oAssignment.getGroups().stream().map(sourceSite::getGroup).toList();
+                        if (sourceGroups.isEmpty() || sourceGroups.stream().anyMatch(Objects::isNull)) {
+                            log.warn("Skipping assignment {} during import into {} because its source groups could not be resolved",
+                                    oAssignmentId, toContext);
+                            continue;
+                        }
+
+                        nAssignment.setTypeOfAccess(GROUP);
+                        nAssignment.setDraft(true); // group assignments always import as drafts
+                        Site destinationSite = siteService.getSite(toContext);
+                        boolean siteChanged = false;
+                        Collection<Group> destinationGroups = destinationSite.getGroups();
+                        for (Group sourceGroup : sourceGroups) {
+                            Optional<Group> existingGroup = destinationGroups.stream()
+                                    .filter(group -> StringUtils.equals(group.getTitle(), sourceGroup.getTitle())).findAny();
+                            Group destinationGroup;
+                            if (existingGroup.isPresent()) {
+                                destinationGroup = existingGroup.get();
+                            } else {
+                                destinationGroup = siteService.copyGroup(sourceGroup, destinationSite);
+                                siteChanged = true;
+                            }
+                            nAssignment.getGroups().add(destinationGroup.getReference());
+                        }
+                        if (siteChanged) {
+                            siteService.save(destinationSite);
+                        }
+                        nAssignment.setIsGroup(oAssignment.getIsGroup());
+                    }
+
+                    // replace all occurrence of old context with new context inside instruction text
+                    if (StringUtils.isNotBlank(oAssignment.getInstructions())) {
+                        String newInstructions = ltiService.fixLtiLaunchUrls(oAssignment.getInstructions(), fromContext, toContext, transversalMap);
+                        nAssignment.setInstructions(newInstructions.replaceAll(fromContext, toContext));
+                    }
                     // If there is a LTI launch associated with this copy it over
                     if ( oAssignment.getContentId() != null ) {
                         Long contentKey = oAssignment.getContentId().longValue();
                         Object retval = ltiService.copyLTIContent(contentKey, toContext, fromContext);
                         if ( retval instanceof Long ) {
                             nAssignment.setContentId(((Long) retval).intValue());
+                            nAssignment.setContentLaunchNewWindow(Boolean.TRUE.equals(oAssignment.getContentLaunchNewWindow()));
                         // If something went wrong, we can't be an LTI submission in the new site
                         } else if ( retval == null || retval instanceof String ) {
                             nAssignment.setTypeOfSubmission(Assignment.SubmissionType.ASSIGNMENT_SUBMISSION_TYPE_NONE);
                             log.error("Could not copy LTI Content Item oldSite={} contentKey={} retval={}",fromContext, contentKey, retval);
-                        }
-                    }
-
-                    if (!createGroupsOnImport) {
-                        nAssignment.setTypeOfAccess(SITE);
-                    } else {
-                        // group assignment
-                        if (oAssignment.getTypeOfAccess() == GROUP) {
-                            nAssignment.setTypeOfAccess(GROUP);
-                            nAssignment.setDraft(true); // for group assignments always set to draft
-                            Site oSite = siteService.getSite(oAssignment.getContext());
-                            Site nSite = siteService.getSite(nAssignment.getContext());
-
-                            boolean siteChanged = false;
-                            Collection<Group> nGroups = nSite.getGroups();
-                            for (String groupId : oAssignment.getGroups()) {
-                                Group oGroup = oSite.getGroup(groupId);
-                                Optional<Group> existingGroup = nGroups.stream().filter(g -> StringUtils.equals(g.getTitle(), oGroup.getTitle())).findAny();
-                                Group nGroup;
-                                if (existingGroup.isPresent()) {
-                                    // found a matching group
-                                    nGroup = existingGroup.get();
-                                } else {
-                                    // create group
-                                    nGroup = siteService.copyGroup(oGroup, nSite);
-                                    siteChanged = true;
-                                }
-                                nAssignment.getGroups().add(nGroup.getReference());
-                            }
-                            if (siteChanged) siteService.save(nSite);
-                            nAssignment.setIsGroup(oAssignment.getIsGroup());
                         }
                     }
 
@@ -5599,7 +5609,9 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                         String oAttachmentId = oReference.getId();
                         // transfer attachment, replace the context string if necessary and add new attachment
                         String nReference = transferAttachment(fromContext, toContext, oAttachmentId, null);
-                        nAssignment.getAttachments().add(nReference);
+                        if (StringUtils.isNotBlank(nReference)) {
+                            nAssignment.getAttachments().add(nReference);
+                        }
                     }
 
                     // peer review
@@ -5630,8 +5642,23 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                     final String associatedGradebookAssignment = nProperties.get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
                     // always clear the old assignments gradebook link
                     nProperties.remove(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-                    final String assignmentAddToGradebookChoice = nProperties.get(NEW_ASSIGNMENT_ADD_TO_GRADEBOOK);
+                    final String assignmentAddToGradebookChoice = StringUtils.defaultIfBlank(
+                            nProperties.get(NEW_ASSIGNMENT_ADD_TO_GRADEBOOK), GRADEBOOK_INTEGRATION_NO);
+
+                    assignmentRepository.newAssignment(nAssignment);
+                    nAssignmentId = nAssignment.getId();
                     final String nAssignmentRef = AssignmentReferenceReckoner.reckoner().assignment(nAssignment).reckon().getReference();
+
+                    // review service
+                    if (Boolean.TRUE.equals(oAssignment.getContentReview())) {
+                        nAssignment.setContentReview(true);
+                        String errorMsg = createContentReviewAssignment(nAssignment, nAssignmentRef, nAssignment.getOpenDate(), nAssignment.getDueDate(), nAssignment.getCloseDate());
+                        if (StringUtils.isNotBlank(errorMsg)) {
+                            log.warn("Error while copying old assignments and creating content review link: {}", errorMsg);
+                            nAssignment.setDraft(true);
+                        }
+                    }
+
                     boolean categoryCreatedFromGradebookAssignment = false;
 
                     switch (assignmentAddToGradebookChoice) {
@@ -5772,16 +5799,6 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                         nProperties.remove(NEW_ASSIGNMENT_CATEGORY);
                     }
 
-                    // review service
-                    if (oAssignment.getContentReview()) {
-                        nAssignment.setContentReview(true);
-                        String errorMsg = createContentReviewAssignment(nAssignment, nAssignmentRef, nAssignment.getOpenDate(), nAssignment.getDueDate(), nAssignment.getCloseDate());
-                        if (StringUtils.isNotBlank(errorMsg)) {
-                            log.warn("Error while copying old assignments and creating content review link: {}", errorMsg);
-                            nAssignment.setDraft(true);
-                        }
-                    }
-
                     updateAssignment(nAssignment);
 
                     if (!nAssignment.getDraft()) {
@@ -5790,9 +5807,6 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                     addImportedOpenDateAnnouncement(oAssignment, nAssignment, nProperties);
                     assignmentRepository.merge(nAssignment);
 
-                    transversalMap.put("assignment/" + oAssignmentId, "assignment/" + nAssignmentId);
-                    log.info("Old assignment id: {} - new assignment id: {}", oAssignmentId, nAssignmentId);
-
                     // duplicate tags
                     if (serverConfigurationService.getBoolean("tagservice.enable.integrations", true)) {
                         List<Tag> associatedTags = tagService.getAssociatedTagsForItem(oAssignment.getContext(), oAssignmentId);
@@ -5800,6 +5814,13 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                         List<String> newTagIds = new ArrayList<>();
 
                         for (Tag tag : associatedTags) {
+                            boolean globalTag = tagService.getTagCollection(tag.getTagCollectionId())
+                                    .map(collection -> collection.getSiteId() == null).orElse(false);
+                            if (globalTag) {
+                                newTagIds.add(tag.getTagId());
+                                continue;
+                            }
+
                             List<Tag> tags = tagService.getTagsByExactLabel(tag.getTagLabel(), nAssignment.getContext());
                             if (tags == null || tags.isEmpty()) {
                                newTagIds.add(tag.getTagId());
@@ -5900,8 +5921,14 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                         assignmentSupplementItemService.saveAllPurposeItemAccess(access);
                         assignmentSupplementItemService.saveAllPurposeItem(nAllPurposeItem);
                     }
-                } catch (Exception e) {
-                    log.error("{} oAssignmentId={} nAssignmentId={}", e.toString(), oAssignmentId, nAssignmentId);
+                    transversalMap.put("assignment/" + oAssignmentId, "assignment/" + nAssignmentId);
+                    log.info("Old assignment id: {} - new assignment id: {}", oAssignmentId, nAssignmentId);
+                } catch (IdUnusedException | PermissionException e) {
+                    // Once the assignment is persisted, let the enclosing import transaction roll back on failure.
+                    if (nAssignmentId != null) {
+                        throw new IllegalStateException("Failed to complete import of assignment " + oAssignmentId + " into " + toContext, e);
+                    }
+                    log.warn("Skipping assignment {} during import into {}", oAssignmentId, toContext, e);
                 }
             }
         }
@@ -6145,27 +6172,16 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
     @Transactional
     public Map<String, String> transferCopyEntities(String fromContext, String toContext, List<String> ids, List<String> transferOptions, boolean cleanup) {
 
-        Map<String, String> transversalMap = new HashMap<>();
-
-        try {
-            if (cleanup) {
-                for (Assignment assignment : getAssignmentsForContext(toContext)) {
-                    String assignmentId = assignment.getId();
-
-                    try {
-                        // remove this assignment with all its associated items
-                        deleteAssignmentAndAllReferences(assignment);
-                    } catch (Exception e) {
-                        log.warn("Remove assignment and all references for {}, {}", assignmentId, e.getMessage());
-                    }
+        if (cleanup) {
+            for (Assignment assignment : getAssignmentsForContext(toContext)) {
+                try {
+                    deleteAssignmentAndAllReferences(assignment);
+                } catch (PermissionException e) {
+                    log.warn("Failed removing assignment {} during import into {}", assignment.getId(), toContext, e);
                 }
             }
-            transversalMap.putAll(transferCopyEntities(fromContext, toContext, ids, transferOptions));
-        } catch (Exception e) {
-            log.info("End removing Assignment data {}", e.getMessage());
         }
-
-        return transversalMap;
+        return transferCopyEntities(fromContext, toContext, ids, transferOptions);
     }
 
     @Override
