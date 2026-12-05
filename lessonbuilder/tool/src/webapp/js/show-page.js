@@ -1416,11 +1416,12 @@ $(document).ready(function () {
 
     $('#layout-section-title').on('keyup', function () {
 
-      var sectionTitle = $(this).val();
-      var collapsibleInput = $('#layout-section-collapsible');
+      const sectionTitle = $(this).val();
+      const collapsibleInput = $('#layout-section-collapsible');
       $('.addSectionTitleText').text(sectionTitle);
-      collapsibleInput.prop('disabled', !sectionTitle);
-      $('#layout-section-start-collapsed').prop('disabled', !sectionTitle);
+      const sectionDisabled = !sectionTitle;
+      collapsibleInput.prop('disabled', sectionDisabled).closest('label').toggleClass('disabled', sectionDisabled);
+      $('#layout-section-start-collapsed').prop('disabled', sectionDisabled).closest('label').toggleClass('disabled', sectionDisabled);
       if (!sectionTitle) {
         $('span.collapsible-section').hide();
       } else if (collapsibleInput.is(':checked')) {
