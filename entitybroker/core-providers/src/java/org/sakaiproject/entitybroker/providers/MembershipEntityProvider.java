@@ -714,9 +714,9 @@ RESTful, ActionsExecutable {
             }
             // find memberships by userId
             userId = userEntityProvider.findAndCheckUserId(userId, null);
-            //SAK-22396 if the user is unknown this will be null
+            // Match the empty result for a user whose memberships the caller cannot see.
             if (userId == null) {
-                throw new IllegalArgumentException("unable to find user with id ("+userId+")");
+                return List.of();
             }
 
 

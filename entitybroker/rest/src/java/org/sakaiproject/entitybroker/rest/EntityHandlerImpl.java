@@ -328,8 +328,8 @@ public class EntityHandlerImpl implements EntityRequestHandler {
                         customAction = entityActionsManager.getCustomAction(prefix, view.getPathSegment(2));
                     }
                     if (customAction == null) {
-                        // check to see if the entity exists
-                        if (! entityBrokerManager.entityExists(view.getEntityReference()) ) {
+                        // The user provider resolves existence and authorization together.
+                        if (!"user".equals(prefix) && !entityBrokerManager.entityExists(view.getEntityReference())) {
                             // FAILURE invalid entity reference (entity does not exist)
                             throw new EntityException( "Attempted to access an entity URL path (" + path + ") for an entity ("
                                     + view.getEntityReference() + ") that does not exist", 
@@ -739,6 +739,8 @@ public class EntityHandlerImpl implements EntityRequestHandler {
                                         // this format could not be handled internally so we will pass it to the access provider, nothing else to do here
                                         formatInvalidFailure = true;
                                         handled = false;
+                                    } catch (EntityNotFoundException e) {
+                                        throw new EntityException(e.getMessage(), e.entityReference, HttpServletResponse.SC_NOT_FOUND);
                                     } catch (SecurityException se) {
                                         // AJAX/WS type security exceptions are handled specially, no redirect
                                         throw new EntityException("Security exception handling request for view ("+view+"), "

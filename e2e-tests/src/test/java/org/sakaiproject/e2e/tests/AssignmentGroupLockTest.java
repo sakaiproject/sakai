@@ -19,7 +19,6 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Dialog;
 import com.microsoft.playwright.Locator;
@@ -168,9 +167,7 @@ class AssignmentGroupLockTest extends SakaiUiTestBase {
     }
 
     private void addStudent(String courseUrl, String eid) {
-        APIResponse user = page.request().get("/direct/user/" + eid + ".json");
-        assertTrue(user.ok(), user.text());
-        String userId = JsonParser.parseString(user.text()).getAsJsonObject().get("id").getAsString();
+        String userId = sakai.getUserId(eid);
         APIResponse membership = page.request().post("/direct/membership/new", RequestOptions.create().setForm(FormData.create()
                 .set("locationReference", "/site/" + sakai.siteIdFromUrl(courseUrl))
                 .set("userId", userId).set("memberRole", "Student").set("active", "true")));

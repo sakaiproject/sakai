@@ -42,7 +42,7 @@ import org.w3c.dom.Element;
  * @author Aaron Zeckoski (azeckoski @ gmail.com)
  */
 @SuppressWarnings("unchecked")
-@ReflectIgnoreClassFields({"createdBy","modifiedBy","properties"})
+@ReflectIgnoreClassFields({"createdBy", "modifiedBy", "properties", "emailSet", "firstNameSet", "lastNameSet"})
 public class EntityUser implements User {
 
     @EntityId
@@ -60,6 +60,10 @@ public class EntityUser implements User {
     private long lastModified;
     public Map<String, String> props;
 
+    // A supplied null is distinct from an omitted field on a partial update.
+    private transient boolean emailSet;
+    private transient boolean firstNameSet;
+    private transient boolean lastNameSet;
     private transient User user;
 
     public EntityUser() {}
@@ -72,9 +76,9 @@ public class EntityUser implements User {
         this.user = user;
         this.id = user.getId();
         this.eid = user.getEid();
-        this.email = user.getEmail();
-        this.firstName = user.getFirstName();
-        this.lastName = user.getLastName();
+        setEmail(user.getEmail());
+        setFirstName(user.getFirstName());
+        setLastName(user.getLastName());
         this.displayName = user.getDisplayName();
         this.displayId = user.getDisplayId();
         this.owner = user.getCreatedBy() == null ? null : "/user/" + user.getCreatedBy().getId();
@@ -92,9 +96,9 @@ public class EntityUser implements User {
             String displayName, String displayId, String password, String type) {
         this.eid = eid;
         this.password = password;
-        this.email = email;
-        this.firstName = firstName;
-        this.lastName = lastName;
+        setEmail(email);
+        setFirstName(firstName);
+        setLastName(lastName);
         this.displayName = displayName;
         this.displayId = displayId;
         this.type = type;
@@ -147,6 +151,11 @@ public class EntityUser implements User {
 
     public void setEmail(String email) {
         this.email = email;
+        emailSet = true;
+    }
+
+    public boolean hasEmailUpdate() {
+        return emailSet;
     }
 
     public String getFirstName() {
@@ -155,6 +164,11 @@ public class EntityUser implements User {
 
     public void setFirstName(String firstName) {
         this.firstName = firstName;
+        firstNameSet = true;
+    }
+
+    public boolean hasFirstNameUpdate() {
+        return firstNameSet;
     }
 
     public String getLastName() {
@@ -163,6 +177,11 @@ public class EntityUser implements User {
 
     public void setLastName(String lastName) {
         this.lastName = lastName;
+        lastNameSet = true;
+    }
+
+    public boolean hasLastNameUpdate() {
+        return lastNameSet;
     }
 
     @EntityTitle

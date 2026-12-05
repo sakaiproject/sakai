@@ -17,7 +17,13 @@ package org.sakaiproject.e2e.support;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.google.gson.JsonParser;
+import com.microsoft.playwright.APIResponse;
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.ElementHandle;
+import com.microsoft.playwright.options.FormData;
+import com.microsoft.playwright.options.RequestOptions;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
@@ -70,6 +76,24 @@ public class SakaiHelper {
 
     public String resolveUsername(String username) {
         return resolveUser(username);
+    }
+
+    // Resolve a fixture account through its own session without changing the caller's cookies.
+    public String getUserId(String username) {
+        String eid = resolveUser(username);
+        try (BrowserContext fixture = page.context().browser().newContext(new Browser.NewContextOptions()
+                .setBaseURL(baseUrl).setIgnoreHTTPSErrors(true))) {
+            APIResponse login = fixture.request().post("/direct/session/new", RequestOptions.create()
+                .setForm(FormData.create().set("_username", eid).set("_password", passwordFor(eid))));
+            if (!login.ok()) {
+                throw new IllegalStateException("Fixture login failed for " + eid);
+            }
+            APIResponse session = fixture.request().get("/direct/session/current.json");
+            if (!session.ok()) {
+                throw new IllegalStateException("Cannot read fixture session for " + eid);
+            }
+            return JsonParser.parseString(session.text()).getAsJsonObject().get("userId").getAsString();
+        }
     }
 
     public void gotoPath(String pathOrUrl) {
