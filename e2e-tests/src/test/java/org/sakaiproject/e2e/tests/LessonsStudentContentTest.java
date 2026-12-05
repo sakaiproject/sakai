@@ -261,11 +261,7 @@ class LessonsStudentContentTest extends SakaiUiTestBase {
             Locator row = page.locator(".gradingTable tr.first-row")
                 .filter(new Locator.FilterOptions().setHasText("Oscar Test"));
             assertThat(row).isVisible();
-            assertThat(page.locator("img.statusImg[id='statusImg']")).hasCount(0);
-            Locator pointsBox = row.locator(".pointsBox");
-            pointsBox.fill("3");
-            pointsBox.press("Enter");
-            assertThat(row.locator("img.statusImg")).hasAttribute("src", Pattern.compile("success\\.png$"));
+            lessons.submitGrade(row, "3");
 
             assertThat(gradebookScore(commenter, title + " Student Page Comments")).hasText(points("3"));
         }

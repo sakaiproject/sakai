@@ -442,7 +442,9 @@ final class SamigoUi {
         Locator begin = page.locator("input[type='submit'][value='Begin Assessment'], input[type='submit'][value='Continue Assessment']").first();
         assertThat(begin).isVisible();
         Locator pledge = page.locator("[id='takeAssessmentForm:honor_pledge']");
-        if (pledge.count() > 0) {
+        if (pledge.count() > 0 && !pledge.isChecked()) {
+            // Wait for the page to initialize the pledge before checking it.
+            assertThat(begin).isDisabled();
             pledge.check();
         }
         begin.click();
