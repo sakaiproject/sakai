@@ -233,9 +233,9 @@ class GradebookTest extends SakaiUiTestBase {
         page.locator(".gb-view-grade-summary").first().press("Enter");
         Locator summary = page.locator(".gb-modal-dialog:visible");
         assertThat(summary).isVisible();
-        // Wait for the modal to focus its first control before focusing the rubric opener.
-        assertThat(summary.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
-            new Locator.GetByRoleOptions().setName("Print").setExact(true))).isFocused();
+        assertThat(summary.locator("button.gb-summary-print")).isVisible();
+        // Wait for the modal's initial focus before focusing the rubric opener.
+        assertThat(summary.locator(".gb-grade-summary-content :focus")).isVisible();
         Locator rubricLink = summary.locator("tr").filter(new Locator.FilterOptions().setHasText(itemTitle))
             .locator("sakai-rubric-student-button a");
         // Establish the opener's focus before checking that closing the preview restores it.
