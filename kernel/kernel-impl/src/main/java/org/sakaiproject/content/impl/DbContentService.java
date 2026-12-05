@@ -2277,8 +2277,10 @@ public class DbContentService extends BaseContentService
                     String duplicateFilePath = singleColumnSingleRow(statement, hex);
 
                     if ( duplicateFilePath != null ) {
-                        delResourceBodyFilesystem(rootFolder, resource);
-                        ((BaseResourceEdit) resource).m_filePath = duplicateFilePath;
+                        if (!duplicateFilePath.equals(filePath)) {
+                            delResourceBodyFilesystem(rootFolder, resource);
+                            ((BaseResourceEdit) resource).m_filePath = duplicateFilePath;
+                        }
                         log.debug("Duplicate body found path={}",duplicateFilePath);
                     } else {
                         log.debug("Content body is unique id={}",resource.getId());
