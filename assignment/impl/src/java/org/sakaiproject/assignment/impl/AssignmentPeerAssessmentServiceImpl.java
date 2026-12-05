@@ -502,10 +502,19 @@ public class AssignmentPeerAssessmentServiceImpl implements AssignmentPeerAssess
         }
     }
 
+    @Override
     public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event) {
+        savePeerAssessmentItem(item, siteId, event, false);
+    }
+
+    @Override
+    public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event, boolean recalculateScore) {
         if (item != null && item.getId().getAssessorUserId() != null && item.getId().getSubmissionId() != null) {
             sessionFactory.getCurrentSession().saveOrUpdate(item);
             sessionFactory.getCurrentSession().flush();
+            if (recalculateScore) {
+                updateScore(item.getId().getSubmissionId(), item.getId().getAssessorUserId());
+            }
             String reference = AssignmentReferenceReckoner.reckoner().peerAssessmentItem(item).context(siteId).reckon().getReference();
             eventTrackingService.post(eventTrackingService.newEvent(event, reference, true));
         }
@@ -592,8 +601,8 @@ public class AssignmentPeerAssessmentServiceImpl implements AssignmentPeerAssess
                     }
                 }
             }
-        } catch (IdUnusedException |  PermissionException e) {
-            log.error(e.getMessage(), e);
+        } catch (IdUnusedException | PermissionException e) {
+            throw new IllegalStateException("Could not recalculate peer score for submission " + submissionId, e);
         } finally {
             // remove advisor
             securityService.popAdvisor(sa);
