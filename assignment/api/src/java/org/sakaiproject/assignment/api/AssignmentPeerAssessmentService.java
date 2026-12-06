@@ -34,6 +34,12 @@ public interface AssignmentPeerAssessmentService extends ScheduledInvocationComm
 
     public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event);
 
+    public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event, boolean recalculateScore);
+
+    /** Saves review and attachment changes together. A null list leaves attachments alone. */
+    public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event, boolean recalculateScore,
+            List<PeerAssessmentAttachment> attachmentsToRemove);
+
     public List<PeerAssessmentItem> getPeerAssessmentItems(String submissionId, Integer scaledFactor);
 
     public List<PeerAssessmentItem> getPeerAssessmentItemsByAssignmentId(String assignmentId, Integer scaledFactor);
@@ -47,6 +53,8 @@ public interface AssignmentPeerAssessmentService extends ScheduledInvocationComm
     public PeerAssessmentAttachment getPeerAssessmentAttachment(String submissionId, String assessorUserId, String resourceId);
 
     public void savePeerAssessmentAttachments(PeerAssessmentItem item);
+
+    public void savePeerAssessmentAttachments(PeerAssessmentItem item, List<PeerAssessmentAttachment> attachmentsToRemove);
 
     public void removePeerAttachment(PeerAssessmentAttachment peerAssessmentAttachment);
 }
