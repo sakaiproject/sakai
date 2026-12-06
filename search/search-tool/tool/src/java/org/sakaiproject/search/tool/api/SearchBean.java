@@ -70,13 +70,6 @@ public interface SearchBean
 	 */
 	boolean isEnabled();
 
-	/**
-	 * Get a formatted list of terms
-	 * @param format format is {0} is the term {1} is the frequency
-	 * @return
-	 */
-
-	String getTerms(String format);
 
 	/**
 	 * Returns true if a search has been performed and there are some results
@@ -90,17 +83,7 @@ public interface SearchBean
 	 */
 	String getOpenSearchUrl();
 	
-	/**
-	 * Get the site title 
-	 * @return
-	 */
-	String getSiteTitle();
 	
-	/**
-	 * get the base URL
-	 * @return
-	 */
-	String getBaseUrl();
 	
 	/**
 	 * get the name of the system
@@ -164,20 +147,12 @@ public interface SearchBean
 	 */
 	String getRequestUrl();
 
-	/**
-	 * @return
-	 */
-	int getNresults();
 
 	/**
 	 * @return
 	 */
 	boolean foundNoResults();
 
-	/**
-	 * @return
-	 */
-	String getPortalBaseUrl();
 
 	boolean isScope(String scope);
 	
