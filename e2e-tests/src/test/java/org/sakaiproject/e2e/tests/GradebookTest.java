@@ -152,7 +152,7 @@ class GradebookTest extends SakaiUiTestBase {
                 assertTrue((Boolean) dialog.evaluate("element => { "
                     + "const content = element.querySelector('.gb-grade-summary-content').getBoundingClientRect(); "
                     + "const print = element.querySelector('.gb-summary-print').getBoundingClientRect(); "
-                    + "const tabs = element.querySelector('.nav-tabs').getBoundingClientRect(); "
+                    + "const tabs = element.querySelector('.tabpanel').getBoundingClientRect(); "
                     + "return print.bottom <= tabs.top + 2 && Math.abs(print.right - content.right) <= 2; }"),
                     "Print should be above the tabs and aligned to the right at width " + width);
             }
