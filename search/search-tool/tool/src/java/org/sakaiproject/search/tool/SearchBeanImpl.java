@@ -158,7 +158,6 @@ import org.sakaiproject.util.api.FormattedText;
 
 	private List<TermHolder> termList;
 
-	private Site currentSite;
 
 	private int nTerms = 100;
 
@@ -179,8 +178,6 @@ import org.sakaiproject.util.api.FormattedText;
 	private List<SearchOutputItem> outputItems;
 	
 	private String searchTermSuggestion = null;
-	
-	private boolean inPDAPortal = false;
 	
 	private FormattedText formattedText;
 	
@@ -233,7 +230,6 @@ import org.sakaiproject.util.api.FormattedText;
 			log.debug(ex.getMessage());
 
 		}
-		currentSite = this.siteService.getSite(this.siteId);
 		try
 		{
 			this.scope = Scope.valueOf(request.getParameter(SEARCH_SCOPE));
@@ -253,29 +249,9 @@ import org.sakaiproject.util.api.FormattedText;
 		
 		requestURL = request.getRequestURL().toString();
 		
-		// normal or pda portal?
-		checkPdaPortal(request);
 		formattedText = ComponentManager.get(FormattedText.class);
 	}
 	
-	/**
-	 * check whether pda portal is being used now?
-	 */
-	private void checkPdaPortal(HttpServletRequest req)
-	{
-		// recognize what to do from the path
-		String option = req.getContextPath();
-		String[] parts = {};
-		if (option != null && !"/".equals(option))
-		{
-			//get the parts (the first will be "")
-			parts = option.split("/");
-		}
-		if ((parts.length >= 2) && (parts[2].equals("pda")))
-		{
-			inPDAPortal = true;
-		}
-	}
 
 	/**
 	 * @see #SearchBeanImpl(HttpServletRequest, SearchService, SiteService, ToolManager)
@@ -320,16 +296,6 @@ import org.sakaiproject.util.api.FormattedText;
 		}
 	}
 
-	public String getTerms(String format)
-	{
-		List<SearchTerm> l = getTerms();
-		StringBuilder sb = new StringBuilder();
-        for (SearchTerm t : l) {
-            sb.append(MessageFormat.format(format, new Object[]{t.getName(),
-                    t.getWeight()}));
-        }
-		return sb.toString();
-	}
 
 	protected class TermHolder
 	{
@@ -412,16 +378,6 @@ import org.sakaiproject.util.api.FormattedText;
 		return formattedText.escapeHtml(search, false);
 	}
 
-	/**
-	 * The time taken to perform the search only, not including rendering
-	 * 
-	 * @return
-	 */
-	public String getTimeTaken()
-	{
-		int tt = (int) timeTaken;
-		return String.valueOf(tt);
-	}
 
 	
 	/* assemble the list of search sites */
@@ -550,66 +506,12 @@ import org.sakaiproject.util.api.FormattedText;
 		return searchResults;
 	}
 
-	/**
-	 * @return Returns the nlistPages.
-	 */
-	public int getNlistPages()
-	{
-		return nlistPages;
-	}
 
-	/**
-	 * @param nlistPages
-	 *        The nlistPages to set.
-	 */
-	public void setNlistPages(int nlistPages)
-	{
-		this.nlistPages = nlistPages;
-	}
 
-	/**
-	 * @return Returns the pagesize.
-	 */
-	public int getPagesize()
-	{
-		return pagesize;
-	}
 
-	/**
-	 * @param pagesize
-	 *        The pagesize to set.
-	 */
-	public void setPagesize(int pagesize)
-	{
-		this.pagesize = pagesize;
-	}
 
-	/**
-	 * @return Returns the requestPage.
-	 */
-	public int getRequestPage()
-	{
-		return requestPage;
-	}
 
-	/**
-	 * @param requestPage
-	 *        The requestPage to set.
-	 */
-	public void setRequestPage(int requestPage)
-	{
-		this.requestPage = requestPage;
-	}
 
-	/**
-	 * The Total number of results
-	 * 
-	 * @return
-	 */
-	public int getNresults()
-	{
-		return searchResults.getFullSize();
-	}
 
 	/**
 	 * {@inheritDoc}
@@ -636,17 +538,8 @@ import org.sakaiproject.util.api.FormattedText;
 	 */
 	public String getToolUrl()
 	{
-
-		if (inPDAPortal)
-		{
-			return serverConfigurationService.getString("portalPath") + "/pda/" + siteId + "/tool/"
-			+ placementId;
-		}
-		else
-		{
-			return serverConfigurationService.getString("portalPath") + "/site/" +  siteId + "/tool/"
-					+ placementId;
-		}
+		return serverConfigurationService.getString("portalPath") + "/site/" +  siteId + "/tool/"
+				+ placementId;
 	}
 
 	public boolean hasResults()
@@ -674,20 +567,8 @@ import org.sakaiproject.util.api.FormattedText;
 				+ "/opensearch";
 	}
 	
-	public String getBaseUrl()
-	{
-		return serverConfigurationService.getPortalUrl() + "/tool/" + placementId;
-	}
 	
-	public String getPortalBaseUrl()
-	{
-		return serverConfigurationService.getPortalUrl() + "/directtool/" + placementId;
-	}
 
-	public String getSiteTitle()
-	{
-		return formattedText.escapeHtml(currentSite.getTitle(), false);
-	}
 
 	public String getSystemName()
 	{
@@ -1086,7 +967,6 @@ import org.sakaiproject.util.api.FormattedText;
 		return formattedText.escapeHtml(requestURL, false);
 	}
 
-	private Boolean searchScopeSite = null;
 	
 
 	private Scope getDefaultSearchScope() {
