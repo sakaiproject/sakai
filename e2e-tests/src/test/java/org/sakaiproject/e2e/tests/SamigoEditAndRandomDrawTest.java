@@ -339,9 +339,7 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
     }
 
     private void submit() {
-        page.locator("[id$=':submitForGrade']").first().click();
-        page.locator("[id$=':submitForGrade'], input[type='submit'][value='Submit for Grading']").first().click();
-        assertThat(page.locator("body")).containsText("Confirmation Number");
+        samigo.submitForGrading();
     }
 
     /** The first line of each delivered question, in order, once all of them are on the page. */

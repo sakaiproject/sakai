@@ -271,6 +271,7 @@ class LessonsLayoutTest extends SakaiUiTestBase {
     void bordersTakeTheColorOfTheColumn() {
         newPage("Column borders");
         lessons.addText("<p>Bordered text</p>");
+        assertThat(lessons.item("Bordered text")).isVisible();
         Locator column = lessons.columns(lessons.sections().first()).first();
         Locator settings = lessons.openColumnSettings(column);
         settings.locator("#columnbackground").selectOption("norange");

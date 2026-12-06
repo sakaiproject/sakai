@@ -122,7 +122,7 @@ class SamigoTest extends SakaiUiTestBase {
 
         assertThat(page.locator("#assessmentForm\\:parts .samigo-question-callout")).hasCount(2);
 
-        page.locator("#assessmentForm\\:addPart").click(new Locator.ClickOptions().setForce(true));
+        page.locator("#assessmentForm\\:addPart").click();
         page.locator("#modifyPartForm\\:title").fill("Second Part");
         clickSubmit("Save");
 
@@ -747,11 +747,7 @@ class SamigoTest extends SakaiUiTestBase {
         page.navigate(courseUrl);
         sakai.toolClick("Tests");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
-        Locator honorPledge = page.locator("[id='takeAssessmentForm:honor_pledge']");
-        if (honorPledge.isVisible()) {
-            honorPledge.check();
-        }
-        clickSubmit("Begin Assessment");
+        new SamigoUi(page, sakai).beginOpenAssessment();
         page.locator("#takeAssessmentForm input[type='file']")
             .setInputFiles(new FilePayload("answer.txt", "text/plain", new byte[20 * 1024 * 1024]));
         clickSubmit("Upload");

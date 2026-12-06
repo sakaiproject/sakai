@@ -217,9 +217,11 @@ final class LessonsUi {
     }
 
     Locator openColumnSettings(Locator column) {
+        page.waitForLoadState();
         column.locator(".columnopen").click();
         Locator dialog = page.locator("#column-dialog");
         assertThat(dialog).isFocused();
+        assertThat(dialog.locator("#columnitem")).hasValue(Pattern.compile("\\d+"));
         return dialog;
     }
 
@@ -418,6 +420,7 @@ final class LessonsUi {
     }
 
     Locator openPageSettings() {
+        page.waitForLoadState();
         page.locator("#edit-title").click();
         Locator dialog = page.locator("#edit-title-dialog");
         assertThat(dialog).isFocused();
