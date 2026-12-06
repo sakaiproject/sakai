@@ -468,6 +468,8 @@ final class SamigoUi {
     /** Submits the open assessment and confirms the warning. */
     void submitForGrading() {
         page.locator("[id$=':submitForGrade'], [id='takeAssessmentForm:submitForm']").first().click();
+        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions()
+            .setName("Assessment Submission Warning").setExact(true))).isVisible();
         page.locator("input[type='submit'][value='Submit for Grading']").first().click();
         assertThat(page.locator("body")).containsText("Confirmation Number");
     }
