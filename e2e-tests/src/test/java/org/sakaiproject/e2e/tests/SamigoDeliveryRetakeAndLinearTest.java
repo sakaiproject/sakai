@@ -237,7 +237,11 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
             assertThat(row.locator("td.submitted")).hasText("1");
             assertThat(row.locator("td.inProgress")).hasText("1");
             row.locator("a[id$=':authorIndexToScore1']").click();
-            page.locator("select[id^='editTotalResults:allSubmissions']").first().selectOption("3");
+            Locator submissionsView = page.locator("[id='editTotalResults:allSubmissionsL1']");
+            assertThat(submissionsView).hasValue("2");
+            page.waitForResponse(response -> response.request().isNavigationRequest()
+                && "POST".equals(response.request().method())
+                && response.url().endsWith("/jsf/evaluation/totalScores"), () -> submissionsView.selectOption("3"));
             assertThat(page.locator("[id='editTotalResults:totalScoreTable'] > tbody > tr")
                 .filter(new Locator.FilterOptions().setHasText(student.username()))).hasCount(2);
         }

@@ -98,12 +98,18 @@ class SamigoDeliveryDueDatesTest extends SamigoDatesTestBase {
             tooLate.begin(title, true, true);
             exceptedLate.begin(title, true, false);
             exceptedTooLate.begin(title, true, true);
+            tooLate.stopAutosave();
+            exceptedTooLate.stopAutosave();
             waitUntil(due.plusSeconds(3));
             late.submit();
+            waitUntil(deadline.plusSeconds(3));
+            tooLate.clickSubmit();
+            tooLate.sees(RETRACTED);
             waitUntil(exceptionDue.plusSeconds(3));
             exceptedLate.submit();
-            tooLate.isThrownOut(deadline, RETRACTED);
-            exceptedTooLate.isThrownOut(exceptionDeadline, RETRACTED);
+            waitUntil(exceptionDeadline.plusSeconds(3));
+            exceptedTooLate.clickSubmit();
+            exceptedTooLate.sees(RETRACTED);
 
             assertCounts(title, 2, 2);
             openScores(title);
