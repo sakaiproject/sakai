@@ -33,6 +33,7 @@ import org.hibernate.criterion.DetachedCriteria;
 import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.Query;
 import org.sakaiproject.api.app.scheduler.ScheduledInvocationManager;
+import org.sakaiproject.assignment.api.AssignmentConstants;
 import org.sakaiproject.assignment.api.AssignmentPeerAssessmentService;
 import org.sakaiproject.assignment.api.AssignmentReferenceReckoner;
 import org.sakaiproject.assignment.api.AssignmentService;
@@ -49,6 +50,7 @@ import org.sakaiproject.event.api.EventTrackingService;
 import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.PermissionException;
 import org.sakaiproject.grading.api.GradingAuthz;
+import org.sakaiproject.grading.api.GradingService;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
@@ -73,6 +75,7 @@ public class AssignmentPeerAssessmentServiceImpl extends HibernateDaoSupport imp
     private SessionManager sessionManager;
     private SiteService siteService;
     private EventTrackingService eventTrackingService;
+    private GradingService gradingService;
 
     @Override
     public void schedulePeerReview(String assignmentId) {
@@ -498,17 +501,42 @@ public class AssignmentPeerAssessmentServiceImpl extends HibernateDaoSupport imp
         }
     }
 
+    @Override
     public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event) {
+        savePeerAssessmentItem(item, siteId, event, false);
+    }
+
+    @Override
+    public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event, boolean recalculateScore) {
+        savePeerAssessmentItem(item, siteId, event, recalculateScore, null);
+    }
+
+    @Override
+    public void savePeerAssessmentItem(PeerAssessmentItem item, String siteId, String event, boolean recalculateScore,
+            List<PeerAssessmentAttachment> attachmentsToRemove) {
         if (item != null && item.getId().getAssessorUserId() != null && item.getId().getSubmissionId() != null) {
             getHibernateTemplate().saveOrUpdate(item);
             getHibernateTemplate().flush();
+            if (attachmentsToRemove != null) {
+                savePeerAssessmentAttachments(item, attachmentsToRemove);
+            }
+            if (recalculateScore) {
+                updateScore(item.getId().getSubmissionId(), item.getId().getAssessorUserId());
+            }
             String reference = AssignmentReferenceReckoner.reckoner().peerAssessmentItem(item).context(siteId).reckon().getReference();
             eventTrackingService.post(eventTrackingService.newEvent(event, reference, true));
         }
     }
 
+    @Override
     public void savePeerAssessmentAttachments(PeerAssessmentItem item) {
+        savePeerAssessmentAttachments(item, List.of());
+    }
+
+    @Override
+    public void savePeerAssessmentAttachments(PeerAssessmentItem item, List<PeerAssessmentAttachment> attachmentsToRemove) {
         if (item != null && item.getAttachmentList() != null) {
+            attachmentsToRemove.forEach(this::removePeerAttachment);
             for (PeerAssessmentAttachment element : item.getAttachmentList()) {
                 getHibernateTemplate().saveOrUpdate(element);
             }
@@ -521,8 +549,9 @@ public class AssignmentPeerAssessmentServiceImpl extends HibernateDaoSupport imp
         getHibernateTemplate().flush();
     }
 
+    @Override
     public boolean updateScore(String submissionId, String assessorId) {
-        boolean saved = false;
+        AssignmentSubmission updatedSubmission = null;
         SecurityAdvisor sa = new SecurityAdvisor() {
             public SecurityAdvice isAllowed(String userId, String function, String reference) {
                 if (AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION.equals(function)
@@ -583,17 +612,32 @@ public class AssignmentPeerAssessmentServiceImpl extends HibernateDaoSupport imp
                         submission.setGraded(true);
                         submission.setGradeReleased(false);
                         assignmentService.updateSubmission(submission);
-                        saved = true;
+                        updatedSubmission = submission;
                     }
                 }
             }
-        } catch (IdUnusedException |  PermissionException e) {
-            log.error(e.getMessage(), e);
+        } catch (IdUnusedException | PermissionException e) {
+            throw new IllegalStateException("Could not recalculate peer score for submission " + submissionId, e);
         } finally {
             // remove advisor
             securityService.popAdvisor(sa);
         }
-        return saved;
+        if (updatedSubmission == null) {
+            return false;
+        }
+
+        Assignment assignment = updatedSubmission.getAssignment();
+        String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
+        if (StringUtils.isNotBlank(assignment.getProperties().get(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT))
+                && assignmentService.allowGradeSubmission(assignmentRef)
+                && gradingService.currentUserHasGradingPerm(assignment.getContext())) {
+            try {
+                assignmentService.syncSubmissionToGradebook(updatedSubmission);
+            } catch (PermissionException e) {
+                throw new IllegalStateException("Could not sync peer score to Gradebook for submission " + submissionId, e);
+            }
+        }
+        return true;
     }
 
     /**
