@@ -1113,8 +1113,12 @@ implements ActionListener
 							log.warn("oh well, must have been added already:"+e.getMessage());
 						}
 					}
-
-					gbsHelper.manageScoresToNewGradebook(new GradingService(), gradingServiceApi, assessment, evaluation);
+					// Seed created items even if the metadata update below rejects the settings.
+					PublishedEvaluationModel initialScoring = new PublishedEvaluationModel();
+					initialScoring.setToGradeBook(toGradebook);
+					initialScoring.setScoringType(originalEvaluation != null && originalEvaluation.getScoringType() != null
+							? originalEvaluation.getScoringType() : evaluation.getScoringType());
+					gbsHelper.manageScoresToNewGradebook(new GradingService(), gradingServiceApi, assessment, initialScoring);
 				}
 
 				/* WE WILL NEED TO UPDATE THE ITEMS FROM CASE 2 IF THE TITLE, SCORE, OR ANY OF THE CATEGORIES
@@ -1143,6 +1147,10 @@ implements ActionListener
 						log.warn("Exception thrown in updateGB():" + e.getMessage());
 						return false;
 					}
+				}
+
+				if (isScoringTypeChanged) {
+					gbsHelper.manageScoresToNewGradebook(new GradingService(), gradingServiceApi, assessment, evaluation);
 				}
 			}
         } else {

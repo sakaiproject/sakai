@@ -142,7 +142,6 @@ class SamigoGradebookTest extends SakaiUiTestBase {
     }
 
     @Test
-    @Disabled("Changing the recorded submission does not send the new scores to the Gradebook")
     void gradebookFollowsTheSubmissionThatIsRecorded() {
         String title = quiz("GB-Changed", 2);
         samigo.openSettings();
