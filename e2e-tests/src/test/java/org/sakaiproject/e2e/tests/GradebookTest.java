@@ -122,10 +122,6 @@ class GradebookTest extends SakaiUiTestBase {
         assertThat(keepHighest).hasValue("0");
         assertThat(dropLowest).hasValue("1");
 
-        page.locator(".act button.active").first().click();
-        assertThat(page.getByText("The settings were successfully updated", new Page.GetByTextOptions().setExact(true))).isVisible();
-        assertThat(dropLowest).hasValue("1");
-
         dropHighest.fill("invalid");
         page.waitForResponse(response -> response.url().contains("categoryDropHighest") && response.ok(),
                 () -> dropHighest.press("Tab"));
@@ -140,6 +136,11 @@ class GradebookTest extends SakaiUiTestBase {
         page.locator(".act button.active").first().click();
         assertThat(page.getByText("The combination of drop highest, drop lowest and keep highest was invalid.",
                 new Page.GetByTextOptions().setExact(true))).isVisible();
+
+        keepHighest.evaluate("field => field.value = '0'");
+        page.locator(".act button.active").first().click();
+        assertThat(page.getByText("The settings were successfully updated", new Page.GetByTextOptions().setExact(true))).isVisible();
+        assertThat(dropLowest).hasValue("1");
     }
 
     @Test
