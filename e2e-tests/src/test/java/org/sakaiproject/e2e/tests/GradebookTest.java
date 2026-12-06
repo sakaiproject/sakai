@@ -126,8 +126,17 @@ class GradebookTest extends SakaiUiTestBase {
         assertThat(page.getByText("The settings were successfully updated", new Page.GetByTextOptions().setExact(true))).isVisible();
         assertThat(dropLowest).hasValue("1");
 
+        dropHighest.fill("invalid");
+        page.waitForResponse(response -> response.url().contains("categoryDropHighest") && response.ok(),
+                () -> dropHighest.press("Tab"));
+        assertThat(dropHighest).hasValue("invalid");
+        keepHighest.fill("3");
+        keepHighest.press("Tab");
+        assertThat(dropHighest).hasValue("0");
+        assertThat(dropLowest).hasValue("0");
+
         // Submit conflicting values without the field-change requests clearing either rule.
-        keepHighest.evaluate("field => field.value = '3'");
+        dropLowest.evaluate("field => field.value = '1'");
         page.locator(".act button.active").first().click();
         assertThat(page.getByText("The combination of drop highest, drop lowest and keep highest was invalid.",
                 new Page.GetByTextOptions().setExact(true))).isVisible();

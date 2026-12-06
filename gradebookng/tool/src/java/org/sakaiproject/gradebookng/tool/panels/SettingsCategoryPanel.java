@@ -786,12 +786,9 @@ public class SettingsCategoryPanel extends BasePanel {
 					target.add(field);
 				} else if (value > 0) {
 					for (TextField<Integer> conflictingField : conflictingFields) {
-						Integer conflictingValue = conflictingField.getModelObject();
-						if (conflictingValue != null && conflictingValue != 0) {
-							conflictingField.setModelObject(0);
-							conflictingField.clearInput();
-							target.add(conflictingField);
-						}
+						conflictingField.setModelObject(0);
+						conflictingField.clearInput();
+						target.add(conflictingField);
 					}
 				}
 			}
