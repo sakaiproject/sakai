@@ -110,7 +110,10 @@ class LessonsReleaseTest extends SakaiUiTestBase {
         LocalDateTime releaseDate = LocalDateTime.now().plusDays(30).withHour(10).withMinute(30);
         Locator settings = lessons.openPageSettings();
         settings.locator("#page-releasedate").check();
-        settings.locator("#release_date").fill(releaseDate.format(DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm")));
+        Locator date = settings.locator("#release_date");
+        assertThat(date).hasAttribute("type", "datetime-local");
+        date.fill(releaseDate.format(DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm")));
+        date.dispatchEvent("change");
         lessons.savePageSettings(settings);
         assertThat(page.getByText("Future content")).isVisible();
         // Lessons reads the date in the instructor's time zone and shows it in the student's one.

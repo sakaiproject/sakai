@@ -139,8 +139,8 @@ public class SakaiHelper {
     }
 
     public void toolClick(String label) {
-        // Tool actions can refresh the portal; wait before inspecting its navigation.
-        page.waitForLoadState(LoadState.LOAD);
+        // The sidebar can be used without waiting for the current tool's resources to finish loading.
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
         Locator collapsedSidebar = page.locator("#sidebar-collapse-button[data-portal-sidebar-collapsed='true']");
         if (collapsedSidebar.isVisible()) {
             page.waitForResponse(response -> "PUT".equals(response.request().method())
