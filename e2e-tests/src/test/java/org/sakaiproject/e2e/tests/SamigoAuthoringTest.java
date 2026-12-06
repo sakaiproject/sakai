@@ -73,9 +73,9 @@ class SamigoAuthoringTest extends SakaiUiTestBase {
             preparePublication(otherPage, otherSamigo, otherSite, secondTitle);
 
             samigo.confirmPublish(firstTitle);
-            assertThat(samigo.assessmentRow(firstTitle).locator("span.status_published_2")).isVisible();
+            assertThat(samigo.publishedAssessmentRow(firstTitle)).isVisible();
             otherSamigo.confirmPublish(secondTitle);
-            assertThat(otherSamigo.assessmentRow(secondTitle).locator("span.status_published_2")).isVisible();
+            assertThat(otherSamigo.publishedAssessmentRow(secondTitle)).isVisible();
         }
     }
 
