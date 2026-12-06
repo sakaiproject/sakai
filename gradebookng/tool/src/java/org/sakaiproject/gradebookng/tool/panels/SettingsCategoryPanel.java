@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import lombok.Getter;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.wicket.AttributeModifier;
 import org.apache.wicket.Component;
@@ -89,19 +88,6 @@ public class SettingsCategoryPanel extends BasePanel {
 		this.model = model;
 		this.expanded = expanded;
 	}
-
-	@Getter
-    private enum DropKeepUsage {
-		CATEGORY("settingspage.categories.instructions.applydropkeep"),
-		EXCLUSIVE("settingspage.categories.hover.dropkeepusage");
-
-		private String message;
-
-		DropKeepUsage(final String message) {
-			this.message = message;
-		}
-
-    }
 
 	@Override
 	public void onInitialize() {
@@ -457,157 +443,17 @@ public class SettingsCategoryPanel extends BasePanel {
 				});
 				item.add(extraCredit);
 
-				// declare these here so we can work with the values. Config updated afterwards
-				// mutually exclusive rules apply here
-				final TextField<Integer> categoryDropHighest = new TextField<Integer>("categoryDropHighest",
+				final TextField<Integer> categoryDropHighest = new TextField<>("categoryDropHighest",
 						new PropertyModel<Integer>(category, "dropHighest"));
-				final TextField<Integer> categoryDropLowest = new TextField<Integer>("categoryDropLowest",
+				final TextField<Integer> categoryDropLowest = new TextField<>("categoryDropLowest",
 						new PropertyModel<Integer>(category, "dropLowest"));
-				final TextField<Integer> categoryKeepHighest = new TextField<Integer>("categoryKeepHighest",
+				final TextField<Integer> categoryKeepHighest = new TextField<>("categoryKeepHighest",
 						new PropertyModel<Integer>(category, "keepHighest"));
 
-				boolean categoryDropHighestEnabled = true;
-				boolean categoryDropLowestEnabled = true;
-				boolean categoryKeepHighestEnabled = true;
-
-				if (category.getDropHighest() != null && category.getDropHighest().intValue() > 0) {
-					categoryKeepHighest.setModelValue(new String[] { "0" });
-					categoryKeepHighestEnabled = false;
-				}
-
-				if (category.getDropLowest() != null && category.getDropLowest().intValue() > 0) {
-					categoryKeepHighest.setModelValue(new String[] { "0" });
-					categoryKeepHighestEnabled = false;
-				}
-
-				if (category.getKeepHighest() != null && category.getKeepHighest().intValue() > 0) {
-					categoryDropHighest.setModelValue(new String[] { "0" });
-					categoryDropLowest.setModelValue(new String[] { "0" });
-					categoryDropHighestEnabled = false;
-					categoryDropLowestEnabled = false;
-				}
-
-				// drop highest config
-				categoryDropHighest.setOutputMarkupId(true);
-				categoryDropHighest.add(new AjaxFormComponentUpdatingBehavior("blur") {
-					private static final long serialVersionUID = 1L;
-
-					@Override
-					protected void onUpdate(final AjaxRequestTarget target) {
-						// if drop highest is non zero, keep highest is to be unavailable
-						Integer value = categoryDropHighest.getModelObject();
-						if (value == null) {
-							value = 0;
-							categoryDropHighest.setModelValue(new String[] { "0" });
-						}
-
-						// remove tooltips and recalc
-						removeDropKeepDisabledToolTip(categoryDropHighest);
-						removeDropKeepDisabledToolTip(categoryDropLowest);
-						removeDropKeepDisabledToolTip(categoryKeepHighest);
-
-						categoryKeepHighest.setEnabled(true);
-						if (value.intValue() > 0) {
-							categoryKeepHighest.setModelValue(new String[] { "0" });
-							categoryKeepHighest.setEnabled(false);
-							addDropKeepDisabledToolTip(categoryKeepHighest, DropKeepUsage.EXCLUSIVE);
-						}
-						target.add(categoryDropHighest);
-						target.add(categoryDropLowest);
-						target.add(categoryKeepHighest);
-					}
-				});
-				categoryDropHighest.setEnabled(dropKeepEnabled && categoryDropHighestEnabled);
-				if (!categoryDropHighest.isEnabled()) {
-					addDropKeepDisabledToolTip(categoryDropHighest, dropKeepEnabled ? DropKeepUsage.EXCLUSIVE : DropKeepUsage.CATEGORY);
-				}
-				item.add(categoryDropHighest);
-
-				// drop lowest config
-				categoryDropLowest.setOutputMarkupId(true);
-				categoryDropLowest.add(new AjaxFormComponentUpdatingBehavior("blur") {
-					private static final long serialVersionUID = 1L;
-
-					@Override
-					protected void onUpdate(final AjaxRequestTarget target) {
-						// if drop lowest is non zero, keep highest is to be unavailable
-						// however also need to check the drop highest value here also
-						Integer value1 = categoryDropLowest.getModelObject();
-						Integer value2 = categoryDropHighest.getModelObject();
-
-						if (value1 == null) {
-							value1 = 0;
-							categoryDropLowest.setModelValue(new String[] { "0" });
-						}
-						if (value2 == null) {
-							value2 = 0;
-							categoryDropHighest.setModelValue(new String[] { "0" });
-						}
-
-						// remove tooltips and recalc
-						removeDropKeepDisabledToolTip(categoryDropHighest);
-						removeDropKeepDisabledToolTip(categoryDropLowest);
-						removeDropKeepDisabledToolTip(categoryKeepHighest);
-
-						categoryKeepHighest.setEnabled(true);
-						if (value1.intValue() > 0 || value2.intValue() > 0) {
-							categoryKeepHighest.setModelValue(new String[] { "0" });
-							categoryKeepHighest.setEnabled(false);
-							addDropKeepDisabledToolTip(categoryKeepHighest, DropKeepUsage.EXCLUSIVE);
-						}
-						target.add(categoryDropHighest);
-						target.add(categoryDropLowest);
-						target.add(categoryKeepHighest);
-					}
-				});
-				categoryDropLowest.setEnabled(dropKeepEnabled && categoryDropLowestEnabled);
-				if (!categoryDropLowest.isEnabled()) {
-					addDropKeepDisabledToolTip(categoryDropLowest, dropKeepEnabled ? DropKeepUsage.EXCLUSIVE : DropKeepUsage.CATEGORY);
-				}
-				item.add(categoryDropLowest);
-
-				// keep highest config
-				categoryKeepHighest.setOutputMarkupId(true);
-				categoryKeepHighest.add(new AjaxFormComponentUpdatingBehavior("blur") {
-					private static final long serialVersionUID = 1L;
-
-					@Override
-					protected void onUpdate(final AjaxRequestTarget target) {
-						// if keep highest is non zero, drop highest AND drop lowest are to be unavailable
-						Integer value = categoryKeepHighest.getModelObject();
-
-						if (value == null) {
-							value = 0;
-							categoryKeepHighest.setModelValue(new String[] { "0" });
-						}
-
-						// remove tooltips and recalc
-						removeDropKeepDisabledToolTip(categoryDropHighest);
-						removeDropKeepDisabledToolTip(categoryDropLowest);
-						removeDropKeepDisabledToolTip(categoryKeepHighest);
-
-						categoryDropHighest.setEnabled(true);
-						categoryDropLowest.setEnabled(true);
-						if (value.intValue() > 0) {
-
-							categoryDropHighest.setModelValue(new String[] { "0" });
-							categoryDropHighest.setEnabled(false);
-							addDropKeepDisabledToolTip(categoryDropHighest, DropKeepUsage.EXCLUSIVE);
-
-							categoryDropLowest.setModelValue(new String[] { "0" });
-							categoryDropLowest.setEnabled(false);
-							addDropKeepDisabledToolTip(categoryDropLowest, DropKeepUsage.EXCLUSIVE);
-						}
-						target.add(categoryDropHighest);
-						target.add(categoryDropLowest);
-						target.add(categoryKeepHighest);
-					}
-				});
-				categoryKeepHighest.setEnabled(dropKeepEnabled && categoryKeepHighestEnabled);
-				if (!categoryKeepHighest.isEnabled()) {
-					addDropKeepDisabledToolTip(categoryKeepHighest, dropKeepEnabled ? DropKeepUsage.EXCLUSIVE : DropKeepUsage.CATEGORY);
-				}
-				item.add(categoryKeepHighest);
+				configureDropKeepField(categoryDropHighest, dropKeepEnabled, List.of(categoryKeepHighest));
+				configureDropKeepField(categoryDropLowest, dropKeepEnabled, List.of(categoryKeepHighest));
+				configureDropKeepField(categoryKeepHighest, dropKeepEnabled, List.of(categoryDropHighest, categoryDropLowest));
+				item.add(categoryDropHighest, categoryDropLowest, categoryKeepHighest);
 
 				// equal weight
 				final CheckBox equalWeight = new CheckBox("equalWeight", new PropertyModel<Boolean>(category, "equalWeight"));
@@ -626,17 +472,17 @@ public class SettingsCategoryPanel extends BasePanel {
 						if (!nodeChecked) {
 							categoryKeepHighest.setModelValue(new String[] { "0" });
 							categoryKeepHighest.setEnabled(!catDropKeep);
-							addDropKeepDisabledToolTip(categoryKeepHighest, DropKeepUsage.EXCLUSIVE);
+							addDropKeepDisabledToolTip(categoryKeepHighest);
 
 							// disable drop lowest
 							categoryDropLowest.setModelValue(new String[] { "0" });
 							categoryDropLowest.setEnabled(!catDropKeep);
-							addDropKeepDisabledToolTip(categoryDropLowest, DropKeepUsage.EXCLUSIVE);
+							addDropKeepDisabledToolTip(categoryDropLowest);
 
 							// disable drop highest
 							categoryDropHighest.setModelValue(new String[] { "0" });
 							categoryDropHighest.setEnabled(!catDropKeep);
-							addDropKeepDisabledToolTip(categoryDropHighest, DropKeepUsage.EXCLUSIVE);
+							addDropKeepDisabledToolTip(categoryDropHighest);
 						}
 						else {
 							categoryKeepHighest.setEnabled(true);
@@ -921,15 +767,41 @@ public class SettingsCategoryPanel extends BasePanel {
 
 	}
 
-	/**
-	 * Helper to add the tooltip when drop/keep settings cause a field to be disabled.
-	 *
-	 * @param textfield
-	 * @param usage determines which message bundle to use for title and aria-label
-	 */
-	private void addDropKeepDisabledToolTip(final Component textfield, final DropKeepUsage usage) {
-		textfield.add(AttributeModifier.replace("title", new ResourceModel(usage.getMessage())));
-		textfield.add(AttributeModifier.replace("aria-label", new ResourceModel(usage.getMessage())));
+	private void configureDropKeepField(final TextField<Integer> field, final boolean enabled,
+			final List<TextField<Integer>> conflictingFields) {
+		field.setOutputMarkupId(true);
+		field.setEnabled(enabled);
+		if (!enabled) {
+			addDropKeepDisabledToolTip(field);
+		}
+		field.add(new AjaxFormComponentUpdatingBehavior("change") {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected void onUpdate(final AjaxRequestTarget target) {
+				Integer value = field.getModelObject();
+				if (value == null) {
+					field.setModelObject(0);
+					field.clearInput();
+					target.add(field);
+				} else if (value > 0) {
+					for (TextField<Integer> conflictingField : conflictingFields) {
+						Integer conflictingValue = conflictingField.getModelObject();
+						if (conflictingValue != null && conflictingValue != 0) {
+							conflictingField.setModelObject(0);
+							conflictingField.clearInput();
+							target.add(conflictingField);
+						}
+					}
+				}
+			}
+		});
+	}
+
+	private void addDropKeepDisabledToolTip(final Component textfield) {
+		final ResourceModel message = new ResourceModel("settingspage.categories.instructions.applydropkeep");
+		textfield.add(AttributeModifier.replace("title", message));
+		textfield.add(AttributeModifier.replace("aria-label", message));
 	}
 
 	/**
