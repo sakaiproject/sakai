@@ -92,6 +92,7 @@ import org.sakaiproject.assignment.api.model.Assignment;
 import org.sakaiproject.assignment.api.model.AssignmentSubmission;
 import org.sakaiproject.assignment.api.model.AssignmentSubmissionSubmitter;
 import org.sakaiproject.assignment.api.model.AssessorSubmissionId;
+import org.sakaiproject.assignment.api.model.PeerAssessmentAttachment;
 import org.sakaiproject.assignment.api.model.PeerAssessmentItem;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroupService;
@@ -148,6 +149,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.AbstractTransactionalJUnit4SpringContextTests;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Propagation;
@@ -3148,6 +3150,72 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         Assert.assertEquals(submission.getId(), assignmentService.getSubmissionForPeerAssessment(submission.getId(), "reviewers").getId());
         when(sessionManager.getCurrentSessionUserId()).thenReturn("nonmember");
         Assert.assertThrows(PermissionException.class, () -> assignmentService.getSubmissionForPeerAssessment(submission.getId(), "reviewers"));
+    }
+
+    @Test
+    public void peerScoreSyncRequiresGradingPermissionAndRollsBackReviewOnFailure() throws Exception {
+        String siteId = UUID.randomUUID().toString();
+        String reviewer = "reviewer";
+        String submitter = "reviewed-student";
+        String gradebookItem = "linked-item";
+        Assignment assignment = createNewAssignment(siteId);
+        assignment.setAllowPeerAssessment(true);
+        assignment.setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
+        assignment.setScaleFactor(100);
+        assignment.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, AssignmentConstants.GRADEBOOK_INTEGRATION_ADD);
+        assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, gradebookItem);
+        AssignmentSubmission submission = createNewSubmission(siteId, submitter, assignment);
+        String submissionRef = AssignmentReferenceReckoner.reckoner().submission(submission).reckon().getReference();
+        String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT_SUBMISSION, submissionRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_UPDATE_ASSIGNMENT, submissionRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(false);
+        when(gradingService.currentUserHasGradingPerm(siteId)).thenReturn(false);
+        when(gradingService.isExternalAssignmentDefined(siteId, gradebookItem)).thenReturn(true);
+        when(sessionManager.getCurrentSessionUserId()).thenReturn(reviewer);
+
+        PeerAssessmentItem review = new PeerAssessmentItem();
+        review.setId(new AssessorSubmissionId(submission.getId(), reviewer));
+        review.setAssignmentId(assignment.getId());
+        review.setScore(800);
+        review.setSubmitted(true);
+        PeerAssessmentAttachment originalAttachment = new PeerAssessmentAttachment(submission.getId(), reviewer, "original");
+        review.setAttachmentList(List.of(originalAttachment));
+        assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW,
+                true, List.of());
+        Assert.assertEquals("800", assignmentService.getSubmission(submission.getId()).getGrade());
+        verify(gradingService, Mockito.never()).isExternalAssignmentDefined(siteId, gradebookItem);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        when(sessionManager.getCurrentSessionUserId()).thenReturn("instructor");
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(true);
+        when(gradingService.currentUserHasGradingPerm(siteId)).thenReturn(true);
+        IllegalStateException syncFailure = new IllegalStateException("Gradebook write failed");
+        Mockito.doThrow(syncFailure).doNothing().when(gradingService)
+                .updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
+        PeerAssessmentAttachment replacement = new PeerAssessmentAttachment(submission.getId(), reviewer, "replacement");
+        review.setAttachmentList(List.of(replacement));
+        review.setRemoved(true);
+        Assert.assertSame(syncFailure, Assert.assertThrows(IllegalStateException.class, () ->
+                assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW,
+                        true, List.of(originalAttachment))));
+
+        PeerAssessmentItem savedReview = assignmentPeerAssessmentService.getPeerAssessmentItem(submission.getId(), reviewer);
+        Assert.assertFalse(savedReview.getRemoved());
+        Assert.assertNotNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "original"));
+        Assert.assertNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "replacement"));
+        Assert.assertEquals("800", assignmentService.getSubmission(submission.getId()).getGrade());
+
+        savedReview.setRemoved(true);
+        savedReview.setAttachmentList(List.of(new PeerAssessmentAttachment(submission.getId(), reviewer, "replacement")));
+        assignmentPeerAssessmentService.savePeerAssessmentItem(savedReview, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW,
+                true, List.of(originalAttachment));
+        Assert.assertNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "original"));
+        Assert.assertNotNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "replacement"));
+        Assert.assertTrue(assignmentPeerAssessmentService.getPeerAssessmentItem(submission.getId(), reviewer).getRemoved());
+        Assert.assertNull(assignmentService.getSubmission(submission.getId()).getGrade());
+        verify(gradingService, Mockito.times(2)).updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
     }
 
     @Test
