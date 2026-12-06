@@ -23,6 +23,7 @@ package org.sakaiproject.search.tool.api;
 
 import java.util.List;
 
+import org.sakaiproject.search.tool.model.SearchFilterOption;
 import org.sakaiproject.search.tool.model.SearchOutputItem;
 import org.sakaiproject.search.tool.model.SearchPage;
 import org.sakaiproject.search.tool.model.SearchTerm;
@@ -180,6 +181,16 @@ public interface SearchBean
 	String getPortalBaseUrl();
 
 	boolean isScope(String scope);
+
+	/**
+	 * @return the sites, other than the current one, the user can pick to search
+	 */
+	List<SearchFilterOption> getSiteFilterOptions();
+
+	/**
+	 * @return the indexed tools the user can limit the results to
+	 */
+	List<SearchFilterOption> getToolFilterOptions();
 	
 	String getSuggestion();
 	
