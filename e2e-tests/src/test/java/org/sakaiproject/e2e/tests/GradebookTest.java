@@ -147,10 +147,14 @@ class GradebookTest extends SakaiUiTestBase {
                 assertTrue((Boolean) dialog.evaluate("element => { "
                     + "const navigation = element.querySelector('.gb-summary-previous-student').getBoundingClientRect(); "
                     + "const done = element.querySelector('.gb-summary-close').getBoundingClientRect(); "
+                    + "return done.top - navigation.bottom >= 8; }"),
+                    "Student navigation and Done should have space between them at width " + width);
+                assertTrue((Boolean) dialog.evaluate("element => { "
+                    + "const content = element.querySelector('.gb-grade-summary-content').getBoundingClientRect(); "
                     + "const print = element.querySelector('.gb-summary-print').getBoundingClientRect(); "
-                    + "return done.top - navigation.bottom >= 8 "
-                    + "&& (print.left - done.right >= 6 || print.top - done.bottom >= 6); }"),
-                    "Student navigation and footer actions should have space between them at width " + width);
+                    + "const tabs = element.querySelector('.nav-tabs').getBoundingClientRect(); "
+                    + "return print.bottom <= tabs.top + 2 && Math.abs(print.right - content.right) <= 2; }"),
+                    "Print should be above the tabs and aligned to the right at width " + width);
             }
         }
         dialog.locator(".gb-summary-close").click();
