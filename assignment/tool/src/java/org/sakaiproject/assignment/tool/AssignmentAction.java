@@ -6935,9 +6935,7 @@ public class AssignmentAction extends PagedResourceActionII {
             ParameterParser params = data.getParameters();
             String submissionRef = params.getString("submissionId");
             String submissionId = null;
-            String assignmentRef = null;
             String siteId = null;
-            AssignmentSubmission submission = null;
             if(submissionRef != null){
             	submissionRef = submissionRef.endsWith("/") ? StringUtils.chop(submissionRef) : submissionRef;
             	AssignmentReferenceReckoner.AssignmentReference submissionReference = AssignmentReferenceReckoner.reckoner().reference(submissionRef).reckon();
@@ -6949,23 +6947,8 @@ public class AssignmentAction extends PagedResourceActionII {
                 PeerAssessmentItem item = assignmentPeerAssessmentService.getPeerAssessmentItem(submissionId, peerAssessor);
                 if (item != null) {
                     item.setRemoved(!item.getRemoved());
-                    assignmentPeerAssessmentService.savePeerAssessmentItem(item, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW);
-                    if (item.getScore() != null) {
-                        //item was part of the calculation, re-calculate
-                        boolean saved = assignmentPeerAssessmentService.updateScore(submissionId, peerAssessor);
-                        if (saved) {
-                        	submission = getSubmission(submissionRef, "saveReviewGradeForm", state);
-                        	Assignment a = submission.getAssignment();
-                        	if (a != null) {
-                        		assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(a).reckon().getReference();
-                                if (assignmentRef != null) {
-                                    String associateGradebookAssignment = a.getProperties().get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-                                    // update grade in gradebook
-                                    updateGradebookAssociation(state, siteId, assignmentRef, associateGradebookAssignment, submissionId, "update", a.getGroups());
-                                }
-                            }
-                        }
-                    }
+                    assignmentPeerAssessmentService.savePeerAssessmentItem(item, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW,
+                            item.getScore() != null);
                     state.setAttribute(GRADE_SUBMISSION_DONE, Boolean.TRUE);
                     state.setAttribute(PEER_ASSESSMENT_REMOVED_STATUS, item.getRemoved());
                     //update session state:
@@ -12126,6 +12109,7 @@ public class AssignmentAction extends PagedResourceActionII {
                         submittedAttachmentRefs = (List) state.getAttribute(PEER_ATTACHMENTS);
                     }
 
+                    List<PeerAssessmentAttachment> attachmentsToRemove = new ArrayList<>();
                     boolean attachmentsChanged = false;
                     // if review was saved/submitted with attachments added
                     if (submittedAttachmentRefs != null && !submittedAttachmentRefs.isEmpty()) {
@@ -12145,22 +12129,15 @@ public class AssignmentAction extends PagedResourceActionII {
 
                         // check if there were previously saved attachments
                         if (savedAttachments != null && !savedAttachments.isEmpty()) {
-                            // Find if any previously saved attachments need to be removed from item's attachments
-                            List<PeerAssessmentAttachment> attachmentsToDelete = new ArrayList<>(savedAttachments);
-                            attachmentsToDelete.removeAll(attachmentsFromForm);
-
-                            // remove no longer needed attachments from peer review item's attachments
-                            if (!attachmentsToDelete.isEmpty()) {
-                                // remove previously saved attachments
-                                attachmentsToDelete.forEach(assignmentPeerAssessmentService::removePeerAttachment);
-                            }
+                            attachmentsToRemove.addAll(savedAttachments);
+                            attachmentsToRemove.removeAll(attachmentsFromForm);
                         }
                         item.setAttachmentList(attachmentsFromForm);
                         attachmentsChanged = true;
                     } else {
                         // no attachments added to the review so we need to clear out previously saved attachments
                         if (savedAttachments != null && !savedAttachments.isEmpty()) {
-                            savedAttachments.forEach(assignmentPeerAssessmentService::removePeerAttachment);
+                            attachmentsToRemove.addAll(savedAttachments);
                             attachmentsChanged = true;
                         }
                         item.setAttachmentList(new ArrayList<>());
@@ -12176,36 +12153,17 @@ public class AssignmentAction extends PagedResourceActionII {
                         }
                     }
                     if (("submit".equals(gradeOption) || "save".equals(gradeOption))) {
+                        boolean saveAttachments = attachmentsChanged && !preExistingAlerts;
                         if (changed && state.getAttribute(STATE_MESSAGE) == null) {
                             String event = "submit".equals(gradeOption) ? AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW : AssignmentConstants.EVENT_SAVE_PEER_REVIEW;
-                            //save this in the DB
-                            assignmentPeerAssessmentService.savePeerAssessmentItem(item, assignment.getContext(), event);
-                            if (scoreChanged) {
-                                //need to re-calcuate the overall score:
-                                boolean saved = assignmentPeerAssessmentService.updateScore(submissionId, assessorUserId);
-                                if (saved) {
-                                    //we need to make sure the GB is updated correctly (or removed)
-                                    String assignmentId = (String) state.getAttribute(VIEW_ASSIGNMENT_ID);
-                                    if (assignmentId != null) {
-                                        Assignment a = getAssignment(assignmentId, "saveReviewGradeForm", state);
-                                        if (a != null) {
-                                            String aReference = AssignmentReferenceReckoner.reckoner().assignment(a).reckon().getReference();
-                                            String associateGradebookAssignment = a.getProperties().get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-                                            // update grade in gradebook
-                                            String siteId = assignment.getContext();
-                                            updateGradebookAssociation(state, siteId, aReference, associateGradebookAssignment, submissionId, "update", a.getGroups());
-                                        }
-                                    }
-                                }
-                            }
+                            assignmentPeerAssessmentService.savePeerAssessmentItem(item, assignment.getContext(), event, scoreChanged,
+                                    saveAttachments ? attachmentsToRemove : null);
                             state.setAttribute(GRADE_SUBMISSION_DONE, Boolean.TRUE);
                             if ("submit".equals(gradeOption)) {
                                 state.setAttribute(GRADE_SUBMISSION_SUBMIT, Boolean.TRUE);
                             }
-                        }
-                        if (attachmentsChanged && !preExistingAlerts) {
-                            //save new attachments to the DB as long as there weren't any pre-existing alerts from prior to the form validation
-                            assignmentPeerAssessmentService.savePeerAssessmentAttachments(item);
+                        } else if (saveAttachments) {
+                            assignmentPeerAssessmentService.savePeerAssessmentAttachments(item, attachmentsToRemove);
                         }
                     }
 
