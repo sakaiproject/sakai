@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import jakarta.faces.component.UIComponent;
@@ -91,6 +92,7 @@ import org.sakaiproject.tool.assessment.ui.bean.delivery.FinBean;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.ImageMapQuestionBean;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.ItemContentsBean;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.MatchingBean;
+import org.sakaiproject.tool.assessment.ui.bean.delivery.MatchingEntry;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.MatrixSurveyBean;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.SectionContentsBean;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.SelectionBean;
@@ -605,10 +607,7 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
       // reset the partIndex and questionIndex (the last part of SAK-5750)
       if (this.resetPageContents){
         if (ae != null && ae.getComponent().getId().equals("showFeedback")) {
-          ContentsDeliveryBean feedbackPage = getShowFeedbackPageContents(
-              publishedAssessment, delivery, itemGradingHash, publishedAnswerHash);
-          feedbackPage.getFeedbackAnswerRemovals().putAll(delivery.getPageContents().getFeedbackAnswerRemovals());
-          delivery.setPageContents(feedbackPage);
+          delivery.setPageContents(getShowFeedbackPageContents(publishedAssessment, delivery, itemGradingHash, publishedAnswerHash));
         } else {
     	  delivery.setPageContents(getPageContents(publishedAssessment, delivery, itemGradingHash, publishedAnswerHash));
         }
@@ -841,15 +840,55 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 
   }
 
+  void showFeedbackOnCurrentPage(DeliveryBean delivery, Map<Long, List<ItemGradingData>> answers) {
+    Map publishedAnswers = delivery.getPublishedAnswerHash();
+    for (SectionContentsBean part : delivery.getPageContents().getPartsContents()) {
+      for (ItemContentsBean question : part.getItemContents()) {
+        ItemContentsBean feedback = getQuestionBean(question.getItemData(), answers, delivery, publishedAnswers);
+        question.setPoints(feedback.getExactPoints());
+        question.setFeedback(feedback.getFeedback());
+        question.setFeedbackValue(feedback.getFeedbackValue());
+        question.setKey(feedback.getKey());
+        question.setCalculatedQuestionAnswer(feedback.getCalculatedQuestionAnswer());
+
+        // The current inputs remain bound to the editable answer records.
+        copyAnswerFeedback(question.getAnswers(), feedback.getAnswers(), (current, graded) -> {
+          if (current instanceof SelectionBean selection && graded instanceof SelectionBean gradedSelection) {
+            selection.setFeedback(gradedSelection.getFeedback());
+          } else if (current instanceof SelectItem option && graded instanceof SelectItem gradedOption) {
+            option.setDescription(gradedOption.getDescription());
+          }
+        });
+        copyAnswerFeedback(question.getFibArray(), feedback.getFibArray(),
+            (current, graded) -> current.setIsCorrect(graded.getIsCorrect()));
+        copyAnswerFeedback(question.getFinArray(), feedback.getFinArray(),
+            (current, graded) -> current.setIsCorrect(graded.getIsCorrect()));
+        copyAnswerFeedback(question.getMatchingArray(), feedback.getMatchingArray(), this::copyMatchingFeedback);
+      }
+    }
+  }
+
+  private <T> void copyAnswerFeedback(List<T> current, List<T> graded, BiConsumer<T, T> copyFeedback) {
+    if (current != null && graded != null) {
+      for (int i = 0; i < Math.min(current.size(), graded.size()); i++) {
+        copyFeedback.accept(current.get(i), graded.get(i));
+      }
+    }
+  }
+
+  private void copyMatchingFeedback(MatchingEntry current, MatchingEntry graded) {
+    if (current instanceof MatchingBean match && graded instanceof MatchingBean gradedMatch) {
+      match.setFeedback(gradedMatch.getFeedback());
+      if (!match.getIsDistractor()) {
+        match.setIsCorrect(gradedMatch.getIsCorrect());
+      }
+    } else if (current instanceof ImageMapQuestionBean image && graded instanceof ImageMapQuestionBean gradedImage) {
+      image.setIsCorrect(gradedImage.getIsCorrect());
+    }
+  }
+
   /**
-   * When user clicks on Show Feedback, this method gets a contents bean for the current page.
-   * The difference of the above one is we reset partIndex/questionIndex to make the first
-   * question to be seen on the top (the last part of SAK-5750).
-   *
-   * @todo these should actually take a copy of contents and filter it
-   * for the page unstead of doing a recompute, which is less efficient
-   * @param publishedAssessment the published assessment
-   * @return
+   * Rebuild the feedback page from the first question in the current part or assessment.
    */
   public ContentsDeliveryBean getShowFeedbackPageContents(
     PublishedAssessmentFacade publishedAssessment,

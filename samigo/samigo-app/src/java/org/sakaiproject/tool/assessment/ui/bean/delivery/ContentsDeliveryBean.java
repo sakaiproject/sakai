@@ -24,9 +24,7 @@
 package org.sakaiproject.tool.assessment.ui.bean.delivery;
 
 import java.io.Serializable;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.apache.commons.math3.util.Precision;
 
@@ -42,21 +40,11 @@ public class ContentsDeliveryBean
 {
 	private static final long serialVersionUID = -4619361961662881387L;
   private List<SectionContentsBean> partsContents;
-  // Saved response IDs and their question IDs, retained while linear feedback shows unsaved changes.
-  private Map<Long, Long> feedbackAnswerRemovals;
   private double currentScore;
   private double maxScore; // SectionContentsBean
   // for display/hide score
   private boolean showStudentScore;
   private String pointsDisplayString;
-
-  public Map<Long, Long> getFeedbackAnswerRemovals()
-  {
-    if (feedbackAnswerRemovals == null) {
-      feedbackAnswerRemovals = new HashMap<>();
-    }
-    return feedbackAnswerRemovals;
-  }
 
   /**
    * Current score for entire contents.

@@ -31,6 +31,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.faces.application.FacesMessage;
 import jakarta.faces.context.FacesContext;
@@ -77,6 +78,7 @@ import org.sakaiproject.tool.assessment.util.TextFormat;
 import org.sakaiproject.user.api.Preferences;
 import org.sakaiproject.user.api.PreferencesService;
 import org.sakaiproject.user.api.UserDirectoryService;
+import org.springframework.beans.BeanUtils;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -119,18 +121,7 @@ public class SubmitToGradingActionListener implements ActionListener {
 			DeliveryBean delivery = (DeliveryBean) ContextUtil
 					.lookupBean("delivery");
 
-			// Always refresh the published assessment before grading so a student
-			// cannot submit against stale answer hashes after an instructor republish.
-			PublishedAssessmentFacade publishedAssessment = publishedAssesmentService.getPublishedAssessment(delivery.getAssessmentId());
-			if (publishedAssessment == null) {
-				log.error("Unable to submit assessment {} for grading because no published assessment was found", delivery.getAssessmentId());
-				throw new DataException("Published assessment not found for assessmentId " + delivery.getAssessmentId());
-			}
-			delivery.setPublishedAssessment(publishedAssessment);
-			// Clear cached hashes so DeliveryBean lazily rebuilds them from the refreshed published assessment.
-			delivery.setPublishedItemHash(new HashMap<>());
-			delivery.setPublishedItemTextHash(new HashMap<>());
-			delivery.setPublishedAnswerHash(new HashMap<>());
+			PublishedAssessmentFacade publishedAssessment = refreshPublishedAssessment(delivery);
 
 			for (ItemGradingData checkIGD : delivery.getAssessmentGrading().getItemGradingSet()) {
 				Long itemId = checkIGD.getPublishedItemId();
@@ -146,8 +137,8 @@ public class SubmitToGradingActionListener implements ActionListener {
 					.getActionMode() == DeliveryBean.PREVIEW_ASSESSMENT))
 				delivery.setForGrade(false);
 			
-			Map invalidFINMap = new HashMap();
-			List invalidSALengthList = new ArrayList();
+			Map<Long, List<Long>> invalidFINMap = new HashMap<>();
+			List<Long> invalidSALengthList = new ArrayList<>();
 			AssessmentGradingData adata = submitToGradingService(ae, publishedAssessment, delivery, invalidFINMap, invalidSALengthList);
 			// set AssessmentGrading in delivery
 			delivery.setAssessmentGrading(adata);
@@ -172,17 +163,7 @@ public class SubmitToGradingActionListener implements ActionListener {
 						.getSubmissionsRemaining() - 1);
 			}
 
-			if (!invalidFINMap.isEmpty()) {
-				delivery.setAnyInvalidFinInput(true);
-				throw new FinFormatException ("Not a valid FIN input");
-			}
-			
-			if (!invalidSALengthList.isEmpty()) {
-				delivery.setAnyInvalidFinInput(true);
-				throw new SaLengthException ("Short Answer input is too long");
-			}
-			
-			delivery.setAnyInvalidFinInput(false);
+			checkInputValidation(delivery, invalidFINMap, invalidSALengthList);
 
 		} catch (GradebookServiceException ge) {
 			log.warn(ge.getMessage(), ge);
@@ -192,6 +173,74 @@ public class SubmitToGradingActionListener implements ActionListener {
 					"gradebook_exception_error");
 			context.addMessage(null, new FacesMessage(err));
 		}
+	}
+
+	private PublishedAssessmentFacade refreshPublishedAssessment(DeliveryBean delivery) {
+		// Grade against the current assessment and answer keys after an instructor republishes.
+		PublishedAssessmentFacade publishedAssessment = publishedAssesmentService.getPublishedAssessment(delivery.getAssessmentId());
+		if (publishedAssessment == null) {
+			log.error("Unable to grade assessment {} because no published assessment was found", delivery.getAssessmentId());
+			throw new DataException("Published assessment not found for assessmentId " + delivery.getAssessmentId());
+		}
+		delivery.setPublishedAssessment(publishedAssessment);
+		delivery.setPublishedItemHash(new HashMap<>());
+		delivery.setPublishedItemTextHash(new HashMap<>());
+		delivery.setPublishedAnswerHash(new HashMap<>());
+		return publishedAssessment;
+	}
+
+	Map<Long, List<ItemGradingData>> gradeFeedback(ActionEvent event, DeliveryBean delivery) {
+		PublishedAssessmentFacade publishedAssessment = refreshPublishedAssessment(delivery);
+		List<ItemGradingData> copies = new ArrayList<>();
+		HashSet<ItemGradingData> adds = new HashSet<>();
+		HashSet<ItemGradingData> removes = new HashSet<>();
+		for (SectionContentsBean part : delivery.getPageContents().getPartsContents()) {
+			for (ItemContentsBean question : part.getItemContents()) {
+				List<ItemGradingData> answers = new ArrayList<>();
+				for (ItemGradingData answer : question.getItemGradingDataArray()) {
+					if (answer != null) {
+						ItemGradingData copy = new ItemGradingData();
+						BeanUtils.copyProperties(answer, copy);
+						answers.add(copy);
+					}
+				}
+				prepareItemGradingPerItem(event, delivery, question, answers, adds, removes);
+				copies.addAll(answers);
+			}
+		}
+		Set<Long> removedIds = removes.stream().map(ItemGradingData::getItemGradingId).collect(Collectors.toSet());
+		// Include unchanged saved answers in the feedback for this page.
+		for (ItemGradingData copy : copies) {
+			Long id = copy.getItemGradingId();
+			if (id != null && id > 0 && !removedIds.contains(id)) {
+				adds.add(copy);
+			}
+		}
+		AssessmentGradingData attempt = delivery.getAssessmentGrading();
+		AssessmentGradingData snapshot = new AssessmentGradingData();
+		snapshot.setAssessmentGradingId(attempt.getAssessmentGradingId());
+		snapshot.setAgentId(attempt.getAgentId());
+		snapshot.setForGrade(false);
+		snapshot.setItemGradingSet(adds);
+		Map<Long, List<Long>> invalidFINMap = new HashMap<>();
+		List<Long> invalidSALengthList = new ArrayList<>();
+		new GradingService().storeGrades(snapshot, publishedAssessment, delivery.getPublishedItemHash(),
+				delivery.getPublishedItemTextHash(), delivery.getPublishedAnswerHash(), false, invalidFINMap, invalidSALengthList);
+		updateInputValidation(delivery, invalidFINMap, invalidSALengthList);
+		checkInputValidation(delivery, invalidFINMap, invalidSALengthList);
+		return adds.stream().collect(Collectors.groupingBy(ItemGradingData::getPublishedItemId));
+	}
+
+	private void checkInputValidation(DeliveryBean delivery, Map<Long, List<Long>> invalidFINMap, List<Long> invalidSALengthList) {
+		if (!invalidFINMap.isEmpty()) {
+			delivery.setAnyInvalidFinInput(true);
+			throw new FinFormatException("Not a valid FIN input");
+		}
+		if (!invalidSALengthList.isEmpty()) {
+			delivery.setAnyInvalidFinInput(true);
+			throw new SaLengthException("Short Answer input is too long");
+		}
+		delivery.setAnyInvalidFinInput(false);
 	}
 
 	private boolean isForGrade(AssessmentGradingData aData) {
@@ -316,7 +365,7 @@ public class SubmitToGradingActionListener implements ActionListener {
 	 * @return
 	 */
 	private synchronized AssessmentGradingData submitToGradingService(
-			ActionEvent ae, PublishedAssessmentFacade publishedAssessment, DeliveryBean delivery, Map invalidFINMap, List invalidSALengthList) throws FinFormatException {
+			ActionEvent ae, PublishedAssessmentFacade publishedAssessment, DeliveryBean delivery, Map<Long, List<Long>> invalidFINMap, List<Long> invalidSALengthList) throws FinFormatException {
 		log.debug("****1a. inside submitToGradingService ");
 		String submissionId = "";
 		HashSet<ItemGradingData> itemGradingHash = new HashSet<>();
@@ -341,7 +390,7 @@ public class SubmitToGradingActionListener implements ActionListener {
 			log.debug("****1c. inside submitToGradingService, part {}", part);
 			for (ItemContentsBean item : part.getItemContents()) { // go through each item from form
 				log.debug("****** before prepareItemGradingPerItem");
-				prepareItemGradingPerItem(ae, delivery, item, adds, removes);
+				prepareItemGradingPerItem(ae, delivery, item, item.getItemGradingDataArray(), adds, removes);
 				log.debug("****** after prepareItemGradingPerItem");
 			}
 		}
@@ -349,7 +398,16 @@ public class SubmitToGradingActionListener implements ActionListener {
 		AssessmentGradingData adata = persistAssessmentGrading(ae, delivery,
 				itemGradingHash, publishedAssessment, adds, removes, invalidFINMap, invalidSALengthList);
 
-		
+		updateInputValidation(delivery, invalidFINMap, invalidSALengthList);
+		delivery.setSubmissionId(submissionId);
+		delivery.setSubmissionTicket(submissionId);// is this the same thing?
+		// hmmmm
+		delivery.setSubmissionDate(new Date());
+		delivery.setSubmitted(true);
+		return adata;
+	}
+
+	private void updateInputValidation(DeliveryBean delivery, Map<Long, List<Long>> invalidFINMap, List<Long> invalidSALengthList) {
 		StringBuilder redrawAnchorName = new StringBuilder("p");
 		String tmpAnchorName = "";
 
@@ -379,12 +437,12 @@ public class SubmitToGradingActionListener implements ActionListener {
 						if (tmpAnchorName.equals("") || tmpAnchorName.compareToIgnoreCase(redrawAnchorName.toString()) > 0) {
 							tmpAnchorName = redrawAnchorName.toString();
 						}
-						List list = (List) invalidFINMap.get(itemId);
+						List<Long> invalidGradingIds = invalidFINMap.get(itemId);
 						List<FinBean> finArray = item.getFinArray();
 						for (FinBean finBean : finArray) {
 							if (finBean.getItemGradingData() != null) {
 								Long itemGradingId = finBean.getItemGradingData().getItemGradingId();
-								if (list.contains(itemGradingId)) {
+								if (invalidGradingIds.contains(itemGradingId)) {
 									finBean.setIsCorrect(Boolean.FALSE);
 								}
 							}
@@ -401,19 +459,12 @@ public class SubmitToGradingActionListener implements ActionListener {
 		} else {
 			delivery.setRedrawAnchorName("");
 		}
-		
-		delivery.setSubmissionId(submissionId);
-		delivery.setSubmissionTicket(submissionId);// is this the same thing?
-		// hmmmm
-		delivery.setSubmissionDate(new Date());
-		delivery.setSubmitted(true);
-		return adata;
 	}
 
 	private AssessmentGradingData persistAssessmentGrading(ActionEvent ae,
 			DeliveryBean delivery, HashSet<ItemGradingData> itemGradingHash,
 			PublishedAssessmentFacade publishedAssessment, HashSet<ItemGradingData> adds,
-			HashSet<ItemGradingData> removes, Map invalidFINMap, List invalidSALengthList) throws FinFormatException {
+			HashSet<ItemGradingData> removes, Map<Long, List<Long>> invalidFINMap, List<Long> invalidSALengthList) throws FinFormatException {
 		AssessmentGradingData adata = null;
 		if (delivery.getAssessmentGrading() != null) {
 			adata = delivery.getAssessmentGrading();
@@ -421,26 +472,11 @@ public class SubmitToGradingActionListener implements ActionListener {
 
 		GradingService service = new GradingService();
 		boolean linearFeedback = "1".equals(delivery.getNavigation()) && ae != null && "showFeedback".equals(ae.getComponent().getId());
-		boolean timedDelivery = adata != null && adata.getAssessmentGradingId() != null && delivery.isHasTimeLimit()
-				&& delivery.getActionMode() != DeliveryBean.PREVIEW_ASSESSMENT;
-		boolean timedLinearFeedback = timedDelivery && linearFeedback;
-		Map<Long, Long> pendingFeedbackRemovals = delivery.getPageContents().getFeedbackAnswerRemovals();
-		if (timedDelivery && !linearFeedback) {
-			if (!pendingFeedbackRemovals.isEmpty()) {
-				Set<Long> removalIds = new HashSet<>();
-				removes.forEach(item -> removalIds.add(item.getItemGradingId()));
-				Long attemptId = adata.getAssessmentGradingId();
-				pendingFeedbackRemovals.keySet().stream().filter(id -> !removalIds.contains(id))
-						.map(id -> new ItemGradingData(id, attemptId)).forEach(removes::add);
-			}
-			AssessmentGradingData saved = service.saveTimedDelivery(adata, publishedAssessment, adds, removes, delivery.isForGrade(),
+		if (adata != null && adata.getAssessmentGradingId() != null && delivery.isHasTimeLimit()
+				&& delivery.getActionMode() != DeliveryBean.PREVIEW_ASSESSMENT && !linearFeedback) {
+			return service.saveTimedDelivery(adata, publishedAssessment, adds, removes, delivery.isForGrade(),
 					delivery.isSubmitFromTimeoutPopup(), !"1".equals(delivery.getNavigation()), invalidFINMap, invalidSALengthList);
-			if (invalidFINMap.isEmpty() && invalidSALengthList.isEmpty()) {
-				pendingFeedbackRemovals.clear();
-			}
-			return saved;
 		}
-		Map<Long, Long> feedbackRemovals = timedLinearFeedback ? new HashMap<>(pendingFeedbackRemovals) : Map.of();
 		log.debug("**adata={}", adata);
 		if (adata == null) { // <--- this shouldn't happened 'cos it should
 			// have been created by BeginDelivery
@@ -460,18 +496,11 @@ public class SubmitToGradingActionListener implements ActionListener {
 			if (itemGradingSet != null) {
 				log.debug("*** 2aa. removing old itemGrading {}", (new Date()));
 				itemGradingSet.removeAll(removes);
-				if (timedLinearFeedback) {
-					removes.forEach(item -> feedbackRemovals.put(item.getItemGradingId(), item.getPublishedItemId()));
-				} else {
-					service.deleteAll(removes);
-				}
+				service.deleteAll(removes);
 				// refresh itemGradingSet & assessmentGrading after removal
 				log.debug("*** 2ab. reload itemGradingSet {}", (new Date()));
 				itemGradingSet = service.getItemGradingSet(adata
 						.getAssessmentGradingId().toString());
-				if (timedLinearFeedback) {
-					itemGradingSet.removeIf(item -> feedbackRemovals.containsKey(item.getItemGradingId()));
-				}
 				log.debug("*** 2ac. load assessmentGrading {}", (new Date()));
 				adata = service.load(adata.getAssessmentGradingId().toString(), false);
 
@@ -516,9 +545,6 @@ public class SubmitToGradingActionListener implements ActionListener {
 			Map publishedItemTextHash = delivery.getPublishedItemTextHash();
 			Map publishedAnswerHash = delivery.getPublishedAnswerHash();
 			service.storeGrades(adata, publishedAssessment, publishedItemHash, publishedItemTextHash, publishedAnswerHash, false, invalidFINMap, invalidSALengthList);
-			if (timedLinearFeedback && invalidFINMap.isEmpty() && invalidSALengthList.isEmpty()) {
-				pendingFeedbackRemovals.putAll(feedbackRemovals);
-			}
 		} else {
 			log.debug("Persist to db otherwise");
 			// The following line seems redundant. I cannot see a reason why we need to save the adata here
@@ -598,8 +624,7 @@ public class SubmitToGradingActionListener implements ActionListener {
 	 * is best to study jsf/delivery/item/deliver*.jsp
 	 */
 	private void prepareItemGradingPerItem(ActionEvent ae, DeliveryBean delivery,
-			ItemContentsBean item, HashSet<ItemGradingData> alladds, HashSet<ItemGradingData> removes) {
-		List<ItemGradingData> grading = item.getItemGradingDataArray();
+			ItemContentsBean item, List<ItemGradingData> grading, HashSet<ItemGradingData> alladds, HashSet<ItemGradingData> removes) {
 		int typeId = item.getItemData().getTypeId().intValue();
 		HashSet<ItemGradingData> adds = new HashSet<>();
 		
