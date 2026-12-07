@@ -543,6 +543,7 @@ function printView(url) {
 											</a>
 											#if ($rubricId)
 											<sakai-rubric-student-button
+												site-id="$assignment.context"
 												tool-id="sakai.assignment.grades"
 												evaluated-item-id="$!item.getId().getAssessorUserId()"
 												entity-id="$assignment.Id"
