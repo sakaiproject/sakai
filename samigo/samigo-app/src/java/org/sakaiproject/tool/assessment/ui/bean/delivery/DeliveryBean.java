@@ -1253,25 +1253,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
               new SubmitToGradingActionListener();
           TimedAssessmentQueue queue = TimedAssessmentQueue.getInstance();
           TimedAssessmentGradingModel timedAG = queue.get(adata.getAssessmentGradingId());
-          long effectiveTimeLimit = getEffectiveTimeLimit(timedAG);
-          if (timedAG != null && Integer.parseInt(timeElapse) >= effectiveTimeLimit) {
-			  // This is a final save after thread timer expiration
-			  // remove the buffers to speed up the submit.
-			  // setup the confirmation for AJAX request
-			  timedAG.setLatencyBuffer(0);
-			  timedAG.setTransactionBuffer(0);
-			  timedAG.setBufferedExpirationDate(timedAG.getExpirationDate());
-			  String confirmation =
-				  adata.getAssessmentGradingId() +
-				  "-" +
-				  publishedAssessment.getPublishedAssessmentId() +
-				  "-" +
-				  adata.getAgentId() +
-				  "-" +
-				  timedAG.getExpirationDate().getTime();
-			  setConfirmation(confirmation);
-			  lastSave = true;
-          }
+          boolean finalSave = timedAG != null && Integer.parseInt(timeElapse) >= getEffectiveTimeLimit(timedAG);
         try {
           listener.processAction(null);
         } catch (FinFormatException | SaLengthException e) {
@@ -1281,6 +1263,15 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
           return fromTimer ? showTimedSubmissionReceipt() : handleGradingDataException(e);
         } catch (DataException e) {
           return handleGradingDataException(e);
+        }
+        if (finalSave) {
+            // Give the browser its full grace period until its last answers are committed.
+            timedAG.setLatencyBuffer(0);
+            timedAG.setTransactionBuffer(0);
+            timedAG.setBufferedExpirationDate(timedAG.getExpirationDate());
+            setConfirmation(adata.getAssessmentGradingId() + "-" + publishedAssessment.getPublishedAssessmentId()
+                    + "-" + adata.getAgentId() + "-" + timedAG.getExpirationDate().getTime());
+            lastSave = true;
         }
       }
       DeliveryActionListener l2 = new DeliveryActionListener();
@@ -1307,24 +1298,17 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
    * For a timed assessment returns the smaller of these two:
    * -The duration from the attempt's start time until the retract date
    * -The time limit
-   * @param timedAG the TimedAssessmentGradingModel - accepts null if assessment isn't timed
-   * @return the duration in seconds, or 0 if a retract date / time limit is not set
+   * @param timedAG the timer for the attempt
+   * @return the duration in seconds
    */
   private long getEffectiveTimeLimit(TimedAssessmentGradingModel timedAG)
   {
-    long startToRetract = 0;
-    if (adata != null)
-    {
-      long attemptStart = adata.getAttemptDate().getTime();
-      Date retractDate = getRetractOrExtendedDate();
-      if (retractDate != null)
-      {
-        long retractTime = retractDate.getTime();
-        startToRetract = (retractTime - attemptStart)/1000;
-      }
-      return timedAG == null ? startToRetract : Math.min(startToRetract, timedAG.getTimeLimit());
+    Date retractDate = getRetractOrExtendedDate();
+    if (retractDate == null) {
+      return timedAG.getTimeLimit();
     }
-    return startToRetract;
+    long secondsToRetract = (retractDate.getTime() - adata.getAttemptDate().getTime()) / 1000;
+    return Math.min(secondsToRetract, timedAG.getTimeLimit());
   }
 
   public String previous() {
