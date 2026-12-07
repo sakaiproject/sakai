@@ -1,5 +1,4 @@
 #* @vtlvariable name="item" type="org.sakaiproject.content.tool.ListItem" *#
-#* @vtlvariable name="request" type="jakarta.servlet.http.HttpServletRequest" *#
 
 #macro( printMetadataName $metadataType )
   #if($metadataType.translated)
@@ -19,7 +18,7 @@
 
 #macro( editMetadata $metadataType )
   #set($template = $metadataType.renderer.metadataValueEditTemplate)
-  #parse($request.session.servletContext.getInitParameter($template))
+  #parse($metadataTemplates.get($template))
 #end
 
 #set($suffix = "${DOT}$i")
