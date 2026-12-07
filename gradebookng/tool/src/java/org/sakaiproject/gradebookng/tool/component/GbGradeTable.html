@@ -203,9 +203,13 @@
                         <wicket:message key="label.total"/>
                     {/if}
                     <span class="gb-total-points">
-                        ${totalPoints}
+                        {if dropInfo.length}
+                            <wicket:message key="label.category.total.notApplicable"/>
+                        {else}
+                            ${totalPoints}
+                        {/if}
                     </span>
-                </div>	
+                </div>
                 {for info in dropInfo}
                 <div class="gb-drop-info overflow-hidden text-truncate">${info}</div>
                 {/for}

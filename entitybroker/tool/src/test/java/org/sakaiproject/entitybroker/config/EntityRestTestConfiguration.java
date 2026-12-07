@@ -37,7 +37,6 @@ import org.sakaiproject.event.api.UsageSessionService;
 import org.sakaiproject.id.api.IdManager;
 import org.sakaiproject.ignite.api.CacheAdminService;
 import org.sakaiproject.lti.api.SakaiAccessTokenService;
-import org.sakaiproject.profile2.api.ProfileService;
 import org.sakaiproject.springframework.orm.hibernate.AdditionalHibernateMappings;
 import org.sakaiproject.test.SakaiTestConfiguration;
 import org.sakaiproject.thread_local.api.ThreadLocalManager;
@@ -181,11 +180,6 @@ public class EntityRestTestConfiguration extends SakaiTestConfiguration {
     @Bean(name = "org.sakaiproject.coursemanagement.api.CourseManagementAdministration")
     public CourseManagementAdministration courseManagementAdministration() {
         return mock(CourseManagementAdministration.class);
-    }
-
-    @Bean(name = "org.sakaiproject.profile2.api.ProfileService")
-    public ProfileService profileService() {
-        return mock(ProfileService.class);
     }
 
     @Bean(name = "org.sakaiproject.util.api.FormattedText")

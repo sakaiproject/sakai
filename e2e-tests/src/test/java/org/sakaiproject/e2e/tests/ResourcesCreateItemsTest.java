@@ -78,7 +78,9 @@ class ResourcesCreateItemsTest extends SakaiUiTestBase {
         // A public link redirects anonymous users too.
         resources.itemAction(resources.row("Sakai"), "Edit Details");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Availability and Access").setExact(true)).click();
-        page.locator("[id='access_role_.anon_0']").check();
+        // Let Bootstrap finish expanding the access panel before clicking its moving checkbox.
+        Locator access = page.locator("#collapseAccess.show");
+        access.locator("[id='access_role_.anon_0']").check();
         String publicLink = page.locator("#fileURLHolder").inputValue();
         page.locator("#finish_button").click();
         assertThat(resources.row("Sakai").locator(".resource-access")).hasText("Public");

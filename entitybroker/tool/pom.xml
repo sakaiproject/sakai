@@ -10,7 +10,7 @@
     <parent>
         <artifactId>entitybroker</artifactId>
         <groupId>org.sakaiproject</groupId>
-        <version>27-SNAPSHOT</version>
+        <version>28-SNAPSHOT</version>
     </parent>
 
     <dependencies>
@@ -90,10 +90,6 @@
         <dependency>
             <groupId>org.sakaiproject.common</groupId>
             <artifactId>sakai-privacy-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.sakaiproject.profile2</groupId>
-            <artifactId>profile2-api</artifactId>
         </dependency>
         <dependency>
             <groupId>jakarta.validation</groupId>

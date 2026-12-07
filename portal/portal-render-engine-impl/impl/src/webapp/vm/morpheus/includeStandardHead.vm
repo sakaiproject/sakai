@@ -41,6 +41,7 @@
                     "unviewedCount": $!{unviewedNotificationsCount}
                 },
                 "portalCDNQuery" : "$!{portalCDNQuery}",
+                "pageWebjarsPath" : "$!{pageWebjarsPath}",
                 "sakaiSkin" : "$!{pageSkin}",
                 "userTheme" : "$!{userTheme}",
                 #if ($themesAutoDetectDark)

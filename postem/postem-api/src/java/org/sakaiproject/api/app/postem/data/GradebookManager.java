@@ -45,6 +45,12 @@ public interface GradebookManager {
 
     public void saveGradebook(Gradebook gradebook);
 
+    /**
+     * Updates the existing gradebook and its student rows using a staged upload.
+     * @return false if the gradebook no longer exists in the upload's site
+     */
+    public boolean replaceGradebook(Gradebook gradebook);
+
     public void updateGrades(Gradebook gradebook, List headings, SortedSet students);
 
     public void updateTemplate(Gradebook gradebook, String template, String fileReference);
@@ -56,16 +62,18 @@ public interface GradebookManager {
     /**
      * 
      * @param gradebookId
+     * @param context the PostEm site context
      * @return gradebook object with the headings and student data populated
      */
-    public Gradebook getGradebookByIdWithHeadingsAndStudents(final Long gradebookId);
+    public Gradebook getGradebookByIdWithHeadingsAndStudents(final Long gradebookId, final String context);
 
     /**
      * 
      * @param gradebookId
+     * @param context the PostEm site context
      * @return gradebook object with headings populated, not students
      */
-    public Gradebook getGradebookByIdWithHeadings(final Long gradebookId);
+    public Gradebook getGradebookByIdWithHeadings(final Long gradebookId, final String context);
 
     /**
      * Return the StudentGrades object associated with the given gradebook and

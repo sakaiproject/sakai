@@ -108,7 +108,7 @@ commons.utils = {
         }
         const commentToDelete = $('#commons-comment-' + commentId);
 
-        commons.utils.deleteComment(postId, commentId, function () {
+        commons.utils.deleteComment(commentId, function () {
 
                 commentToDelete.remove();
                 const comments = $('#commons-comments-' + postId + ' .commons-comment');
@@ -322,20 +322,21 @@ commons.utils = {
             commons.utils.getPostLikerNames(postId);
         });
     },
-    deleteComment: function (postId, commentId, callback) {
+    deleteComment: function (commentId, callback) {
 
-        var commentCreatorId = document.getElementById('commons-comment-' + commentId).dataset.creatorId;
-        var postCreatorId = document.getElementById('commons-post-' + postId).dataset.creatorId;
-
-        var url = '/direct/commons/deleteComment?siteId=' + commons.siteId + '&commonsId=' + commons.commonsId
-                        + '&postId=' + postId + '&embedder=' + commons.embedder + '&commentId=' + commentId 
-                        + '&commentCreatorId=' + commentCreatorId + '&postCreatorId=' + postCreatorId;
-
-        $.ajax( { url: url, timeout: commons.AJAX_TIMEOUT })
-        .done(function (text, status) {
+        const body = new URLSearchParams({ commentId });
+        fetch('/direct/commons/deleteComment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body,
+            signal: AbortSignal.timeout(commons.AJAX_TIMEOUT),
+        }).then(response => {
+            if (!response.ok) {
+                throw new Error(`${response.status} ${response.statusText}`);
+            }
             callback();
-        }).fail(function (xmlHttpRequest, textStatus, error) {
-            alert("Failed to delete comment. Status: " + textStatus + ". Error: " + error);
+        }).catch(error => {
+            alert(`Failed to delete comment. Error: ${error.message}`);
         });
 
         return false;
@@ -346,13 +347,19 @@ commons.utils = {
             return false;
         }
 
-        $.ajax({
-            url: '/direct/commons/deletePost?postId=' + postId + '&siteId=' + commons.siteId + '&commonsId=' + commons.commonsId,
-            timeout: commons.AJAX_TIMEOUT
-        }).done(function (text, status) {
+        const body = new URLSearchParams({ postId });
+        fetch('/direct/commons/deletePost', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body,
+            signal: AbortSignal.timeout(commons.AJAX_TIMEOUT),
+        }).then(response => {
+            if (!response.ok) {
+                throw new Error(`${response.status} ${response.statusText}`);
+            }
             callback();
-        }).fail(function (xmlHttpRequest, textStatus, error) {
-            alert("Failed to delete post. Status: " + textStatus + ". Error: " + error);
+        }).catch(error => {
+            alert(`Failed to delete post. Error: ${error.message}`);
         });
 
         return false;
@@ -685,49 +692,59 @@ commons.utils = {
         });
     },
     getUserLikes: function(callback){
-        // If we already have the likes data cached and it's not a forced refresh, use the cache
-        if (commons.userLikes && !callback) {
+        const postIds = [...new Set([...document.querySelectorAll('.commons-like-link')]
+            .map(link => link.dataset.postId)
+            .filter(Boolean))];
+
+        if (!postIds.length) {
+            commons.userLikes = [];
             this.applyUserLikes(commons.userLikes);
+            if (typeof callback === 'function') {
+                callback();
+            }
             return;
         }
-        
-        var url = "/direct/commons/userLikes.json";
-        $.ajax({
-            url: url,
-            type: 'GET',
-            cache: false,
-            timeout: commons.AJAX_TIMEOUT,
-            success: function(result){
-                // Cache the likes data
-                commons.userLikes = result.commons_collection || [];
-                
-                // Apply the likes to the UI
-                commons.utils.applyUserLikes(commons.userLikes);
-                
-                // Call the callback if provided
-                if (typeof callback === 'function') {
-                    callback();
-                }
+
+        const query = new URLSearchParams({postIds: postIds.join(',')});
+        fetch(`/direct/commons/userLikes.json?${query}`, {
+            signal: AbortSignal.timeout(commons.AJAX_TIMEOUT),
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`Failed to get user likes: ${response.status}`);
             }
-        });
+            return response.json();
+        })
+        .then(result => {
+            commons.userLikes = result.commons_collection || [];
+            commons.utils.applyUserLikes(commons.userLikes);
+            if (typeof callback === 'function') {
+                callback();
+            }
+        })
+        .catch(error => console.error('Failed to get user likes:', error));
     },
     
     // New function to apply user likes to the UI
     applyUserLikes: function(userLikes) {
-        if (!userLikes || !userLikes.length) return;
-        
         // First reset all like buttons to the default state
-        $('.commons-like-link').removeClass('likedAlready');
-        $('.commons-like-icon').removeClass('si-liked').addClass('si-like');
+        document.querySelectorAll('.commons-like-link').forEach(link => link.classList.remove('likedAlready'));
+        document.querySelectorAll('.commons-like-icon').forEach(icon => {
+            icon.classList.remove('si-liked');
+            icon.classList.add('si-like');
+        });
+
+        if (!userLikes || !userLikes.length) return;
         
         // Then apply the user's likes
         userLikes.forEach(({postId}) => {
-            const likeLink = $(`#commons-like-link-${postId}`);
-            const likeIcon = $(`#commons-like-icon-${postId}`);
+            const likeLink = document.getElementById(`commons-like-link-${postId}`);
+            const likeIcon = document.getElementById(`commons-like-icon-${postId}`);
             
-            if (likeLink.length) {
-                likeIcon.removeClass('si-like').addClass('si-liked');
-                likeLink.addClass('likedAlready');
+            if (likeLink && likeIcon) {
+                likeIcon.classList.remove('si-like');
+                likeIcon.classList.add('si-liked');
+                likeLink.classList.add('likedAlready');
             }
         });
     },

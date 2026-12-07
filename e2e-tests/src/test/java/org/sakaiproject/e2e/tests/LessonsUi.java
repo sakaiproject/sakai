@@ -20,11 +20,13 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.LoadState;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 import org.sakaiproject.e2e.support.SakaiHelper;
 
 /** Shared steps for building and reading Lessons pages. */
@@ -35,6 +37,8 @@ final class LessonsUi {
     private final Page page;
     private final SakaiHelper sakai;
 
+    private static final double OPEN_TIMEOUT = 15_000;
+
     LessonsUi(Page page, SakaiHelper sakai) {
         this.page = page;
         this.sakai = sakai;
@@ -42,8 +46,13 @@ final class LessonsUi {
 
     void open(String siteUrl) {
         page.navigate(siteUrl);
+        // The site menu is drawn after the page loads, and toolClick only expands it if it is already there.
+        // Both can take longer than the default timeout while the server is busy, e.g. after a site import.
+        assertThat(page.locator("li.site-list-item.is-current-site").first())
+            .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
         sakai.toolClick("Lessons");
-        assertThat(page.locator("#lessonsCurrentPageId")).isAttached();
+        assertThat(page.locator("#lessonsCurrentPageId"))
+            .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
     }
 
     /**
@@ -195,10 +204,24 @@ final class LessonsUi {
         return dialog;
     }
 
+    void submitGrade(Locator row, String points) {
+        Locator status = row.locator("img.statusImg");
+        // The pane assigns numbered status IDs when it initializes the grade inputs.
+        assertThat(status).hasAttribute("id", Pattern.compile("^statusImg[0-9]+$"));
+        Locator pointsBox = row.locator(".pointsBox");
+        pointsBox.fill(points);
+        pointsBox.blur();
+        assertThat(row.locator(".pointsBox.unsubmitted")).hasCount(1);
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Update points").setExact(true)).click();
+        assertThat(status).hasAttribute("src", Pattern.compile("success\\.png$"));
+    }
+
     Locator openColumnSettings(Locator column) {
+        page.waitForLoadState();
         column.locator(".columnopen").click();
         Locator dialog = page.locator("#column-dialog");
         assertThat(dialog).isFocused();
+        assertThat(dialog.locator("#columnitem")).hasValue(Pattern.compile("\\d+"));
         return dialog;
     }
 
@@ -266,6 +289,32 @@ final class LessonsUi {
     void addSubpage(String title) {
         submitSubpage(openSubpageDialog(title));
         assertThat(page.locator("#subpage-breadcrumb-div")).containsText(title);
+    }
+
+    Locator openItemEditor(Locator item) {
+        item.hover();
+        item.locator(".edit-col a.edit-link").first().click();
+        Locator dialog = page.locator("#edit-item-dialog");
+        assertThat(dialog).isFocused();
+        return dialog;
+    }
+
+    void saveItemEditor(Locator dialog) {
+        page.waitForNavigation(() -> dialog.locator("#edit-item").click());
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        assertThat(dialog).isHidden();
+    }
+
+    void openSubpageFromParent(String title) {
+        item(title).locator("a.itemlink").first().click();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        assertThat(page.locator("#subpage-breadcrumb-div")).containsText(title);
+    }
+
+    void backToParent(String parentTitle) {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Back").setExact(true)).first().click();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        assertThat(page.locator(".neoPortletTitleWrap")).containsText(parentTitle);
     }
 
     void openReorder() {
@@ -371,9 +420,10 @@ final class LessonsUi {
     }
 
     Locator openPageSettings() {
+        page.waitForLoadState();
         page.locator("#edit-title").click();
         Locator dialog = page.locator("#edit-title-dialog");
-        assertThat(dialog).isVisible();
+        assertThat(dialog).isFocused();
         return dialog;
     }
 
@@ -418,6 +468,20 @@ final class LessonsUi {
         assertThat(item(name)).isVisible();
     }
 
+    /** Adds a comments section at the bottom of the page. */
+    void addComments() {
+        page.waitForNavigation(() -> openAddContent().locator("#add-comments-link").click());
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        assertThat(page.locator(".commentsCell")).isVisible();
+    }
+
+    /** Adds a student content section at the bottom of the page. */
+    void addStudentContent() {
+        page.waitForNavigation(() -> openAddContent().locator("#add-student-link").click());
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        assertThat(page.locator(".studentDiv")).isVisible();
+    }
+
     /** Ticks a checklist box and waits until the server has stored it. */
     void tickChecklistEntry(Locator checkbox) {
         String saveUrl = (String) page.locator("#saveChecklistForm-checklistId").evaluate("input => input.form.action");
@@ -431,7 +495,7 @@ final class LessonsUi {
         assertThat(studentCanUpdate()).isAttached();
     }
 
-    private void clickMoreTools(String entry) {
+    void clickMoreTools(String entry) {
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("More Tools")).click();
         Locator moreTools = page.locator("#moreDiv");
         assertThat(moreTools).isVisible();

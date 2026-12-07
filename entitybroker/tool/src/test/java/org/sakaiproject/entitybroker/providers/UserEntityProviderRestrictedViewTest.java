@@ -15,172 +15,284 @@
  */
 package org.sakaiproject.entitybroker.providers;
 
+import java.util.List;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.component.api.ServerConfigurationService;
-import org.sakaiproject.entitybroker.DeveloperHelperService;
+import org.sakaiproject.entitybroker.EntityBrokerManager;
 import org.sakaiproject.entitybroker.EntityReference;
 import org.sakaiproject.entitybroker.config.EntityRestTestConfiguration;
+import org.sakaiproject.entitybroker.entityprovider.extension.RequestStorage.RequestOrigin;
+import org.sakaiproject.entitybroker.entityprovider.extension.RequestStorage.ReservedKeys;
+import org.sakaiproject.entitybroker.entityprovider.extension.RequestStorageWrite;
+import org.sakaiproject.entitybroker.entityprovider.search.Search;
+import org.sakaiproject.entitybroker.exception.EntityException;
+import org.sakaiproject.entitybroker.exception.EntityNotFoundException;
+import org.sakaiproject.entitybroker.providers.EntityRequestHandler;
 import org.sakaiproject.entitybroker.providers.model.EntityUser;
-import org.sakaiproject.profile2.api.ProfileService;
+import org.sakaiproject.entitybroker.util.http.EntityHttpServletRequest;
+import org.sakaiproject.entitybroker.util.http.EntityHttpServletResponse;
+import org.sakaiproject.site.api.Site;
+import org.sakaiproject.site.api.SiteService;
+import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
+import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserNotDefinedException;
+import org.sakaiproject.user.api.UserPermissionException;
 import org.sakaiproject.util.BaseResourceProperties;
+import org.sakaiproject.util.BaseResourcePropertiesEdit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 
-import static org.junit.Assert.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-/**
- * Test the simple view of a user for non-admins.
- */
-@ContextConfiguration(classes = {EntityRestTestConfiguration.class})
+@ContextConfiguration(classes = EntityRestTestConfiguration.class)
 @RunWith(SpringJUnit4ClassRunner.class)
 public class UserEntityProviderRestrictedViewTest {
 
-    @Autowired private UserEntityProvider provider;
-    @Autowired private UserDirectoryService userDirectoryService;
-    @Autowired private ProfileService profileService;
+    private static final String ADMIN_EMAIL = "admin@example.invalid";
+    private static final EntityReference ADMIN_REF = new EntityReference("/user/admin");
+    private static final EntityReference DIRECTORY_REF = new EntityReference("/user");
 
-    private DeveloperHelperService developerHelperService;
-    private User user;
-    private User admin;
+    @Autowired private UserEntityProvider provider;
+    @Autowired private EntityBrokerManager entityBrokerManager;
+    @Autowired private EntityRequestHandler entityRequestHandler;
+    @Autowired private UserDirectoryService userDirectoryService;
+    @Autowired private SessionManager sessionManager;
+    @Autowired private ServerConfigurationService serverConfigurationService;
+    @Autowired private SecurityService securityService;
+    @Autowired private SiteService siteService;
+
+    private RequestStorageWrite requestStorage;
 
     @Before
     public void setUp() throws Exception {
-        reset(userDirectoryService);
-        developerHelperService = mock(DeveloperHelperService.class);
-        provider.setDeveloperHelperService(developerHelperService);
+        requestStorage = entityBrokerManager.getRequestStorage();
 
-        // Setup the 2 users.
-        user = mock(User.class);
-        admin = mock(User.class);
-        when(user.getId()).thenReturn("1");
+        User admin = mock(User.class);
         when(admin.getId()).thenReturn("admin");
-        when(user.getCreatedBy()).thenReturn(admin);
-        when(user.getProperties()).thenReturn(new BaseResourceProperties());
+        when(admin.getReference()).thenReturn(ADMIN_REF.toString());
+        when(admin.getEmail()).thenReturn(ADMIN_EMAIL);
+        when(admin.getProperties()).thenReturn(new BaseResourceProperties());
 
-        when(userDirectoryService.getUserByAid(any())).thenThrow(UserNotDefinedException.class);
-        when(userDirectoryService.getUser("1")).thenReturn(user);
+        when(userDirectoryService.getUserByAid(anyString())).thenThrow(UserNotDefinedException.class);
         when(userDirectoryService.getUser("admin")).thenReturn(admin);
+        when(userDirectoryService.getUserEid("admin")).thenReturn("admin");
+        when(userDirectoryService.getUsers(1, 50)).thenReturn(List.of(admin));
+        when(userDirectoryService.getUsers(51, 100)).thenReturn(List.of(admin));
+        when(userDirectoryService.findUsersByEmail(ADMIN_EMAIL)).thenReturn(List.of(admin));
+        when(userDirectoryService.searchUsers("admin", 1, 50)).thenReturn(List.of(admin));
+        when(serverConfigurationService.getInt("entity.users.maxlimit", 50)).thenReturn(50);
+        when(sessionManager.getCurrentSessionUserId()).thenReturn("student");
+    }
 
+    @After
+    public void cleanUp() {
+        requestStorage.reset();
+        reset(userDirectoryService, sessionManager, serverConfigurationService, securityService, siteService);
     }
 
     @Test
-    public void testGetEntityInternal() throws Exception {
-        EntityReference ref = new EntityReference("/user/1");
-
-        when(developerHelperService.getConfigurationSetting("entity.users.viewall", false)).thenReturn(false);
-        when(developerHelperService.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);
-        when(developerHelperService.isEntityRequestInternal("/user/1")).thenReturn(true);
-        when(developerHelperService.getCurrentUserId()).thenReturn("admin");
-
-        Object entity = provider.getEntity(ref);
-        assertNotNull(entity);
-        assertTrue(entity instanceof EntityUser);
-        assertEquals("/user/admin", ((EntityUser)entity).getOwner()); // Full details
-    }
-
-    @Test
-    public void testGetEntityAdmin() throws Exception {
-        EntityReference ref = new EntityReference("/user/1");
-
-        when(developerHelperService.getConfigurationSetting("entity.users.viewall", false)).thenReturn(false);
-        when(developerHelperService.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);
-        when(developerHelperService.isEntityRequestInternal("/user/1")).thenReturn(false);
-        when(developerHelperService.getCurrentUserReference()).thenReturn("/user/admin");
-        when(developerHelperService.getCurrentUserId()).thenReturn("admin");
-        when(developerHelperService.isUserAllowedInEntityReference(eq("/user/admin"), eq(UserDirectoryService.SECURE_VIEW_USER_ANY), any())).thenReturn(true);
-
-        Object entity = provider.getEntity(ref);
-        assertNotNull(entity);
-        assertTrue(entity instanceof EntityUser);
-        assertEquals("/user/admin", ((EntityUser)entity).getOwner()); // Full details
-    }
-
-    @Test
-    public void testGetEntityFullDetails() throws Exception {
-        EntityReference ref = new EntityReference("/user/1");
-
-        when(developerHelperService.getConfigurationSetting("entity.users.viewall", false)).thenReturn(true);
-        when(developerHelperService.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);
-        when(developerHelperService.getCurrentUserId()).thenReturn("admin");
-
-        Object entity = provider.getEntity(ref);
-        assertNotNull(entity);
-        assertTrue(entity instanceof EntityUser);
-        assertEquals("/user/admin", ((EntityUser)entity).getOwner()); // Full details
-    }
-
-    @Test
-    public void testGetEntitySelf() throws Exception {
-        EntityReference ref = new EntityReference("/user/1");
-
-        when(developerHelperService.getConfigurationSetting("entity.users.viewall", false)).thenReturn(false);
-        when(developerHelperService.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);
-        when(developerHelperService.isEntityRequestInternal("/user/1")).thenReturn(false);
-        when(developerHelperService.getCurrentUserId()).thenReturn("1");
-
-        Object entity = provider.getEntity(ref);
-        assertNotNull(entity);
-        assertTrue(entity instanceof EntityUser);
-        assertEquals("/user/admin", ((EntityUser)entity).getOwner()); // Full details
-    }
-
-    @Test
-    public void testGetEntityNoProfile() throws Exception {
-        EntityReference ref = new EntityReference("/user/admin");
-
-        when(developerHelperService.getConfigurationSetting("entity.users.viewall", false)).thenReturn(false);
-        when(developerHelperService.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);
-        when(developerHelperService.isEntityRequestInternal("/user/admin")).thenReturn(false);
-        when(developerHelperService.getCurrentUserReference()).thenReturn("/user/1");
-        when(developerHelperService.getCurrentUserId()).thenReturn("1");
-
-        provider.setProfileService(null);
-
-        try {
-            provider.getEntity(ref);
-            fail("Expected SecurityException when profile service is unavailable");
-        } catch (SecurityException e) {
-            // expected
+    public void treatsInaccessibleUserLookupsLikeMissingUsers() {
+        for (String method : List.of("GET", "HEAD")) {
+            assertUserNotFound(method, "/direct/user/admin.json");
+            assertUserNotFound(method, "/direct/user/missing.json");
         }
     }
 
     @Test
-    public void testGetEntityHasProfile() throws Exception {
-        EntityReference ref = new EntityReference("/user/admin");
+    public void checksExistenceOnlyForVisibleUsers() {
+        assertUserNotFound("GET", "/direct/user/admin/exists.json");
+        assertUserNotFound("GET", "/direct/user/missing/exists.json");
 
-        when(developerHelperService.getConfigurationSetting("entity.users.viewall", false)).thenReturn(false);
-        when(developerHelperService.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);
-        when(developerHelperService.isEntityRequestInternal("/user/admin")).thenReturn(false);
-        when(developerHelperService.getCurrentUserReference()).thenReturn("/user/1");
-        when(developerHelperService.getCurrentUserId()).thenReturn("1");
+        when(sessionManager.getCurrentSessionUserId()).thenReturn("admin");
+        EntityHttpServletRequest request = new EntityHttpServletRequest("GET", "/direct/user/admin/exists.json");
+        EntityHttpServletResponse response = new EntityHttpServletResponse();
+        entityRequestHandler.handleEntityAccess(request, response, null);
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+    }
 
-        provider.setProfileService(null);
+    @Test
+    public void treatsInaccessibleUserWritesLikeMissingUsers() throws Exception {
+        when(userDirectoryService.editUser("admin")).thenThrow(
+                new UserPermissionException("student", UserDirectoryService.SECURE_UPDATE_USER_ANY, ADMIN_REF.toString()));
 
-        try {
-            provider.getEntity(ref);
-            fail("Expected SecurityException when profile service is unavailable");
-        } catch (SecurityException e) {
-            // expected
+        for (String method : List.of("PUT", "DELETE")) {
+            assertUserNotFound(method, "/direct/user/admin");
+            assertUserNotFound(method, "/direct/user/missing");
         }
+    }
 
-        provider.setProfileService(profileService);
+    @Test
+    public void permitsAuthorizedUserWrites() throws Exception {
+        UserEdit edit = mock(UserEdit.class);
+        when(edit.getPropertiesEdit()).thenReturn(new BaseResourcePropertiesEdit());
+        when(userDirectoryService.editUser("admin")).thenReturn(edit);
 
-        Object entity = provider.getEntity(ref);
-        assertNotNull(entity);
-        assertTrue(entity instanceof EntityUser);
-        assertNull(((EntityUser)entity).getOwner()); // Partial details
-        assertEquals("admin", ((EntityUser)entity).getId());
+        for (String method : List.of("PUT", "DELETE")) {
+            EntityHttpServletResponse response = new EntityHttpServletResponse();
+            entityRequestHandler.handleEntityAccess(userRequest(method, "/direct/user/admin"), response, null);
+            assertEquals(HttpServletResponse.SC_NO_CONTENT, response.getStatus());
+        }
+        verify(edit).setFirstName("Updated");
+        verify(edit, never()).setLastName(nullable(String.class));
+        verify(edit, never()).setEmail(nullable(String.class));
+        verify(userDirectoryService).commitEdit(edit);
+        verify(userDirectoryService).removeUser(edit);
+    }
+
+    @Test
+    public void preservesOmittedFieldsInJsonUpdates() throws Exception {
+        UserEdit edit = mock(UserEdit.class);
+        when(edit.getPropertiesEdit()).thenReturn(new BaseResourcePropertiesEdit());
+        when(userDirectoryService.editUser("admin")).thenReturn(edit);
+
+        EntityHttpServletRequest request = new EntityHttpServletRequest("PUT", "/direct/user/admin.json");
+        request.setContentType("application/json");
+        request.setContent("{\"lastName\":\"Updated\",\"email\":null}");
+        EntityHttpServletResponse response = new EntityHttpServletResponse();
+        entityRequestHandler.handleEntityAccess(request, response, null);
+
+        assertEquals(HttpServletResponse.SC_NO_CONTENT, response.getStatus());
+        verify(edit).setLastName("Updated");
+        verify(edit).setEmail(null);
+        verify(edit, never()).setFirstName(nullable(String.class));
+    }
+
+    @Test
+    public void omitsUnauthorizedUsersFromDirectoryAndSearch() {
+        assertUserCollectionHidesAdmin("/direct/user.json?_limit=100");
+        assertUserCollectionHidesAdmin("/direct/user.json?_start=51&_limit=100");
+        assertUserCollectionHidesAdmin("/direct/user.json?email=" + ADMIN_EMAIL);
+        assertUserCollectionHidesAdmin("/direct/user.json?search=admin&_limit=100");
+
+        verify(userDirectoryService).getUsers(1, 50);
+        verify(userDirectoryService).getUsers(51, 100);
+        verify(userDirectoryService).findUsersByEmail(ADMIN_EMAIL);
+        verify(userDirectoryService).searchUsers("admin", 1, 50);
+    }
+
+    @Test
+    public void deniesAnotherUsersWorkspaceRoster() throws Exception {
+        Site workspace = mock(Site.class);
+        when(workspace.getId()).thenReturn("~admin");
+        when(workspace.getReference()).thenReturn("/site/~admin");
+        when(siteService.getSite("~admin")).thenReturn(workspace);
+
+        EntityHttpServletRequest request = new EntityHttpServletRequest("GET",
+                "/direct/membership.json?locationReference=/site/~admin");
+        EntityHttpServletResponse response = new EntityHttpServletResponse();
+
+        EntityException denied = assertThrows(EntityException.class,
+                () -> entityRequestHandler.handleEntityAccess(request, response, null));
+        assertEquals(HttpServletResponse.SC_FORBIDDEN, denied.responseCode);
+        verify(siteService).allowViewRoster("~admin");
+    }
+
+    @Test
+    public void omitsMembershipsForSitesCallerCannotRoster() throws UserNotDefinedException {
+        Site workspace = mock(Site.class);
+        when(workspace.getId()).thenReturn("~admin");
+        when(siteService.getUserSites(false, "admin")).thenReturn(List.of(workspace));
+
+        when(userDirectoryService.getUserEid("missing")).thenThrow(UserNotDefinedException.class);
+
+        String inaccessible = getMembershipResponseForUser("admin");
+        assertFalse(inaccessible.contains("~admin"));
+        assertEquals(inaccessible, getMembershipResponseForUser("missing"));
+        verify(siteService).allowViewRoster("~admin");
+    }
+
+    @Test
+    public void permitsLookupAndListingWithViewPermission() {
+        when(securityService.unlock("student", UserDirectoryService.SECURE_VIEW_USER_ANY, ADMIN_REF.toString()))
+                .thenReturn(true);
+
+        setRestRequest(ADMIN_REF);
+        assertEquals(ADMIN_EMAIL, ((EntityUser) provider.getEntity(ADMIN_REF)).getEmail());
+
+        setRestRequest(DIRECTORY_REF);
+        List<?> results = provider.getEntities(DIRECTORY_REF, new Search());
+        assertEquals(1, results.size());
+        assertEquals(ADMIN_EMAIL, ((EntityUser) results.get(0)).getEmail());
+    }
+
+    @Test
+    public void permitsSelfLookup() {
+        setRestRequest(ADMIN_REF);
+        when(sessionManager.getCurrentSessionUserId()).thenReturn("admin");
+        assertEquals(ADMIN_EMAIL, ((EntityUser) provider.getEntity(ADMIN_REF)).getEmail());
+    }
+
+    @Test
+    public void honorsExplicitViewAllSettingForSignedInUsers() {
+        setRestRequest(ADMIN_REF);
+        when(serverConfigurationService.getBoolean("entity.users.viewall", false)).thenReturn(true);
+        assertEquals(ADMIN_EMAIL, ((EntityUser) provider.getEntity(ADMIN_REF)).getEmail());
+
+        when(sessionManager.getCurrentSessionUserId()).thenReturn(null);
+        assertThrows(EntityNotFoundException.class, () -> provider.getEntity(ADMIN_REF));
+    }
+
+    @Test
+    public void permitsInternalLookup() {
+        requestStorage.setRequestValue(ReservedKeys._requestOrigin.name(), RequestOrigin.INTERNAL.name());
+        assertEquals(ADMIN_EMAIL, ((EntityUser) provider.getEntity(ADMIN_REF)).getEmail());
+    }
+
+    private void setRestRequest(EntityReference ref) {
+        requestStorage.setRequestValue(ReservedKeys._requestOrigin.name(), RequestOrigin.REST.name());
+        requestStorage.setRequestValue(ReservedKeys._requestEntityReference.name(), ref.toString());
+    }
+
+    private void assertUserNotFound(String method, String url) {
+        EntityHttpServletRequest request = userRequest(method, url);
+        EntityHttpServletResponse response = new EntityHttpServletResponse();
+        EntityException notFound = assertThrows(EntityException.class,
+                () -> entityRequestHandler.handleEntityAccess(request, response, null));
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, notFound.responseCode);
+    }
+
+    private EntityHttpServletRequest userRequest(String method, String url) {
+        EntityHttpServletRequest request = new EntityHttpServletRequest(method, url);
+        if ("PUT".equals(method)) {
+            request.addParameter("firstName", "Updated");
+        }
+        return request;
+    }
+
+    private String getMembershipResponseForUser(String userId) {
+        EntityHttpServletRequest request = new EntityHttpServletRequest("GET", "/direct/membership.json?userId=" + userId);
+        EntityHttpServletResponse response = new EntityHttpServletResponse();
+        entityRequestHandler.handleEntityAccess(request, response, null);
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+        return response.getContentAsString();
+    }
+
+    private void assertUserCollectionHidesAdmin(String url) {
+        EntityHttpServletRequest request = new EntityHttpServletRequest("GET", url);
+        EntityHttpServletResponse response = new EntityHttpServletResponse();
+        entityRequestHandler.handleEntityAccess(request, response, null);
+
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+        assertFalse(response.getContentAsString().contains(ADMIN_EMAIL));
+        assertFalse(response.getContentAsString().contains("\"admin\""));
     }
 }

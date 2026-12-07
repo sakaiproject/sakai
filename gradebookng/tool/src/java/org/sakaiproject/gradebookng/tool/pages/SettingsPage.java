@@ -158,13 +158,6 @@ public class SettingsPage extends BasePage {
 								totalWeight = totalWeight.add(BigDecimal.valueOf(cat.getWeight()));
 							}
 						}
-
-						// ensure we don't have drop highest and keep highest at the same time
-						if ((cat.getDropHighest() > 0 && cat.getKeepHighest() > 0)
-								|| (cat.getDropLowest() > 0 && cat.getKeepHighest() > 0)) {
-							error(getString("settingspage.update.failure.categorydropkeepenabled"));
-						}
-
 					}
 
 					if (totalWeight.compareTo(BigDecimal.ONE) != 0) {
@@ -210,6 +203,22 @@ public class SettingsPage extends BasePage {
 					error(getString("settingspage.gradingschema.duplicates.warning"));
 				}
 
+			}
+
+			@Override
+			protected void onValidateModelObjects() {
+				super.onValidateModelObjects();
+				final GradebookInformation gradebook = getModelObject().getGradebookInformation();
+				if (Objects.equals(gradebook.getCategoryType(), GradingConstants.CATEGORY_TYPE_NO_CATEGORY)) {
+					return;
+				}
+				for (final CategoryDefinition category : gradebook.getCategories()) {
+					if (Objects.requireNonNullElse(category.getKeepHighest(), 0) > 0
+							&& (Objects.requireNonNullElse(category.getDropHighest(), 0) > 0
+									|| Objects.requireNonNullElse(category.getDropLowest(), 0) > 0)) {
+						error(getString("settingspage.update.failure.categorydropkeepenabled"));
+					}
+				}
 			}
 
 		};

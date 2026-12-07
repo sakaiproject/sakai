@@ -19,6 +19,7 @@ package org.sakaiproject.commons.api;
 
 import java.util.List;
 
+import org.sakaiproject.commons.api.datamodel.Comment;
 import org.sakaiproject.commons.api.datamodel.Post;
 import org.sakaiproject.site.api.Site;
 
@@ -30,8 +31,9 @@ public interface CommonsSecurityManager {
     public boolean canCurrentUserCommentOnPost(Post post);
     public boolean canCurrentUserDeletePost(Post post) throws SecurityException;
     public boolean canCurrentUserEditPost(Post post);
-    public List<Post> filter(List<Post> posts, String siteId, String embedder);
+    public boolean canCurrentUserUpdateComment(Comment comment, Post post);
+    public boolean canCurrentUserDeleteComment(Comment comment, Post post) throws SecurityException;
+    public List<Post> filter(List<Post> posts);
     public boolean canCurrentUserReadPost(Post post);
     public Site getSiteIfCurrentUserCanAccessTool(String siteId);
-    public boolean canCurrentUserDeleteComment(String siteId, String embedder, String commentCreatorId, String postCreatorId) throws SecurityException;
 }

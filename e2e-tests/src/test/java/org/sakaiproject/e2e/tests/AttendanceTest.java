@@ -155,6 +155,7 @@ class AttendanceTest extends SakaiUiTestBase {
                     new Locator.GetByRoleOptions().setName("Settings").setExact(true)).click();
             settings.locator("input[name$='show-comments-to-students']").check();
             settings.locator("#settingsSave").click();
+            assertThat(settings.getByText("Comment settings have been saved successfully.")).isVisible();
             settings.reload();
             assertThat(settings.locator("input[name$='show-comments-to-students']")).isChecked();
 

@@ -23,7 +23,6 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.KeyboardModifier;
-import com.microsoft.playwright.options.LoadState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -335,10 +334,11 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
     private String openGradebookWithNewItem(String titlePrefix) {
         page.onPageError(pageErrors::add);
         sakai.login("instructor1");
-        String siteUrl = sakai.createCourse("instructor1", List.of("sakai.gradebookng"));
+        String siteUrl = sakai.createFreshCourse("instructor1", List.of("sakai.gradebookng"));
         page.navigate(siteUrl);
         sakai.toolClick("Gradebook");
         assertThat(page.locator(".gb-view-grade-summary").nth(1)).isVisible();
+        sakai.waitForPortalFocus();
 
         String title = titlePrefix + " " + UUID.randomUUID();
         page.locator("button.gb-add-gradebook-item-button").click();
@@ -356,11 +356,8 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
         assertThat(column).isVisible();
         String assignmentId = column.getAttribute("data-assignment-id");
 
-        // A new item selects its first cell; wait for that, and for the portal's
-        // post-load focus move, before touching the table
+        // A new item selects its first cell after the editor closes.
         assertThat(assignmentCells(assignmentId).first()).hasClass(RANGE_SELECTED);
-        page.waitForLoadState(LoadState.LOAD);
-        page.waitForTimeout(100);
         return assignmentId;
     }
 

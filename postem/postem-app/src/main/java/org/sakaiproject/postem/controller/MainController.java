@@ -98,6 +98,8 @@ public class MainController {
             }
             gradebookForm.setTitle(currentGradebook.getTitle());
             gradebookForm.setReleased(currentGradebook.getReleased());
+            gradebookForm.setId(currentGradebook.getId());
+            gradebookForm.setGradebookUpdate(currentGradebook.getId() != null);
         }
 
         model.addAttribute("visible", Boolean.toString(postemSakaiService.canUpdateSite()));

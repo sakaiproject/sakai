@@ -682,7 +682,7 @@ function includeLatestJQuery(where) {
 }
 
 function includeWebjarLibrary(library, options = {}) {
-	let webjars = (window.portal && window.portal.pageWebjarsPath) ? window.portal.pageWebjarsPath : '/library/webjars';
+	const webjars = (window.portal?.pageWebjarsPath || '/library/webjars').replace(/\/+$/, '');
 	let ver = (window.portal && window.portal.portalCDNQuery) ? window.portal.portalCDNQuery : '';
 	let libraryVersion = '';
 	const jsReferences = [];
@@ -750,8 +750,8 @@ function includeWebjarLibrary(library, options = {}) {
 			jsReferences.push('/lib/browser/math.js');
 			break;
 		case 'handlebars':
-			libraryVersion = "4.4.0";
-			jsReferences.push('/handlebars.runtime.min.js');
+			libraryVersion = "4.7.10";
+			jsReferences.push('/dist/handlebars.runtime.min.js');
 			break;
 		case 'qtip2':
 			libraryVersion = "3.0.3-1";

@@ -36,4 +36,16 @@ public class Commons {
     public boolean isSocial() {
         return embedder.equals(CommonsConstants.SOCIAL);
     }
+
+    public String getId() {
+        return id;
+    }
+
+    public String getSiteId() {
+        return siteId;
+    }
+
+    public String getEmbedder() {
+        return embedder;
+    }
 }

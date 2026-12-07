@@ -1628,24 +1628,15 @@ public class DbContentService extends BaseContentService
                    // if we have been configured to use an external file system
                    if (bodyPath != null)
                    {
-                       boolean singleInstanceStore = serverConfigurationService.getBoolean(PROP_SINGLE_INSTANCE, PROP_SINGLE_INSTANCE_DEFAULT);
                        String filePath = ((BaseResourceEdit) edit).m_filePath;
-                       if (singleInstanceStore)
-                       {
-                            int references = getCountFilePath(filePath);
+                       int references = getCountFilePath(filePath);
 
-                           if ( references == -1 ) {
-                               log.warn("Failed to count references for filePath: {}, retaining file blob conservatively to prevent accidental deletion", filePath);
-                               log.debug("Retaining file blob for deleted resource_id={} due to reference count failure", edit.getId());
-                           } else if ( references > 1 ) {
-                               log.debug("Retaining file blob for deleted resource_id={} because {} total reference(s)", edit.getId(), references);
-                           } else {
-                               log.debug("Removing deleted resource ({}) content: {} file:{}", edit.getId(), bodyPathDeleted, filePath);
-                               delResourceBodyFilesystem(bodyPathDeleted, edit);
-                           }
-                       }
-                       else
-                       {
+                       if ( references == -1 ) {
+                           log.warn("Failed to count references for filePath: {}, retaining file blob conservatively to prevent accidental deletion", filePath);
+                           log.debug("Retaining file blob for deleted resource_id={} due to reference count failure", edit.getId());
+                       } else if ( references > 1 ) {
+                           log.debug("Retaining file blob for deleted resource_id={} because {} total reference(s)", edit.getId(), references);
+                       } else {
                            log.debug("Removing deleted resource ({}) content: {} file:{}", edit.getId(), bodyPathDeleted, filePath);
                            delResourceBodyFilesystem(bodyPathDeleted, edit);
                        }
@@ -1832,24 +1823,15 @@ public class DbContentService extends BaseContentService
 				   {
 					   // if we have been configured to use an external file system
 					   if (removeContent) {
-							boolean singleInstanceStore = serverConfigurationService.getBoolean(PROP_SINGLE_INSTANCE, PROP_SINGLE_INSTANCE_DEFAULT);
 							String filePath = ((BaseResourceEdit) edit).m_filePath;
-							if (singleInstanceStore)
-							{
-								int references = getCountFilePath(filePath);
+							int references = getCountFilePath(filePath);
 
-								if ( references == -1 ) {
-									log.warn("Failed to count references for filePath: {}, retaining file blob conservatively to prevent accidental deletion", filePath);
-									log.debug("Retaining file blob for resource_id={} due to reference count failure", edit.getId());
-								} else if ( references > 1 ) {
-									log.debug("Retaining file blob for resource_id={} because {} total reference(s)", edit.getId(), references);
-								} else {
-									log.debug("Removing resource ({}) content: {} file:{}", edit.getId(), bodyPath, filePath);
-									delResourceBodyFilesystem(bodyPath, edit);
-								}
-							}
-							else
-							{
+							if ( references == -1 ) {
+								log.warn("Failed to count references for filePath: {}, retaining file blob conservatively to prevent accidental deletion", filePath);
+								log.debug("Retaining file blob for resource_id={} due to reference count failure", edit.getId());
+							} else if ( references > 1 ) {
+								log.debug("Retaining file blob for resource_id={} because {} total reference(s)", edit.getId(), references);
+							} else {
 								log.debug("Removing resource ({}) content: {} file:{}", edit.getId(), bodyPath, filePath);
 								delResourceBodyFilesystem(bodyPath, edit);
 							}
@@ -2295,8 +2277,10 @@ public class DbContentService extends BaseContentService
                     String duplicateFilePath = singleColumnSingleRow(statement, hex);
 
                     if ( duplicateFilePath != null ) {
-                        delResourceBodyFilesystem(rootFolder, resource);
-                        ((BaseResourceEdit) resource).m_filePath = duplicateFilePath;
+                        if (!duplicateFilePath.equals(filePath)) {
+                            delResourceBodyFilesystem(rootFolder, resource);
+                            ((BaseResourceEdit) resource).m_filePath = duplicateFilePath;
+                        }
                         log.debug("Duplicate body found path={}",duplicateFilePath);
                     } else {
                         log.debug("Content body is unique id={}",resource.getId());

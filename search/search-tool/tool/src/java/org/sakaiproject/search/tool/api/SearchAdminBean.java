@@ -24,12 +24,7 @@ package org.sakaiproject.search.tool.api;
 import java.util.List;
 import java.util.Set;
 
-import org.sakaiproject.exception.PermissionException;
-import org.sakaiproject.search.api.SearchStatus;
 import org.sakaiproject.search.tool.model.AdminOption;
-import org.sakaiproject.search.tool.model.MasterRecord;
-import org.sakaiproject.search.tool.model.Segment;
-import org.sakaiproject.search.tool.model.WorkerThread;
 
 /**
  * A backing bean for the search admin page. The implementation of this bean
@@ -46,74 +41,6 @@ public interface SearchAdminBean
 	 * @return
 	 */
 	String getTitle();
-
-	/**
-	 * get an HTML fragment representing the status of the index
-	 * 
-	 * @param statusFormatString
-	 *        {0} is the Last Load time {1} is how long it took to load {2} is
-	 *        the current worker node (none if none) {3} is the Latest time of
-	 *        completion of the worker
-	 * @return
-	 * @throws PermissionException
-	 *         if the user does not have permissions to perform the action
-	 */
-	String getIndexStatus(String statusFormatString) throws PermissionException;
-
-	/**
-	 * @param rowFormat
-	 *        {0} is the worker name {1} is the latest time the node should
-	 *        reaapear, after which time the node will be considered overdue and
-	 *        removed from the list of worker nodes.
-	 * @return
-	 */
-	String getWorkers(String rowFormat);
-
-	/**
-	 * Get admin options formatted according to pattern
-	 * 
-	 * @param adminOptionsFormat
-	 *        format pattern {0} is the URL, {1} is the text
-	 * @return
-	 */
-	String getAdminOptions(String adminOptionsFormat);
-
-	/**
-	 * get a BIG list of all documents in the index
-	 * 
-	 * @param rowFormat
-	 * @return
-	 */
-	String getIndexDocuments(String rowFormat);
-
-	/**
-	 * get a list of Global Master documents
-	 * 
-	 * @param rowFormat
-	 * @return
-	 */
-	String getGlobalMasterDocuments(String rowFormat);
-
-	/**
-	 * get a list of Site Master Documents
-	 * 
-	 * @param rowFormat
-	 * @return
-	 */
-	String getSiteMasterDocuments(String rowFormat);
-
-	/**
-	 * get feedback from the command
-	 * @return
-	 */
-	String getCommandFeedback();
-
-	/**
-	 * 
-	 * @param rowFormat
-	 * @return
-	 */
-	String getSegmentInfo(String rowFormat);
 
     /**
      * @return all of the names of the different index builders
@@ -132,36 +59,6 @@ public interface SearchAdminBean
      * index builder to use)
 	 */
 	List<AdminOption> getIndexSpecificOptions();
-
-	/**
-	 * get the search status
-	 * @return
-	 */
-	List<SearchStatus> getSearchStatus();
-
-	/**
-	 * get a list of master objects 
-	 * @return
-	 */
-	List<MasterRecord> getGlobalMasterRecords();
-
-	/**
-	 * get a list of site master records
-	 * @return
-	 */
-	List<MasterRecord> getSiteMasterRecords();
-
-	/**
-	 * get a list of segments
-	 * @return
-	 */
-	List<Segment> getSegments();
-
-	/**
-	 * get a list of worker threads
-	 * @return
-	 */
-	List<WorkerThread> getWorkerThreads();
 
 	/**
 	 * @return
