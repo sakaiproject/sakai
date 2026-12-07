@@ -154,8 +154,7 @@ public class SubmitToGradingActionListener implements ActionListener {
 			// set url & confirmation after saving the record for grade
 			if (delivery.isForGrade())
 			{
-				setConfirmation(adata, publishedAssessment, delivery);
-				setReceiptEmailSetting( delivery );
+				prepareSubmissionReceipt(adata, publishedAssessment, delivery);
 			}
 
 			if (isForGrade(adata) && !isUnlimited(publishedAssessment)) {
@@ -304,13 +303,14 @@ public class SubmitToGradingActionListener implements ActionListener {
 	 * @param publishedAssessment
 	 * @param delivery
 	 */
-	private void setConfirmation(AssessmentGradingData adata,
+	public void prepareSubmissionReceipt(AssessmentGradingData adata,
 			PublishedAssessmentFacade publishedAssessment, DeliveryBean delivery) {
 		if (publishedAssessment.getAssessmentAccessControl() != null) {
 			setFinalPage(publishedAssessment, delivery);
 			setSubmissionMessage(publishedAssessment, delivery);
 		}
 		setConfirmationId(adata, publishedAssessment, delivery);
+		setReceiptEmailSetting(delivery);
 	}
 
 	/**

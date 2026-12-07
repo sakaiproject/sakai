@@ -830,6 +830,9 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 		  eventTrackingService.post(eventTrackingService.newEvent(SamigoConstants.EVENT_ASSESSMENT_SUBMITTED_CHECKED, "siteId=" + AgentFacade.getCurrentSiteId() + ", submissionId=" + adata.getAssessmentGradingId(), siteId, true, NotificationService.NOTI_REQUIRED));
 
 		  if (!("safeToProceed").equals(nextAction)){
+			  if (isFromTimer && "assessmentHasBeenSubmitted".equals(nextAction)) {
+				  return showTimedSubmissionReceipt();
+			  }
 			  return nextAction;
 		  }
 	  }
@@ -859,6 +862,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
     } catch (FinFormatException | SaLengthException e) {
       log.debug(e.getMessage());
       return "takeAssessment";
+    } catch (TimedAttemptClosedException e) {
+      return isFromTimer || submitFromTimeoutPopup ? showTimedSubmissionReceipt() : handleGradingDataException(e);
     } catch (DataException e) {
       return handleGradingDataException(e);
     }
@@ -1231,9 +1236,13 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
   }
   
   public String saveWork() {
+      boolean fromTimer = isHasTimeLimit() && "true".equals(ContextUtil.lookupParam("timerExpirySave"));
       String nextAction = checkBeforeProceed();
       log.debug("***** next Action={}", nextAction);
       if (!("safeToProceed").equals(nextAction)) {
+          if (fromTimer && "assessmentHasBeenSubmitted".equals(nextAction)) {
+              return showTimedSubmissionReceipt();
+          }
           return nextAction;
       }
       forGrade = false;
@@ -1268,6 +1277,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         } catch (FinFormatException | SaLengthException e) {
           log.debug(e.getMessage());
           return "takeAssessment";
+        } catch (TimedAttemptClosedException e) {
+          return fromTimer ? showTimedSubmissionReceipt() : handleGradingDataException(e);
         } catch (DataException e) {
           return handleGradingDataException(e);
         }
@@ -1276,6 +1287,20 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
       l2.processAction(null);
       reload = false;
       return "takeAssessment";
+  }
+
+  private String showTimedSubmissionReceipt() {
+      AssessmentGradingData submitted = new GradingService().load(adata.getAssessmentGradingId().toString(), false);
+      if (submitted == null || !Boolean.TRUE.equals(submitted.getForGrade()) || submitted.getSubmittedDate() == null) {
+          return "assessmentHasBeenSubmitted";
+      }
+
+      setAssessmentGrading(submitted);
+      setSubmissionDate(submitted.getSubmittedDate());
+      new SubmitToGradingActionListener().prepareSubmissionReceipt(submitted, publishedAssessment, this);
+      setAssessmentSubmitted(true);
+      forGrade = false;
+      return actionMode == TAKE_ASSESSMENT_VIA_URL ? "anonymousThankYou" : "submitAssessment";
   }
 
   /**
