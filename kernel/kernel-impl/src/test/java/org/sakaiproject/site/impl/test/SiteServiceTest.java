@@ -17,11 +17,13 @@ package org.sakaiproject.site.impl.test;
 
 import static org.junit.Assert.assertEquals;
 
+import java.util.List;
 import java.util.Set;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.UUID;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -181,6 +183,39 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		
 	}
 	
+    @Test
+    public void testDuplicateSiteRemapsGroupGradebookPlacements() throws Exception {
+        SiteService service = getService(SiteService.class);
+        workAsAdmin();
+        Site source = service.addSite(UUID.randomUUID().toString(), "test");
+        Group group = source.addGroup();
+        group.setTitle("Section A");
+        String sourceGroupId = group.getId();
+        ToolConfiguration groupGradebook = source.addPage().addTool("sakai.gradebookng");
+        groupGradebook.getPlacementConfig().setProperty("gb-group", sourceGroupId);
+        source.addPage().addTool("sakai.gradebookng");
+        source.addPage().addTool("sakai.gradebookng").getPlacementConfig().setProperty("gb-group", "missing-group");
+        service.save(source);
+
+        source = service.getSite(source.getId());
+        assertEquals(sourceGroupId, source.getTool(groupGradebook.getId()).getPlacementConfig().getProperty("gb-group"));
+        Site duplicate = service.addSite(UUID.randomUUID().toString(), source);
+        duplicate = service.getSite(duplicate.getId());
+
+        Group copiedGroup = duplicate.getGroups().iterator().next();
+        Assert.assertNotEquals(sourceGroupId, copiedGroup.getId());
+        List<ToolConfiguration> copiedGradebooks = duplicate.getPages().stream()
+            .flatMap(page -> page.getTools().stream())
+            .filter(tool -> "sakai.gradebookng".equals(tool.getToolId()))
+            .toList();
+        assertEquals(Set.of(copiedGroup.getId(), ""), copiedGradebooks.stream()
+            .map(tool -> tool.getPlacementConfig().getProperty("gb-group", ""))
+            .collect(Collectors.toSet()));
+        assertEquals(2, copiedGradebooks.size());
+        assertEquals(sourceGroupId, service.getSite(source.getId()).getTool(groupGradebook.getId())
+            .getPlacementConfig().getProperty("gb-group"));
+    }
+
     @Test
     public void testCopyGroupPreservesSettingsWithoutSourceReferencesOrMemberships() throws Exception {
         SiteService service = getService(SiteService.class);

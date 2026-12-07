@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -703,23 +704,28 @@ public class BaseSite implements Site, Serializable
 		((BaseResourcePropertiesEdit) m_properties)
 				.setLazy(((BaseResourceProperties) pOther).isLazy());
 
-		// deep copy the pages, but avoid triggering fetching by passing false to getPages
-		List<BaseSitePage> otherPages = new ArrayList<BaseSitePage>(other.getPages(false));
-		List<BaseSitePage> copiedPages = new ArrayList<BaseSitePage>(otherPages.size());
-		for (BaseSitePage page : otherPages) {
-		    copiedPages.add(new BaseSitePage(siteService, page, this, exact));
-		}
-		m_pages = new ArrayList<>(copiedPages);
-		m_pagesLazy = other.m_pagesLazy;
-
 		// deep copy the groups, but avoid triggering fetching by passing false to getGroups
+		Map<String, String> copiedGroupIds = new HashMap<>();
 		m_groups = new ArrayList<>();
-		for (Iterator iGroups = other.getGroups(false).iterator(); iGroups.hasNext();)
-		{
-			Group group = (Group) iGroups.next();
-			m_groups.add(new BaseGroup(siteService, group, this, exact));
+		for (Group group : other.getGroups(false)) {
+			Group copiedGroup = new BaseGroup(siteService, group, this, exact);
+			m_groups.add(copiedGroup);
+			if (!exact) {
+				copiedGroupIds.put(group.getId(), copiedGroup.getId());
+			}
 		}
 		m_groupsLazy = other.m_groupsLazy;
+
+		// Copy pages after groups so group Gradebook placements can use the new group IDs.
+		List<BaseSitePage> otherPages = new ArrayList<>(other.getPages(false));
+		m_pages = new ArrayList<>(otherPages.size());
+		for (BaseSitePage page : otherPages) {
+			BaseSitePage copy = new BaseSitePage(siteService, page, this, exact, exact ? null : copiedGroupIds);
+			if (exact || !copy.getTools().isEmpty() || page.getTools().isEmpty()) {
+				m_pages.add(copy);
+			}
+		}
+		m_pagesLazy = other.m_pagesLazy;
 
 		m_fullyLoaded = other.m_fullyLoaded;
 	}
