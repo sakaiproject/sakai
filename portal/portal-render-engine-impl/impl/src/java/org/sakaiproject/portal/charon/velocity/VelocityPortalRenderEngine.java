@@ -94,8 +94,6 @@ public class VelocityPortalRenderEngine implements PortalRenderEngine
 		vengine = new VelocityEngine();
 
 		vengine.setApplicationAttribute(ServletContext.class.getName(), context);
-		vengine.setApplicationAttribute(LibraryWebappLoader.SKIN_ATTRIBUTE,
-				serverConfigurationService == null ? "default" : serverConfigurationService.getString("skin.default", "default"));
 
 		Properties p = new Properties();
 		InputStream in = null;

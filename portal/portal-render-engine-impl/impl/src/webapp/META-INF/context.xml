@@ -1,2 +1,0 @@
-<!-- Allow the portal renderer to load template overrides from the library webapp. -->
-<Context crossContext="true" />
