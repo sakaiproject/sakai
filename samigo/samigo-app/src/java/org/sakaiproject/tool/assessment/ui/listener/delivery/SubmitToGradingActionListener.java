@@ -421,11 +421,26 @@ public class SubmitToGradingActionListener implements ActionListener {
 
 		GradingService service = new GradingService();
 		boolean linearFeedback = "1".equals(delivery.getNavigation()) && ae != null && "showFeedback".equals(ae.getComponent().getId());
-		if (adata != null && adata.getAssessmentGradingId() != null && delivery.isHasTimeLimit()
-				&& delivery.getActionMode() != DeliveryBean.PREVIEW_ASSESSMENT && !linearFeedback) {
-			return service.saveTimedDelivery(adata, publishedAssessment, adds, removes, delivery.isForGrade(),
+		boolean timedDelivery = adata != null && adata.getAssessmentGradingId() != null && delivery.isHasTimeLimit()
+				&& delivery.getActionMode() != DeliveryBean.PREVIEW_ASSESSMENT;
+		boolean timedLinearFeedback = timedDelivery && linearFeedback;
+		Map<Long, Long> pendingFeedbackRemovals = delivery.getPageContents().getFeedbackAnswerRemovals();
+		if (timedDelivery && !linearFeedback) {
+			if (!pendingFeedbackRemovals.isEmpty()) {
+				Set<Long> removalIds = new HashSet<>();
+				removes.forEach(item -> removalIds.add(item.getItemGradingId()));
+				Long attemptId = adata.getAssessmentGradingId();
+				pendingFeedbackRemovals.keySet().stream().filter(id -> !removalIds.contains(id))
+						.map(id -> new ItemGradingData(id, attemptId)).forEach(removes::add);
+			}
+			AssessmentGradingData saved = service.saveTimedDelivery(adata, publishedAssessment, adds, removes, delivery.isForGrade(),
 					delivery.isSubmitFromTimeoutPopup(), !"1".equals(delivery.getNavigation()), invalidFINMap, invalidSALengthList);
+			if (invalidFINMap.isEmpty() && invalidSALengthList.isEmpty()) {
+				pendingFeedbackRemovals.clear();
+			}
+			return saved;
 		}
+		Map<Long, Long> feedbackRemovals = timedLinearFeedback ? new HashMap<>(pendingFeedbackRemovals) : Map.of();
 		log.debug("**adata={}", adata);
 		if (adata == null) { // <--- this shouldn't happened 'cos it should
 			// have been created by BeginDelivery
@@ -445,11 +460,18 @@ public class SubmitToGradingActionListener implements ActionListener {
 			if (itemGradingSet != null) {
 				log.debug("*** 2aa. removing old itemGrading {}", (new Date()));
 				itemGradingSet.removeAll(removes);
-				service.deleteAll(removes);
+				if (timedLinearFeedback) {
+					removes.forEach(item -> feedbackRemovals.put(item.getItemGradingId(), item.getPublishedItemId()));
+				} else {
+					service.deleteAll(removes);
+				}
 				// refresh itemGradingSet & assessmentGrading after removal
 				log.debug("*** 2ab. reload itemGradingSet {}", (new Date()));
 				itemGradingSet = service.getItemGradingSet(adata
 						.getAssessmentGradingId().toString());
+				if (timedLinearFeedback) {
+					itemGradingSet.removeIf(item -> feedbackRemovals.containsKey(item.getItemGradingId()));
+				}
 				log.debug("*** 2ac. load assessmentGrading {}", (new Date()));
 				adata = service.load(adata.getAssessmentGradingId().toString(), false);
 
@@ -494,6 +516,9 @@ public class SubmitToGradingActionListener implements ActionListener {
 			Map publishedItemTextHash = delivery.getPublishedItemTextHash();
 			Map publishedAnswerHash = delivery.getPublishedAnswerHash();
 			service.storeGrades(adata, publishedAssessment, publishedItemHash, publishedItemTextHash, publishedAnswerHash, false, invalidFINMap, invalidSALengthList);
+			if (timedLinearFeedback && invalidFINMap.isEmpty() && invalidSALengthList.isEmpty()) {
+				pendingFeedbackRemovals.putAll(feedbackRemovals);
+			}
 		} else {
 			log.debug("Persist to db otherwise");
 			// The following line seems redundant. I cannot see a reason why we need to save the adata here

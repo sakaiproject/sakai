@@ -34,6 +34,7 @@ import jakarta.faces.event.ActionListener;
 import lombok.extern.slf4j.Slf4j;
 
 import org.sakaiproject.tool.assessment.services.FinFormatException;
+import org.sakaiproject.tool.assessment.services.GradingService.TimedAttemptClosedException;
 import org.sakaiproject.tool.assessment.services.SaLengthException;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
 import org.sakaiproject.tool.assessment.ui.listener.delivery.SubmitToGradingActionListener;
@@ -85,6 +86,10 @@ public class ShowFeedbackActionListener implements ActionListener
 	  catch (SaLengthException sae) {
 		  log.debug(sae.getMessage());
 		  delivery.setOutcome("takeAssessment");
+		  return;
+	  }
+	  catch (TimedAttemptClosedException e) {
+		  delivery.setOutcome(delivery.handleGradingDataException(e));
 		  return;
 	  }
       

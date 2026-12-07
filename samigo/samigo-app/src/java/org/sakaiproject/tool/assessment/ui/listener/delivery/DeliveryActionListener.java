@@ -605,7 +605,10 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
       // reset the partIndex and questionIndex (the last part of SAK-5750)
       if (this.resetPageContents){
         if (ae != null && ae.getComponent().getId().equals("showFeedback")) {
-      	  delivery.setPageContents(getShowFeedbackPageContents(publishedAssessment, delivery, itemGradingHash, publishedAnswerHash));
+          ContentsDeliveryBean feedbackPage = getShowFeedbackPageContents(
+              publishedAssessment, delivery, itemGradingHash, publishedAnswerHash);
+          feedbackPage.getFeedbackAnswerRemovals().putAll(delivery.getPageContents().getFeedbackAnswerRemovals());
+          delivery.setPageContents(feedbackPage);
         } else {
     	  delivery.setPageContents(getPageContents(publishedAssessment, delivery, itemGradingHash, publishedAnswerHash));
         }

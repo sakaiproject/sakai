@@ -2654,7 +2654,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 		  return !this.getPublishedAssessment().getAssessmentAccessControl().getTimeLimit().equals(0);
 	  }
 	  
-  private String handleGradingDataException(DataException exception) {
+  public String handleGradingDataException(DataException exception) {
     if (exception instanceof TimedAttemptClosedException) {
       return "assessmentHasBeenSubmitted";
     }
@@ -2730,12 +2730,22 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
           }
         }
 
+        Map<Long, Long> feedbackRemovals = pageContents.getFeedbackAnswerRemovals();
+        if (isHasTimeLimit() && adata != null && !feedbackRemovals.isEmpty()) {
+            feedbackRemovals.forEach((gradingId, questionId) -> {
+                if (questionId.toString().equals(radioId)) {
+                    toDelete.add(new ItemGradingData(gradingId, adata.getAssessmentGradingId()));
+                }
+            });
+        }
+
         if (!toDelete.isEmpty()) {
             if (isHasTimeLimit() && adata != null) {
                 try {
                     AssessmentGradingData updated = gradingService.clearTimedAttemptItems(adata.getAssessmentGradingId(), toDelete);
                     adata.setTotalAutoScore(updated.getTotalAutoScore());
                     adata.setFinalScore(updated.getFinalScore());
+                    toDelete.forEach(item -> feedbackRemovals.remove(item.getItemGradingId()));
                 } catch (DataException e) {
                     return handleGradingDataException(e);
                 }
