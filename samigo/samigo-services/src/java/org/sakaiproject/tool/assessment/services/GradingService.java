@@ -93,6 +93,7 @@ import org.sakaiproject.tool.assessment.data.ifc.assessment.PublishedAssessmentI
 import org.sakaiproject.tool.assessment.data.ifc.grading.StudentGradingSummaryIfc;
 import org.sakaiproject.tool.assessment.data.ifc.shared.TypeIfc;
 import org.sakaiproject.tool.assessment.facade.AgentFacade;
+import org.sakaiproject.tool.assessment.facade.AssessmentGradingFacadeQueriesAPI;
 import org.sakaiproject.tool.assessment.facade.CellValue;
 import org.sakaiproject.tool.assessment.facade.EventLogFacade;
 import org.sakaiproject.tool.assessment.facade.ExportSection;
@@ -4089,6 +4090,17 @@ Here are the definition and 12 cases I came up with (lydia, 01/2006):
       completeItemGradingData(assessmentGradingData);
   }
   
+  public Optional<AssessmentGradingData> submitTimedAssessment(
+      AssessmentGradingData assessment, Instant submittedAt, int timeElapsed, boolean late) {
+    AssessmentGradingFacadeQueriesAPI queries = PersistenceService.getInstance().getAssessmentGradingFacadeQueries();
+    Long assessmentGradingId = assessment.getAssessmentGradingId();
+    queries.completeItemGradingData(assessment);
+    if (!queries.markTimedAssessmentSubmitted(assessmentGradingId, submittedAt, timeElapsed, late)) {
+      return Optional.empty();
+    }
+    return Optional.ofNullable(queries.load(assessmentGradingId, false));
+  }
+
   /**
    * This grades multiple choice and true false questions.  Since
    * multiple choice/multiple select has a separate ItemGradingData for

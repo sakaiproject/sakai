@@ -21,6 +21,7 @@
 
 package org.sakaiproject.tool.assessment.facade;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
@@ -183,6 +184,8 @@ public interface AssessmentGradingFacadeQueriesAPI
   public void saveItemGrading(ItemGradingData item);
 
   public boolean saveOrUpdateAssessmentGrading(AssessmentGradingData assessment);
+
+  boolean markTimedAssessmentSubmitted(Long assessmentGradingId, Instant submittedAt, int timeElapsed, boolean late);
 
     //public void setIsLate(AssessmentGradingData assessment);
 

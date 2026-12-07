@@ -20,6 +20,7 @@ import java.io.File;
 import java.text.Collator;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -1373,6 +1374,25 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
             }
         }
         return success;
+    }
+
+    @Override
+    public boolean markTimedAssessmentSubmitted(Long assessmentGradingId, Instant submittedAt, int timeElapsed, boolean late) {
+        // Preserve scores written by the browser after the timer loaded this attempt.
+        return sessionFactory.getCurrentSession().createMutationQuery("""
+                update AssessmentGradingData
+                set forGrade = true, status = :submittedStatus, submittedDate = :submittedDate,
+                    timeElapsed = :timeElapsed, isLate = :late,
+                    totalAutoScore = coalesce(totalAutoScore, :zero), finalScore = coalesce(finalScore, :zero)
+                where assessmentGradingId = :assessmentGradingId and forGrade = false
+                """)
+                .setParameter("submittedStatus", AssessmentGradingData.SUBMITTED)
+                .setParameter("submittedDate", Date.from(submittedAt))
+                .setParameter("timeElapsed", timeElapsed)
+                .setParameter("late", late)
+                .setParameter("zero", 0d)
+                .setParameter("assessmentGradingId", assessmentGradingId)
+                .executeUpdate() == 1;
     }
 
     public List<Long> getAssessmentGradingIds(final Long publishedItemId) {

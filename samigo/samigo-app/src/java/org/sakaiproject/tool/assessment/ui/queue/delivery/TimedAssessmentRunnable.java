@@ -21,10 +21,12 @@
 
 package org.sakaiproject.tool.assessment.ui.queue.delivery;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.component.cover.ComponentManager;
@@ -137,7 +139,7 @@ public class TimedAssessmentRunnable implements Runnable {
           timedAG.setSubmittedForGrade(true);
 
           if (!ag.getForGrade()) {
-            Date submitDate = new Date();
+            Instant submittedAt = Instant.now();
 
             log.info("SAMIGO_TIMED_ASSESSMENT:SUBMIT:FORGRADE ID:{} userId:{}", this.timedAGId, ag.getAgentId());
 
@@ -155,18 +157,13 @@ public class TimedAssessmentRunnable implements Runnable {
             session.setUserEid(UserDirectoryService.getUserEid(ag.getAgentId()));
             
 
-            ag.setForGrade(Boolean.TRUE);
-            ag.setTimeElapsed(timedAG.getTimeLimit());
-            ag.setStatus(AssessmentGradingData.SUBMITTED); // this will change status 0 -> 1
-            ag.setIsLate(islate(ag.getPublishedAssessmentId()));
-            ag.setSubmittedDate(submitDate);
-            // SAK-7302, users taking a timed assessment may exit without completing the assessment
-            // set these two scores to 0 instaed of null
-            if (ag.getFinalScore() == null) ag.setFinalScore(Double.valueOf("0"));
-            if (ag.getTotalAutoScore() == null) ag.setTotalAutoScore(Double.valueOf("0"));
-
-            service.completeItemGradingData(ag);
-            service.saveOrUpdateAssessmentGrading(ag);
+            Optional<AssessmentGradingData> timedSubmission = service.submitTimedAssessment(
+                ag, submittedAt, timedAG.getTimeLimit(), islate(ag.getPublishedAssessmentId()));
+            if (timedSubmission.isEmpty()) {
+              return;
+            }
+            ag = timedSubmission.get();
+            Date submitDate = Date.from(submittedAt);
 
             EventLogService eventService = new EventLogService();
             EventLogFacade eventLogFacade = new EventLogFacade();
@@ -207,7 +204,7 @@ public class TimedAssessmentRunnable implements Runnable {
             String confirmationNumber = ag.getAssessmentGradingId() + 
                "-" + publishedAssessment.getPublishedAssessmentId() + 
                "-" + ag.getAgentId() + 
-               "-" + ag.getSubmittedDate().toString();
+               "-" + submitDate;
 
             notiValues.put( "confirmationNumber", confirmationNumber );
 
@@ -217,8 +214,7 @@ public class TimedAssessmentRunnable implements Runnable {
                true,
                SamigoConstants.NOTI_EVENT_ASSESSMENT_TIMED_SUBMITTED));
 
-            GradingService g = new GradingService();
-            g.notifyGradebookByScoringType(ag, publishedAssessment);
+            service.notifyGradebookByScoringType(ag, publishedAssessment);
 
             log.info("SAMIGO_TIMED_ASSESSMENT:SUBMIT:FORGRADE assessmentId:{} userEid:{} siteId:{} submissionId:{}",
                     eventLogData.getAssessmentId(), eventLogData.getUserEid(), siteId, ag.getAssessmentGradingId());
