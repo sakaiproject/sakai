@@ -624,6 +624,16 @@ public class BaseSite implements Site, Serializable
 	 */
 	protected void set(BaseSite other, boolean exact)
 	{
+		set(other, exact, null);
+	}
+
+	void copyForDuplication(BaseSite other)
+	{
+		set(other, false, new HashMap<>());
+	}
+
+	private void set(BaseSite other, boolean exact, Map<String, String> copiedGroupIds)
+	{
 		// if exact, set the id, else assume the id was already set
 		if (exact)
 		{
@@ -705,12 +715,11 @@ public class BaseSite implements Site, Serializable
 				.setLazy(((BaseResourceProperties) pOther).isLazy());
 
 		// deep copy the groups, but avoid triggering fetching by passing false to getGroups
-		Map<String, String> copiedGroupIds = new HashMap<>();
 		m_groups = new ArrayList<>();
 		for (Group group : other.getGroups(false)) {
 			Group copiedGroup = new BaseGroup(siteService, group, this, exact);
 			m_groups.add(copiedGroup);
-			if (!exact) {
+			if (copiedGroupIds != null) {
 				copiedGroupIds.put(group.getId(), copiedGroup.getId());
 			}
 		}
@@ -720,8 +729,8 @@ public class BaseSite implements Site, Serializable
 		List<BaseSitePage> otherPages = new ArrayList<>(other.getPages(false));
 		m_pages = new ArrayList<>(otherPages.size());
 		for (BaseSitePage page : otherPages) {
-			BaseSitePage copy = new BaseSitePage(siteService, page, this, exact, exact ? null : copiedGroupIds);
-			if (exact || !copy.getTools().isEmpty() || page.getTools().isEmpty()) {
+			BaseSitePage copy = new BaseSitePage(siteService, page, this, exact, copiedGroupIds);
+			if (copiedGroupIds == null || !copy.getTools().isEmpty() || page.getTools().isEmpty()) {
 				m_pages.add(copy);
 			}
 		}

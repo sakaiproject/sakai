@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.Stack;
 import java.util.UUID;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -53,6 +54,9 @@ import org.sakaiproject.user.api.UserDirectoryService;
 import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserIdInvalidException;
 import org.sakaiproject.user.api.UserPermissionException;
+import org.sakaiproject.util.Xml;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 
 @Slf4j
 public class SiteServiceTest extends SakaiKernelTestBase {
@@ -214,6 +218,37 @@ public class SiteServiceTest extends SakaiKernelTestBase {
         assertEquals(2, copiedGradebooks.size());
         assertEquals(sourceGroupId, service.getSite(source.getId()).getTool(groupGradebook.getId())
             .getPlacementConfig().getProperty("gb-group"));
+    }
+
+    @Test
+    public void testXmlMergePreservesGradebookPlacementOnSharedPage() throws Exception {
+        SiteService service = getService(SiteService.class);
+        workAsAdmin();
+        Site source = service.addSite(UUID.randomUUID().toString(), "test");
+        Group group = source.addGroup();
+        group.setTitle("Section A");
+        SitePage page = source.addPage();
+        page.setTitle("Course tools");
+        page.setTitleCustom(true);
+        page.addTool("sakai.iframe");
+        page.addTool("sakai.gradebookng").getPlacementConfig().setProperty("gb-group", group.getId());
+        service.save(source);
+
+        Document archive = Xml.createSecureDocumentBuilderFactory().newDocumentBuilder().newDocument();
+        Element siteXml = source.toXml(archive, new Stack<>());
+        // This merge path accepts legacy timestamps. The placement test does not need them.
+        siteXml.removeAttribute("created-time");
+        siteXml.removeAttribute("modified-time");
+        String targetId = UUID.randomUUID().toString();
+        assertEquals("", service.merge(targetId, siteXml, "admin"));
+
+        List<SitePage> pages = service.getSite(targetId).getPages();
+        assertEquals(1, pages.size());
+        assertEquals(2, pages.getFirst().getTools().size());
+        ToolConfiguration gradebook = pages.getFirst().getTools().stream()
+            .filter(tool -> "sakai.gradebookng".equals(tool.getToolId()))
+            .findFirst().orElseThrow();
+        assertEquals(group.getId(), gradebook.getPlacementConfig().getProperty("gb-group"));
     }
 
     @Test
