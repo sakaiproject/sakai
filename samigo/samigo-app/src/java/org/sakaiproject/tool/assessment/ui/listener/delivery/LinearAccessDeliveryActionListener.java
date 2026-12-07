@@ -313,6 +313,10 @@ public class LinearAccessDeliveryActionListener extends DeliveryActionListener
 	  AssessmentGradingData assessmentGradingData = delivery.getAssessmentGrading();
 	  assessmentGradingData.setLastVisitedPart(partNumber);
 	  assessmentGradingData.setLastVisitedQuestion(questionNumber);
-	  gradingService.saveOrUpdateAssessmentGradingOnly(assessmentGradingData);
+	  if (delivery.isHasTimeLimit()) {
+	    gradingService.updateTimedAttemptPosition(assessmentGradingData.getAssessmentGradingId(), partNumber, questionNumber);
+	  } else {
+	    gradingService.saveOrUpdateAssessmentGradingOnly(assessmentGradingData);
+	  }
   }
 }

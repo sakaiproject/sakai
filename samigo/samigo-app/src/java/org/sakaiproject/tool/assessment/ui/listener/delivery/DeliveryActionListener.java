@@ -2844,7 +2844,7 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 	    // not sure why isLate lost its value, so setting it again here
 	    ag.setIsLate(Boolean.FALSE);
 	    GradingService gradingService = new GradingService();
-	    gradingService.saveOrUpdateAssessmentGradingOnly(ag);
+	    gradingService.updateTimedAttemptElapsedTime(ag.getAssessmentGradingId(), timeElapsed);
 	    delivery.setTimeElapse(ag.getTimeElapsed().toString());
 	  }
 

@@ -17,10 +17,14 @@
 package org.sakaiproject.tool.assessment.services;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Set;
 
 import org.hibernate.SessionFactory;
 import org.junit.After;
@@ -29,7 +33,9 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.sakaiproject.component.cover.ComponentManager;
+import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedAssessmentData;
 import org.sakaiproject.tool.assessment.data.dao.grading.AssessmentGradingData;
+import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
@@ -75,7 +81,7 @@ public class GradingServiceTimedSubmissionTest {
         gradingService.saveOrUpdateAssessmentGrading(browserAttempt);
 
         Instant submittedAt = Instant.parse("2026-11-30T12:00:00Z");
-        AssessmentGradingData submitted = gradingService.submitTimedAssessment(timerSnapshot, submittedAt, 60, true)
+        AssessmentGradingData submitted = gradingService.submitTimedAssessment(timerSnapshot.getAssessmentGradingId(), submittedAt, 60, true)
                 .orElseThrow();
 
         assertEquals(Double.valueOf(6.5), timerSnapshot.getTotalAutoScore());
@@ -86,7 +92,7 @@ public class GradingServiceTimedSubmissionTest {
         assertTrue(submitted.getIsLate());
         assertEquals(Integer.valueOf(60), submitted.getTimeElapsed());
         assertEquals(Date.from(submittedAt), submitted.getSubmittedDate());
-        assertTrue(gradingService.submitTimedAssessment(timerSnapshot, submittedAt.plusSeconds(5), 65, false).isEmpty());
+        assertTrue(gradingService.submitTimedAssessment(timerSnapshot.getAssessmentGradingId(), submittedAt.plusSeconds(5), 65, false).isEmpty());
         assertEquals(submitted.getSubmittedDate(), gradingService.load(attemptId.toString(), false).getSubmittedDate());
     }
 
@@ -94,13 +100,36 @@ public class GradingServiceTimedSubmissionTest {
     public void timedSubmissionRecordsZeroForAnUnansweredAttempt() {
         AssessmentGradingData timerSnapshot = createAttempt(null);
 
-        AssessmentGradingData submitted = gradingService.submitTimedAssessment(timerSnapshot, Instant.now(), 60, false)
+        AssessmentGradingData submitted = gradingService.submitTimedAssessment(timerSnapshot.getAssessmentGradingId(), Instant.now(), 60, false)
                 .orElseThrow();
 
         assertTrue(submitted.getForGrade());
         assertEquals(AssessmentGradingData.SUBMITTED, submitted.getStatus());
         assertEquals(Double.valueOf(0), submitted.getTotalAutoScore());
         assertEquals(Double.valueOf(0), submitted.getFinalScore());
+    }
+
+    @Test
+    public void browserSaveCannotChangeAnAttemptFinalizedByTheTimer() {
+        AssessmentGradingData browserAttempt = createAttempt(6.5);
+        Instant submittedAt = Instant.now();
+        gradingService.submitTimedAssessment(attemptId, submittedAt, 60, false).orElseThrow();
+
+        PublishedAssessmentData assessment = new PublishedAssessmentData();
+        assessment.setSectionSet(Set.of());
+        PublishedAssessmentFacade published = new PublishedAssessmentFacade(assessment);
+        assertThrows(GradingService.TimedAttemptClosedException.class,
+                () -> gradingService.saveTimedDelivery(browserAttempt, published, Set.of(), Set.of(),
+                        false, false, false, new HashMap<>(), new ArrayList<>()));
+        gradingService.updateTimedAttemptElapsedTime(attemptId, 59);
+        gradingService.updateTimedAttemptPosition(attemptId, 1, 2);
+
+        AssessmentGradingData persisted = gradingService.load(attemptId.toString(), false);
+        assertTrue(persisted.getForGrade());
+        assertEquals(AssessmentGradingData.SUBMITTED, persisted.getStatus());
+        assertEquals(Double.valueOf(6.5), persisted.getFinalScore());
+        assertEquals(Integer.valueOf(60), persisted.getTimeElapsed());
+        assertEquals(Integer.valueOf(0), persisted.getLastVisitedQuestion());
     }
 
     private AssessmentGradingData createAttempt(Double score) {

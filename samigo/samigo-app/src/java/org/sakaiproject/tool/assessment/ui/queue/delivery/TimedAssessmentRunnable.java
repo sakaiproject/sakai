@@ -158,7 +158,7 @@ public class TimedAssessmentRunnable implements Runnable {
             
 
             Optional<AssessmentGradingData> timedSubmission = service.submitTimedAssessment(
-                ag, submittedAt, timedAG.getTimeLimit(), islate(ag.getPublishedAssessmentId()));
+                ag.getAssessmentGradingId(), submittedAt, timedAG.getTimeLimit(), islate(ag.getPublishedAssessmentId()));
             if (timedSubmission.isEmpty()) {
               return;
             }

@@ -21,7 +21,6 @@
 
 package org.sakaiproject.tool.assessment.facade;
 
-import java.time.Instant;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
@@ -185,7 +184,13 @@ public interface AssessmentGradingFacadeQueriesAPI
 
   public boolean saveOrUpdateAssessmentGrading(AssessmentGradingData assessment);
 
-  boolean markTimedAssessmentSubmitted(Long assessmentGradingId, Instant submittedAt, int timeElapsed, boolean late);
+  AssessmentGradingData lockAttempt(Long assessmentGradingId);
+
+  Set<ItemGradingData> findItemGradings(Long assessmentGradingId);
+
+  void removeAttemptItems(Long assessmentGradingId, Collection<ItemGradingData> items);
+
+  void mergeItemGradings(Collection<ItemGradingData> items);
 
     //public void setIsLate(AssessmentGradingData assessment);
 
@@ -205,7 +210,7 @@ public interface AssessmentGradingFacadeQueriesAPI
   
   public List getHighestSubmittedOrGradedAssessmentGradingList(Long publishedAssessmentId);
   
-  public Set getItemGradingSet(Long assessmentGradingId);
+  public Set<ItemGradingData> getItemGradingSet(Long assessmentGradingId);
 
   public Map<Long, Set<ItemGradingData>> getItemGradingSets(Collection<Long> assessmentGradingIds);
 

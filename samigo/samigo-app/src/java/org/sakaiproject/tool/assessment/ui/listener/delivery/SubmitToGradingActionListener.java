@@ -420,6 +420,12 @@ public class SubmitToGradingActionListener implements ActionListener {
 		}
 
 		GradingService service = new GradingService();
+		boolean linearFeedback = "1".equals(delivery.getNavigation()) && ae != null && "showFeedback".equals(ae.getComponent().getId());
+		if (adata != null && adata.getAssessmentGradingId() != null && delivery.isHasTimeLimit()
+				&& delivery.getActionMode() != DeliveryBean.PREVIEW_ASSESSMENT && !linearFeedback) {
+			return service.saveTimedDelivery(adata, publishedAssessment, adds, removes, delivery.isForGrade(),
+					delivery.isSubmitFromTimeoutPopup(), !"1".equals(delivery.getNavigation()), invalidFINMap, invalidSALengthList);
+		}
 		log.debug("**adata={}", adata);
 		if (adata == null) { // <--- this shouldn't happened 'cos it should
 			// have been created by BeginDelivery
@@ -457,7 +463,8 @@ public class SubmitToGradingActionListener implements ActionListener {
 				log.debug("Submitforgrading: before calling .....................oldItemGradingSet.size = {}", itemGradingSet.size());
 				log.debug("Submitforgrading: newItemGradingSet.size = {}", adds.size());
 
-				HashSet<ItemGradingData> updateItemGradingSet = getUpdateItemGradingSet(itemGradingSet, adds, calcQuestionMap,imagQuestionMap, emiMap, adata);
+				Set<ItemGradingData> updateItemGradingSet = service.getUpdateItemGradingSet(itemGradingSet, adds,
+							calcQuestionMap, imagQuestionMap, emiMap, adata.getAgentId());
 				adata.setItemGradingSet(updateItemGradingSet);
 			}
 		}
@@ -478,7 +485,7 @@ public class SubmitToGradingActionListener implements ActionListener {
 	
 		log.debug("*** 2b. before storingGrades, did all the removes and adds {}", (new Date()));
 		
-		if (delivery.getNavigation().equals("1") && ae != null && "showFeedback".equals(ae.getComponent().getId())) {
+		if (linearFeedback) {
 			log.debug("Do not persist to db if it is linear access and the action is show feedback");
 			// 3. let's build three HashMap with (publishedItemId, publishedItem),
 			// (publishedItemTextId, publishedItem), (publishedAnswerId,
@@ -527,52 +534,6 @@ public class SubmitToGradingActionListener implements ActionListener {
 		return s.prepareEMIItemHash(publishedAssessment);
 	}
 
-	private HashSet<ItemGradingData> getUpdateItemGradingSet(Set oldItemGradingSet, Set<ItemGradingData> newItemGradingSet,
-															 Map<Long, ItemDataIfc> calcQuestionMap, Map<Long, ItemDataIfc> imagQuestionMap,
-															 Map<Long, ItemDataIfc> emiMap, AssessmentGradingData adata) {
-		log.debug("Submitforgrading: oldItemGradingSet.size = {}", oldItemGradingSet.size());
-		log.debug("Submitforgrading: newItemGradingSet.size = {}", newItemGradingSet.size());
-		HashSet<ItemGradingData> updateItemGradingSet = new HashSet<>();
-		Iterator iter = oldItemGradingSet.iterator();
-		Map<Long, ItemGradingData> map = new HashMap<>();
-		while (iter.hasNext()) { // create a map with old itemGrading
-			ItemGradingData item = (ItemGradingData) iter.next();
-			map.put(item.getItemGradingId(), item);
-		}
-
-		// go through new itemGrading
-		Iterator<ItemGradingData> iter1 = newItemGradingSet.iterator();
-		while (iter1.hasNext()) {
-			ItemGradingData newItem = iter1.next();
-			ItemGradingData oldItem = map.get(newItem.getItemGradingId());
-			if (oldItem != null) {
-			    if (!oldItem.equals(newItem) || 
-			    // Check for presence of old data in the EMI, calcQuestion and imagQuestion maps.
-			    // FIB, NR, and MCMR maps are not checked; checking them for previous data can cause updates when only the date has changed.
-			    // The above check (!oldItem.equals(newItem) suffices for checking new data against these question types. See SAK-39928 for more details.
-			            emiMap.get(oldItem.getPublishedItemId()) != null
-			            || calcQuestionMap.get(oldItem.getPublishedItemId())!=null
-						|| imagQuestionMap.get(oldItem.getPublishedItemId()) != null) {
-			        String newAnswerText = newItem.getAnswerText();
-			        oldItem.setReview(newItem.getReview());
-			        oldItem.setPublishedAnswerId(newItem.getPublishedAnswerId());
-			        String newRationale = TextFormat.convertPlaintextToFormattedTextNoHighUnicode(newItem.getRationale());
-			        oldItem.setRationale(newRationale);
-			        oldItem.setAnswerText(newAnswerText);
-			        oldItem.setSubmittedDate(new Date());
-			        oldItem.setAutoScore(newItem.getAutoScore());
-			        oldItem.setOverrideScore(newItem.getOverrideScore());
-			        oldItem.setAttemptDate(newItem.getAttemptDate());
-			        updateItemGradingSet.add(oldItem);
-			    }
-			} else { // itemGrading from new set doesn't exist, add to set in this case a new item should always have the grading ID set to null
-				newItem.setItemGradingId(null);
-				newItem.setAgentId(adata.getAgentId());
-				updateItemGradingSet.add(newItem);
-			}
-		}
-		return updateItemGradingSet;
-	}
 
 	/**
 	 * Make a new AssessmentGradingData object for delivery

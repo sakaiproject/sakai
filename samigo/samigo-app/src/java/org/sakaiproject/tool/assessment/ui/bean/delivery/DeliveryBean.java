@@ -86,6 +86,7 @@ import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.sakaiproject.tool.assessment.services.DataException;
 import org.sakaiproject.tool.assessment.services.FinFormatException;
 import org.sakaiproject.tool.assessment.services.GradingService;
+import org.sakaiproject.tool.assessment.services.GradingService.TimedAttemptClosedException;
 import org.sakaiproject.tool.assessment.services.SaLengthException;
 import org.sakaiproject.tool.assessment.services.assessment.EventLogService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
@@ -842,10 +843,12 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 	  
 	  SessionUtil.setSessionTimeout(FacesContext.getCurrentInstance(), this, false);
 
-	  // Sync time and write it to the DB
+	  // Timed submission persists the elapsed time with the answers and score.
 	  syncTimeElapsedWithServer();
 	  GradingService gradingService = new GradingService();
-	  gradingService.saveOrUpdateAssessmentGradingOnly(adata);
+	  if (!isHasTimeLimit()) {
+		  gradingService.saveOrUpdateAssessmentGradingOnly(adata);
+	  }
 	  log.debug("submitForGrade: aid={}, timeElapsed={}, forGrade={}", adata.getAssessmentGradingId(), adata.getTimeElapsed(), adata.getForGrade());
 	  
 	  SubmitToGradingActionListener listener = new SubmitToGradingActionListener();
@@ -856,6 +859,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
     } catch (FinFormatException | SaLengthException e) {
       log.debug(e.getMessage());
       return "takeAssessment";
+    } catch (TimedAttemptClosedException e) {
+      return "assessmentHasBeenSubmitted";
     } catch (DataException e) {
       log.error(e.getMessage());
       return "discrepancyInData";
@@ -863,7 +868,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 	  
 	  // We don't need to call completeItemGradingData to create new ItemGradingData for linear access
 	  // because each ItemGradingData is created when it is viewed/answered 
-	  if (!"1".equals(navigation)) {
+	  if (!"1".equals(navigation) && !isHasTimeLimit()) {
 		  gradingService.completeItemGradingData(adata);
 	  }
 
@@ -1015,6 +1020,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
       } catch (FinFormatException | SaLengthException e) {
         log.debug(e.getMessage());
         return "takeAssessment";
+      } catch (TimedAttemptClosedException e) {
+        return "assessmentHasBeenSubmitted";
       } catch (DataException e) {
         log.error(e.getMessage());
         return "discrepancyInData";
@@ -1054,6 +1061,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
       } catch (FinFormatException | SaLengthException e) {
         log.debug(e.getMessage());
         return "takeAssessment";
+      } catch (TimedAttemptClosedException e) {
+        return "assessmentHasBeenSubmitted";
       } catch (DataException e) {
         log.error(e.getMessage());
         return "discrepancyInData";
@@ -2040,7 +2049,11 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 		    	int timeElapsed  = Math.round((new Date().getTime() - adata.getAttemptDate().getTime())/1000.0f);
 		        adata.setTimeElapsed(timeElapsed);
 		        GradingService gradingService = new GradingService();
-		        gradingService.saveOrUpdateAssessmentGradingOnly(adata);
+		        if (isHasTimeLimit()) {
+		          gradingService.updateTimedAttemptElapsedTime(adata.getAssessmentGradingId(), timeElapsed);
+		        } else {
+		          gradingService.saveOrUpdateAssessmentGradingOnly(adata);
+		        }
 		        setTimeElapse(adata.getTimeElapsed().toString());
 		    }
 	  }
