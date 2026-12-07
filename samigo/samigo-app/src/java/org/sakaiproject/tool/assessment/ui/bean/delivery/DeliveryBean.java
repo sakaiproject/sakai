@@ -859,11 +859,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
     } catch (FinFormatException | SaLengthException e) {
       log.debug(e.getMessage());
       return "takeAssessment";
-    } catch (TimedAttemptClosedException e) {
-      return "assessmentHasBeenSubmitted";
     } catch (DataException e) {
-      log.error(e.getMessage());
-      return "discrepancyInData";
+      return handleGradingDataException(e);
     }
 	  
 	  // We don't need to call completeItemGradingData to create new ItemGradingData for linear access
@@ -1020,11 +1017,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
       } catch (FinFormatException | SaLengthException e) {
         log.debug(e.getMessage());
         return "takeAssessment";
-      } catch (TimedAttemptClosedException e) {
-        return "assessmentHasBeenSubmitted";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
 	  }
 
@@ -1061,11 +1055,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
       } catch (FinFormatException | SaLengthException e) {
         log.debug(e.getMessage());
         return "takeAssessment";
-      } catch (TimedAttemptClosedException e) {
-        return "assessmentHasBeenSubmitted";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
 	  }
 	  
@@ -1105,8 +1096,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
     }
     
@@ -1163,8 +1153,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
     }
 
@@ -1225,8 +1214,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
     }
 
@@ -1281,8 +1269,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
           log.debug(e.getMessage());
           return "takeAssessment";
         } catch (DataException e) {
-          log.error(e.getMessage());
-          return "discrepancyInData";
+          return handleGradingDataException(e);
         }
       }
       DeliveryActionListener l2 = new DeliveryActionListener();
@@ -1343,8 +1330,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
     }
     
@@ -2668,7 +2654,15 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 		  return !this.getPublishedAssessment().getAssessmentAccessControl().getTimeLimit().equals(0);
 	  }
 	  
-	  public String cleanRadioButton() {
+  private String handleGradingDataException(DataException exception) {
+    if (exception instanceof TimedAttemptClosedException) {
+      return "assessmentHasBeenSubmitted";
+    }
+    log.error(exception.getMessage());
+    return "discrepancyInData";
+  }
+
+  public String cleanRadioButton() {
 
 		  // We get the id of the question
 		  String radioId = (String) FacesContext.getCurrentInstance().getExternalContext().getRequestParameterMap().get("radioId");
@@ -2737,7 +2731,17 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         }
 
         if (!toDelete.isEmpty()) {
-            gradingService.deleteAll(toDelete);
+            if (isHasTimeLimit() && adata != null) {
+                try {
+                    AssessmentGradingData updated = gradingService.clearTimedAttemptItems(adata.getAssessmentGradingId(), toDelete);
+                    adata.setTotalAutoScore(updated.getTotalAutoScore());
+                    adata.setFinalScore(updated.getFinalScore());
+                } catch (DataException e) {
+                    return handleGradingDataException(e);
+                }
+            } else {
+                gradingService.deleteAll(toDelete);
+            }
             if (adata != null) {
                 Set<ItemGradingData> itemGradingSet = adata.getItemGradingSet();
                 if (itemGradingSet != null) {
@@ -2755,8 +2759,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 	  }
 	  
 	  public String cleanAndSaveRadioButton(){
-		  cleanRadioButton();
-		  return saveWork();
+		  String outcome = cleanRadioButton();
+		  return "takeAssessment".equals(outcome) ? saveWork() : outcome;
 	  }
 
 	  public int getAutoSaveRepeatMilliseconds() {

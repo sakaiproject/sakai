@@ -1319,17 +1319,10 @@ public class GradingService
 
       // save#2: now, we need to get the full set so we can calculate the total score accumulate for the
       // whole assessment.
-      Set fullItemGradingSet = timedDelivery
+      Set<ItemGradingData> fullItemGradingSet = timedDelivery
           ? queries.findItemGradings(data.getAssessmentGradingId())
           : getItemGradingSet(data.getAssessmentGradingId().toString());
-      double totalAutoScore = getTotalAutoScore(fullItemGradingSet);
-      data.setTotalAutoScore(totalAutoScore);
-     
-      if (Double.compare((totalAutoScore + data.getTotalOverrideScore()), Double.valueOf("0"))<0){
-    	  data.setFinalScore( Double.valueOf("0"));
-      }else{
-    	  data.setFinalScore(totalAutoScore + data.getTotalOverrideScore());
-      }
+      updateAttemptTotals(data, fullItemGradingSet);
       log.debug("****x6. "+(new Date()).getTime());
     } catch (GradebookServiceException ge) {
       log.error(ge.getMessage(), ge);
@@ -1343,9 +1336,16 @@ public class GradingService
     return true;
   }
 
-  private double getTotalAutoScore(Set itemGradingSet){
+  private void updateAttemptTotals(AssessmentGradingData attempt, Set<ItemGradingData> items) {
+    double totalAutoScore = getTotalAutoScore(items);
+    double totalOverrideScore = Optional.ofNullable(attempt.getTotalOverrideScore()).orElse(0d);
+    attempt.setTotalAutoScore(totalAutoScore);
+    attempt.setFinalScore(Math.max(0d, totalAutoScore + totalOverrideScore));
+  }
+
+  private double getTotalAutoScore(Set<ItemGradingData> itemGradingSet){
     BigDecimal totalAutoScore = BigDecimal.ZERO;
-    for(ItemGradingData itemGradingData : (Set<ItemGradingData>) itemGradingSet){
+    for(ItemGradingData itemGradingData : itemGradingSet){
         if (itemGradingData.getAutoScore()!=null){
             totalAutoScore = totalAutoScore.add(new BigDecimal(itemGradingData.getAutoScore()));
         }
@@ -4150,6 +4150,19 @@ Here are the definition and 12 cases I came up with (lydia, 01/2006):
       removeUnsubmittedAssessmentGradingData(saved);
     }
     return saved;
+  }
+
+  public AssessmentGradingData clearTimedAttemptItems(Long attemptId, Set<ItemGradingData> items) {
+    AssessmentGradingFacadeQueriesAPI queries = PersistenceService.getInstance().getAssessmentGradingFacadeQueries();
+    return attemptTransaction().execute(transaction -> {
+      AssessmentGradingData attempt = lockOpenAttempt(attemptId);
+      if (attempt == null) {
+        throw new TimedAttemptClosedException(attemptId);
+      }
+      queries.removeAttemptItems(attemptId, items);
+      updateAttemptTotals(attempt, queries.findItemGradings(attemptId));
+      return attempt;
+    });
   }
 
   public Optional<AssessmentGradingData> submitTimedAssessment(
