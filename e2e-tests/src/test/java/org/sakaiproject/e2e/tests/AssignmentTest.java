@@ -25,8 +25,10 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.options.SelectOption;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -289,6 +291,36 @@ class AssignmentTest extends SakaiUiTestBase {
 
         goToAssignmentsList();
         assertThat(page.locator("body")).containsText(nonElectronicTitle);
+    }
+
+    @Test
+    void studentCanSubmitASingleUploadedFile() {
+        String courseUrl = ensureCourseUrl();
+        String title = "Single-file assignment " + sakai.randomId();
+        sakai.addMemberToSite(courseUrl, "student0011", "Student");
+        sakai.gotoPath(courseUrl);
+        sakai.toolClick("Assignments");
+        goToAssignmentsList();
+        openAddAssignmentForm();
+        page.locator("#new_assignment_title").fill(title);
+        page.locator("#subType").selectOption(new SelectOption().setLabel("Single Uploaded File only"));
+        page.locator("#gradeAssignment").uncheck();
+        fillAssignmentInstructions("<p>Upload one file.</p>");
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Post").setExact(true)).click();
+        assertThat(page.locator("#assignments-list")).isVisible();
+
+        sakai.login("student0011");
+        sakai.gotoPath(courseUrl);
+        sakai.toolClick("Assignments");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
+        assertThat(page.locator("#attachmentspanel input[type=file]")).isVisible();
+        page.getByLabel("Choose File:").setInputFiles(new FilePayload(
+            "submission.txt", "text/plain", "My submission".getBytes(StandardCharsets.UTF_8)));
+        assertThat(page.locator("#attachmentspanel").getByRole(AriaRole.LINK,
+            new Locator.GetByRoleOptions().setName("submission.txt").setExact(true))).isVisible();
+        page.locator("#confirm").click();
+        page.locator("#post").click();
+        assertThat(page.locator("body")).containsText("Submission Confirmation");
     }
 
     @Test
