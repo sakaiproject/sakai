@@ -759,6 +759,29 @@
 				</executions>
 			</plugin>
 			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-antrun-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>patch-ckeditor-find</id>
+						<phase>process-resources</phase>
+						<goals>
+							<goal>run</goal>
+						</goals>
+						<configuration>
+							<target>
+								<!-- SAK-53221: Record the pattern, match case and whole word options
+								     on every find so Replace can detect a stale highlight. -->
+								<replace file="${project.build.directory}/${project.build.finalName}/webjars/ckeditor4/${ckeditor.version}/plugins/find/dialogs/find.js"
+								         encoding="UTF-8" failOnNoReplacements="true"
+								         token="find:function(a,b,c,e,G,t){this.matchRange"
+								         value="find:function(a,b,c,e,G,t){this.hasMatchOptionsChanged(a,b,c);this.matchRange" />
+								</target>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
 				<artifactId>maven-war-plugin</artifactId>
 				<configuration>
 					<warSourceExcludes>

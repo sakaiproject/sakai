@@ -365,6 +365,37 @@ class AnnouncementTest extends SakaiUiTestBase {
         }
     }
 
+    @Test
+    @Order(8)
+    void replaceUsesSearchTermAfterFindingDifferentText() {
+        sakai.login("instructor1");
+        sakai.gotoPath(sakaiUrl);
+        sakai.toolClick("Announcements");
+        ensureViewAll();
+        page.locator(".navIntraTool a").filter(new Locator.FilterOptions().setHasText("Add")).first().click();
+        fillAnnouncementBody("<p>apple banana cherry</p>");
+
+        page.evaluate("() => CKEDITOR.instances.body.execCommand('replace')");
+        Locator dialog = page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Find and Replace"));
+        Locator searchTerm = dialog.getByRole(AriaRole.TEXTBOX, new Locator.GetByRoleOptions().setName("Find what:"));
+        Locator replace = dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Replace").setExact(true));
+        searchTerm.fill("apple");
+        replace.click();
+
+        dialog.getByRole(AriaRole.TAB, new Locator.GetByRoleOptions().setName("Find").setExact(true)).click();
+        searchTerm.fill("banana");
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Find").setExact(true)).click();
+
+        dialog.getByRole(AriaRole.TAB, new Locator.GetByRoleOptions().setName("Replace").setExact(true)).click();
+        searchTerm.fill("apple");
+        dialog.getByLabel("Replace with:").fill("peach");
+        replace.click();
+        Locator body = page.frameLocator("#cke_body iframe").locator("body");
+        assertThat(body).hasText("apple banana cherry");
+        replace.click();
+        assertThat(body).hasText("peach banana cherry");
+    }
+
     private void fillAnnouncementBody(String html) {
         String plainText = html.replaceAll("<[^>]+>", "").trim();
 
