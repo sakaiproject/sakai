@@ -42,6 +42,8 @@ public interface SiteManageService {
      */
     boolean importToolsIntoSiteThread(Site site, List<String> toolIds, Map<String, List<String>> toolsToImport, Map<String, Map<String, List<String>>> toolItemMap, Map<String, Map<String, List<String>>> toolOptions, boolean cleanup);
 
+    boolean importToolsIntoSiteThreadAlternative(final Site site, final List<String> toolIds, final Map<String, List<String>> toolsToImport, Map<String, Map<String, List<String>>> toolItemMap, Map<String, Map<String, List<String>>> toolOptions, final boolean cleanup, final Runnable task);
+
     /**
      * Contains the actual workflow for tools to be imported and their references to be updated
      * @param site        the site

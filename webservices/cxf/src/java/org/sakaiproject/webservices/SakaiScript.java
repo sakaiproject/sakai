@@ -1466,13 +1466,13 @@ public class SakaiScript extends AbstractWebService {
             }
 
             // check description
-            if (description != null) {
+	    if (description != null) {
                 StringBuilder alertMsg = new StringBuilder();
                 description = formattedText.processFormattedText(description, alertMsg);
                 if (description == null) {
                     throw new RuntimeException("Site description markup rejected: " + alertMsg.toString());
                 }
-            }
+	    } 
 
             Site siteEdit = siteService.addSite(newsiteid, site);
             siteEdit.setTitle(title);
@@ -1490,6 +1490,7 @@ public class SakaiScript extends AbstractWebService {
 
         } catch (Exception e) {
             log.error("WS copySite(): " + e.getClass().getName() + " : " + e.getMessage());
+	    e.printStackTrace();
             return e.getClass().getName() + " : " + e.getMessage();
         }
         return "success";
@@ -4282,7 +4283,50 @@ public class SakaiScript extends AbstractWebService {
             @WebParam(name = "sessionid", partName = "sessionid") @QueryParam("sessionid") String sessionid,
             @WebParam(name = "sourcesiteid", partName = "sourcesiteid") @QueryParam("sourcesiteid") String sourcesiteid,
             @WebParam(name = "destinationsiteid", partName = "destinationsiteid") @QueryParam("destinationsiteid") String destinationsiteid) {
+	    return copySiteContentImpl(sessionid, sourcesiteid, destinationsiteid, true, null);
+    }
 
+    /**
+     * Copy the content from a site to another site, but include Forums content which is otherwise skipped by 'copySiteContent'.
+     *
+     * @param sessionid         the id of a valid session
+     * @param sourcesiteid      the id of the source site
+     * @param destinationsiteid the id of the destiny site
+     * @return success or exception message
+     */
+    @WebMethod
+    @Path("/copySiteContentIncludingForums")
+    @Produces("text/plain")
+    @GET
+    public String copySiteContentIncludingForums(
+						 @WebParam(name = "sessionid", partName = "sessionid") @QueryParam("sessionid") String sessionid,
+						 @WebParam(name = "sourcesiteid", partName = "sourcesiteid") @QueryParam("sourcesiteid") String sourcesiteid,
+						 @WebParam(name = "destinationsiteid", partName = "destinationsiteid") @QueryParam("destinationsiteid") String destinationsiteid) {
+	    return copySiteContentImpl(sessionid, sourcesiteid, destinationsiteid, false, null);
+    }
+
+    public String copySiteContentPlus(
+            @WebParam(name = "sessionid", partName = "sessionid") @QueryParam("sessionid") String sessionid,
+            @WebParam(name = "sourcesiteid", partName = "sourcesiteid") @QueryParam("sourcesiteid") String sourcesiteid,
+            @WebParam(name = "destinationsiteid", partName = "destinationsiteid") @QueryParam("destinationsiteid") String destinationsiteid,
+            @WebParam(name = "description", partName = "description") @QueryParam("description") String description,
+	    String pageId, String toolId, String siteTitle)
+	{
+	    Runnable task = () -> {
+
+		    try {
+			    changeSiteDescription(sessionid, destinationsiteid, description);
+			    changeWorksiteInformationPanelTitle(sessionid, destinationsiteid, pageId, toolId, siteTitle);
+		    } catch (Exception e) {
+			    e.printStackTrace();
+		    }
+	    };
+
+	    return copySiteContentImpl(sessionid, sourcesiteid, destinationsiteid, true, task);
+    }
+
+    private String copySiteContentImpl(String sessionid, String sourcesiteid, String destinationsiteid,
+				       boolean skipForums, Runnable task) {
         Session session = establishSession(sessionid);
 
         try {
@@ -4306,7 +4350,6 @@ public class SakaiScript extends AbstractWebService {
             List<SitePage> pages = sourceSite.getPages();
             Map<String, List<String>> toolsToImport = new HashMap<>();
             for (SitePage page : pages) {
-
                 //get tools in page
                 List<ToolConfiguration> tools = page.getTools();
                 boolean includePage = true;
@@ -4329,14 +4372,41 @@ public class SakaiScript extends AbstractWebService {
                             break;
                         }
                     }
-                    toolsToImport.put(toolConfig.getToolId(), Arrays.asList(new String[]{sourcesiteid}));
+
+		    // Skip the following tools so that the copying process does not
+                    // distort what was already copied when creating the site from the template
+		    String toolToAlwaysSkip = "sakai.iframe";
+		    String[] toolsToSkip = {"sakai.forums", toolToAlwaysSkip};
+                    if (skipForums) {
+			    boolean skipTool = false;
+			    for (String str : toolsToSkip) {
+				    if (str.equals(toolConfig.getToolId())) {
+					    skipTool = true;
+					    break;
+				    }
+			    }
+			    if (! skipTool) {
+				    toolsToImport.put(toolConfig.getToolId(), Arrays.asList(new String[]{sourcesiteid}));
+			    }
+                    }
+                    else {
+			    if (! toolToAlwaysSkip.matches(toolConfig.getToolId())) {
+				    toolsToImport.put(toolConfig.getToolId(), Arrays.asList(new String[]{sourcesiteid}));
+			    }
+                    }
+
                 }
             }
 
-            siteManageService.importToolsIntoSiteThread(site, new ArrayList<>(), toolsToImport, new HashMap<>(), new HashMap<>(), true);
+            if (task == null) {
+		siteManageService.importToolsIntoSiteThread(site,  new ArrayList<>(), toolsToImport, new HashMap<>(), new HashMap<>(), true);
+	    }
+	    else {
+		siteManageService.importToolsIntoSiteThreadAlternative(site, new ArrayList<>(), toolsToImport, new HashMap<>(), new HashMap<>(), true, task);
+	    }
 
         } catch (Exception e) {
-            log.error("WS copySiteContent(): " + e.getClass().getName() + " : " + e.getMessage(), e);
+            log.error("WS copySiteContentImpl(): " + e.getClass().getName() + " : " + e.getMessage(), e);
             return e.getClass().getName() + " : " + e.getMessage();
         }
         return "success";
@@ -5049,6 +5119,7 @@ public class SakaiScript extends AbstractWebService {
 
     }
 
+
     @WebMethod
     @Path("/archiveSite")
     @Produces("text/plain")
@@ -5084,5 +5155,1000 @@ public class SakaiScript extends AbstractWebService {
 
         return "success";
     }
+
+    /******************************/
+    /** Begin PLU Custom Methods **/
+    /******************************/
+
+    /**
+     * Add member to specified worksite group
+     *
+     * @param       sessionid       the id of a valid session
+     * @param       siteid          the id of the site that the group is in
+     * @param       groupid         the id of the group you want to add the user to
+     * @param       eid_list        comma-separated list of eid's for members to add
+     * @return      'success'       if successful/exception
+     *
+     * TODO: This is not returning false if it fails (ie if user isn't in site to begin with). SAK-15334
+     */
+    public String addListOfMembersToGroup( String sessionid, String siteid, String groupid, String eid_list )
+    {
+	Session session = establishSession(sessionid);
+        try
+	    {
+                Site site = siteService.getSite(siteid);
+                Group group = site.getGroup(groupid);
+                if ( group == null )
+		    throw new Exception("Could not find group with ID '" + groupid + "'.");
+
+		/* SAKAITWTR-237: Need resiliency regarding locked groups */
+		// TODO: Ascertain if this check which worked for 12.x has a more recent alternative 
+		/*		if (group.isLocked()) 
+				return "failure"; */
+
+                List<String> lEid = Arrays.asList(eid_list.split("\\s*,\\s*"));
+
+                for (String eid : lEid) {
+		    eid = eid.trim();
+		    // Check if user exists in Sakai.
+		    String userid = getInternalUserId(sessionid, eid);
+		    if (userid == "")
+			throw new Exception("No user defined in Sakai with eid '" + eid + "'.");
+		    Role r = site.getUserRole(userid);
+		    Member m = site.getMember(userid);
+		    group.addMember(userid, r != null ? r.getId() : "", m != null ? m.isActive() : true,    false);
+                }
+                siteService.save(site);
+	    }
+        catch (Exception e)
+	    {
+                String msg = "WS addMemberToGroup(): " + e.getClass().getName() + " : " + e.getMessage();
+                log.error(msg);
+                return msg;
+	    }
+        return "success";
+    }
+
+    /**
+     * Gets the user ID for a given eid.
+     *
+     * @param       sessionid       the sessionid of a valid session for a super user or the sessionid for the user making the request for their own user ID
+     * @param       eid                     the login username (ie jsmith26) of the user you want the user ID for
+     * @return                              the user ID (generally a UUID) for the user specified or an empty string ""
+     * @throws      Exception       if not a super user and the eid supplied does not match the eid of the session, if user does not exist
+     *
+     */
+    public String getInternalUserId(String sessionid, String eid) throws Exception
+    {
+        Session session = establishSession(sessionid);
+
+        //if eids don't match and we aren't a super user, abort
+        if(!StringUtils.equals(eid, session.getUserEid()) && !securityService.isSuperUser(session.getUserId())) {
+	    log.warn("WS getUserId(): Permission denied. Restricted to super users or own user.");
+	    //throw new AxisFault("WS getUserId(): Permission denied. Restricted to super users or own user.");
+	    throw new Exception("WS getUserId(): Permission denied. Restricted to super users or own user.");
+        }
+
+        try {
+	    log.warn("WS getInternalUserId called for '" + eid + "', returning '" + userDirectoryService.getUserId(eid) + "'.");
+	    return userDirectoryService.getUserId(eid);
+        } catch (Exception e) {
+	    log.warn("WS getInternalUserId() failed for user: " + eid);
+	    return "";
+        }
+    }
+
+    /**
+     * Add a comma-separated string of users to a site with a given role
+     *
+     * @param      sessionid       the id of a valid session
+     * @param      siteid          the id of the site to add the user to
+     * @param      eid_list        comma-separated list of login usernames (e.g., "jsmith26,hornersa") you want to add to the site
+     * @param      roleid          the id of the role to to give the user in the site
+     * @return                             success or exception message
+     *
+     * TODO: fix for if the role doesn't exist in the site, it is still returning success - SAK-15334
+     */
+    public String addListOfMembersToSiteWithRole(String sessionid, String siteid, String eid_list, String roleid) throws Exception
+    {
+        Session session = establishSession(sessionid);
+
+        try {
+	    Site site = siteService.getSite(siteid);
+	    List<String> lEid = Arrays.asList(eid_list.split("\\s*,\\s*"));
+
+	    for (String eid : lEid) {
+		eid = eid.trim();
+		// Check if user exists in Sakai.
+		if (! checkForUser(sessionid, eid))
+		    throw new Exception("No user defined in Sakai with eid '" + eid + "'.");
+		String userid = userDirectoryService.getUserByEid(eid).getId();
+		site.addMember(userid,roleid,true,false);
+	    }
+	    siteService.save(site);
+        }
+        catch (Exception e) {
+	    log.error("WS addListOfMembersToSiteWithRole(): " + e.getClass().getName() + " : " + e.getMessage());
+	    return e.getClass().getName() + " : " + e.getMessage();
+        }
+        return "success";
+    }
+
+    /**
+     * Get all members (both within and without groups) associated with a site
+     *
+     * @param      sessionid       the id of a valid session
+     * @param      siteid          the id of the site to add the user to
+     * @return                             XML string of members
+     *
+     */
+    public String getSiteMembership(String sessionid, String siteid) throws Exception
+    {
+        Session session = establishSession(sessionid);
+
+        try {
+	    Set<String> membershipInGroups = new HashSet<String>(); // Used to tally which members are in groups
+	    Site site = siteService.getSite(siteid);
+
+	    Document dom = Xml.createDocument();
+	    Node list = dom.createElement("list");
+	    dom.appendChild(list);
+
+	    for (Iterator itrGroup = site.getGroups().iterator(); itrGroup.hasNext();) {
+		Group group = (Group) itrGroup.next();
+
+		Node groupNode = dom.createElement("group");
+
+		Node groupId = dom.createElement("id");
+		groupId.appendChild(dom.createTextNode(group.getId()));
+
+		Node groupTitle = dom.createElement("title");
+		groupTitle.appendChild(dom.createTextNode(group.getTitle()));
+
+		Node groupDesc = dom.createElement("description");
+		groupDesc.appendChild(dom.createTextNode(group.getDescription()));
+
+		groupNode.appendChild(groupId);
+		groupNode.appendChild(groupTitle);
+		groupNode.appendChild(groupDesc);
+
+		Set<Member> groupMembers = group.getMembers();
+		if (groupMembers != null && ! groupMembers.isEmpty()) {
+		    Node membershipNode = dom.createElement("membership");
+		    for (Iterator itrMember = groupMembers.iterator(); itrMember.hasNext();) {
+			Member member = (Member) itrMember.next();
+			membershipInGroups.add(member.getUserId());
+			membershipNode.appendChild(createMemberNode(dom, member));
+		    }
+		    groupNode.appendChild(membershipNode);
+		}
+
+		list.appendChild(groupNode);
+	    }
+
+	    for (Iterator itrAllMembers = site.getMembers().iterator(); itrAllMembers.hasNext();) {
+		Member member = (Member) itrAllMembers.next();
+		if (! membershipInGroups.contains(member.getUserId())) {
+		    Node memberNode = createMemberNode(dom, member);
+		    list.appendChild(memberNode);
+		}
+	    }
+
+	    return Xml.writeDocumentToString(dom);
+        }
+        catch (Exception e) {
+	    log.error("WS getSiteMembership(): " + e.getClass().getName() + " : " + e.getMessage());
+	    return e.getClass().getName() + " : " + e.getMessage();
+        }
+    }
+
+    private Node createMemberNode(Document dom, Member member) {
+	Node memberNode = dom.createElement("member");
+
+	Node memberId = dom.createElement("id");
+	memberId.appendChild(dom.createTextNode(member.getUserId()));
+
+	Node memberEid = dom.createElement("eid");
+	memberEid.appendChild(dom.createTextNode(member.getUserEid()));
+
+	Node memberName = dom.createElement("name");
+	memberName.appendChild(dom.createTextNode(member.getUserDisplayId()));
+
+	Node memberRoleId = dom.createElement("roleid");
+	memberRoleId.appendChild(dom.createTextNode(member.getRole().getId()));
+
+	memberNode.appendChild(memberId);
+	memberNode.appendChild(memberEid);
+	memberNode.appendChild(memberRoleId);
+	memberNode.appendChild(memberName);
+
+	return memberNode;
+    }
+
+    /**
+     * Return XML document listing all sites user has read or write access based on their session id.
+     *
+     * @param       sessionid               the session id of a user who's list of sites you want to retrieve
+     * @return                                      xml or an empty list <list/>. The return XML format is below:
+     *<list>
+     *      <item>
+     *              <siteId>!admin</siteId>
+     *              <siteTitle>Administration Workspace</siteTitle>
+     *      </item>
+     *      <item>
+     *              ...
+     *      </item>
+     *      ...
+     *</list>
+     *
+     */
+    public String getAllSites(String sessionid) throws Exception
+    {
+        Session s = establishSession(sessionid);
+
+        try
+	    {
+                //check that ONLY admin is accessing this
+                if(!s.getUserId().equals(userDirectoryService.ADMIN_ID)) {
+		    log.warn("WS getAllSites() failed. Restricted to admin user.");
+		    throw new Exception("WS failed. Restricted to admin user.");
+                }
+
+                List allSites = siteService.getSites(SelectionType.ANY, null, null,
+						     null, SortType.TITLE_ASC, null);
+
+                if (allSites == null || allSites.size() == 0) {
+		    return "<list/>";
+                }
+
+
+                Document dom = Xml.createDocument();
+                Node list = dom.createElement("list");
+                dom.appendChild(list);
+
+                for (Iterator i = allSites.iterator(); i.hasNext();)
+		    {
+			Site site = (Site)i.next();
+                        Node item = dom.createElement("item");
+                        Node siteId = dom.createElement("siteId");
+                        siteId.appendChild( dom.createTextNode(site.getId()) );
+                        Node siteTitle = dom.createElement("siteTitle");
+                        siteTitle.appendChild( dom.createTextNode(site.getTitle()) );
+
+                        item.appendChild(siteId);
+                        item.appendChild(siteTitle);
+                        list.appendChild(item);
+		    }
+
+                return Xml.writeDocumentToString(dom);
+	    }
+        catch (Exception e)
+	    {
+                log.error("WS getSitesUserCanAccess(): " + e.getClass().getName() + " : " + e.getMessage());
+                return "<exception/>";
+	    }
+    }
+
+    public String getAllCourseInstructors(String sessionid) throws Exception
+    {
+        Session s = establishSession(sessionid);
+
+        try
+	    {
+                //check that ONLY admin is accessing this
+                if(!s.getUserId().equals(userDirectoryService.ADMIN_ID)) {
+		    log.warn("WS getAllCourseInstructors() failed. Restricted to admin user.");
+		    throw new Exception("WS failed. Restricted to admin user.");
+                }
+
+                List allCourseSites = siteService.getSites(SelectionType.ANY, "course", null,
+							   null, SortType.TITLE_ASC, null);
+
+                if (allCourseSites == null || allCourseSites.size() == 0) {
+		    return "<list/>";
+                }
+
+                Document dom = Xml.createDocument();
+                Node list = dom.createElement("list");
+                dom.appendChild(list);
+                HashMap<String, Set<String>> map = new HashMap<String, Set<String>>();
+
+                for (Iterator i = allCourseSites.iterator(); i.hasNext();)
+		    {
+                        Site site = (Site)i.next();
+                        Set<String> instructors_InternalIDs = site.getUsersHasRole("Instructor");
+                        for (Iterator j = instructors_InternalIDs.iterator(); j.hasNext();)
+			    {
+                                String userID = (String) j.next();
+                                if (! map.containsKey(userID))
+				    {
+                                        Set<String> setOfSites = new HashSet<String>();
+                                        setOfSites.add(site.getId());
+                                        map.put(userID, setOfSites);
+				    }
+                                else
+				    {
+                                        Set<String> setOfSites = (Set<String>) map.get(userID);
+                                        setOfSites.add(site.getId());
+				    }
+			    }
+		    }
+                for (Iterator k = map.keySet().iterator(); k.hasNext();)
+		    {
+                        String userID = (String) k.next();
+                        Set<String> setOfSites = (Set<String>) map.get(userID);
+                        String eid = null;
+                        try {
+			    eid = userDirectoryService.getUser(userID).getEid();
+                        }
+                        catch (UserNotDefinedException e) {
+			    log.warn("An invalid internal user id for an instructor '" + userID + "' is associated with the following sites: " + setOfSites.toString() + ".");
+			    e.printStackTrace();
+			    continue;
+                        }
+                        Node item = dom.createElement("item");
+                        Node instructorId = dom.createElement("eid");
+                        instructorId.appendChild( dom.createTextNode(eid) );
+
+                        Node sites = dom.createElement("sites");
+                        sites.appendChild(dom.createTextNode(setOfSites.toString()));
+
+                        item.appendChild(instructorId);
+                        item.appendChild(sites);
+                        list.appendChild(item);
+		    }
+                return Xml.writeDocumentToString(dom);
+	    }
+        catch (Exception e)
+	    {
+                log.error("WS getAllCourseInstructors(): " + e.getClass().getName() + " : " + e.getMessage());
+                e.printStackTrace();
+                return "<exception/>";
+	    }
+    }
+
+    /**
+     * Change the short description of a site
+     *
+     * @param       sessionid               the id of a valid session
+     * @param       siteid                  the id of the site you want to change the title of
+     * @param       shortDescription        the new description
+     * @return                              success or string containing error
+     * @throws      Exception
+     *
+     */
+    /*    public String changeSiteShortDescription( String sessionid, String siteid, String shortDescription) throws Exception
+    {
+        Session session = establishSession(sessionid);
+
+        try {
+
+	    Site siteEdit = null;
+	        siteEdit = siteService.getSite(siteid);
+		    siteEdit.setShortDescription(shortDescription);
+		        siteService.save(siteEdit);
+
+        }
+        catch (Exception e) {
+	    log.error("WS changeSiteShortDescription(): " + e.getClass().getName() + " : " + e.getMessage());
+	        return e.getClass().getName() + " : " + e.getMessage();
+        }
+        return "success";
+	}*/
+
+    /**
+     * Removes a member from a group in a given site
+     *
+     * @param       sessionid       the id of a valid session
+     * @param       siteid          the id of the site you want to remove the user from
+     * @param       eid                     the enterprise id of the user that you want to remove from site
+     * @param       groupid         the id of the group
+     * @return                              success or string containing error
+     * @throws      Exception
+     *
+     */
+    public String removeMemberFromGroup(String sessionid, String siteid, String eid, String groupid) throws Exception {
+
+	Session session = establishSession(sessionid);
+
+	try {
+	    Site site = siteService.getSite(siteid);
+	    String userid = userDirectoryService.getUserByEid(eid).getId();
+	    Group group = site.getGroup(groupid);
+	    group.removeMember(userid);
+	    siteService.save(site);
+	} catch (Exception e) {
+	    log.error("WS removeMemberFromGroup(): " + e.getClass().getName() + " : " + e.getMessage());
+	    return e.getClass().getName() + " : " + e.getMessage();
+	}
+	return "success";
+    }
+
+    /**
+     * Removes a group from a given site
+     *
+     * @param       sessionid       the id of a valid session
+     * @param       siteid          the id of the site you want to remove the group from
+     * @param       groupid         the id of the group
+     * @return                              success or string containing error
+     * @throws      Exception
+     *
+     */
+    public String removeGroupFromSite(String sessionid, String siteid, String groupid) throws Exception {
+
+	Session session = establishSession(sessionid);
+
+	try {
+	    Site site = siteService.getSite(siteid);
+	    Group group = site.getGroup(groupid);
+	    site.removeGroup(group);
+	    siteService.save(site);
+	} catch (Exception e) {
+	    log.error("WS removeGroupFromSite(): " + e.getClass().getName() + " : " + e.getMessage());
+	    return e.getClass().getName() + " : " + e.getMessage();
+	}
+	return "success";
+    }
+
+    /**
+     * Gets the site ID for a given tool ID. Useful for identifying a site from an bug report email
+     * which usually provides the ID for the tool, but not the site in which an exceeption occurred.
+     *
+     * @param       sessionid       the sessionid of a valid session for a super user
+     * @param       tooid           a tool ID for a tool used on a particular site
+     * @return                              the site ID containing the tool in question. Otherwise, returns null.
+     * @throws      Exception       if not a super user
+     *
+     */
+
+    public String getSiteIdFromToolId(String sessionid, String toolid) throws Exception
+    {
+        String siteid = null;
+        Session s = establishSession(sessionid);
+
+        try
+	    {
+                //check that ONLY admin is accessing this
+                if(!s.getUserId().equals(userDirectoryService.ADMIN_ID)) {
+		    log.warn("WS getAllSites() failed. Restricted to admin user.");
+		    throw new Exception("WS failed. Restricted to admin user.");
+                }
+                ToolConfiguration toolConfig = siteService.findTool(toolid);
+                String toolTitle = toolConfig.getTitle();
+                siteid = toolConfig.getContainingPage().getSiteId();
+                siteid += " [Tool Title: '" + toolTitle + "'; Tool: '" + toolConfig.getTool().getId() + "']";
+	    }
+        catch (Exception e)
+	    {
+                log.error("WS getSiteIdFromToolId(): " + e.getClass().getName() + " : " + e.getMessage());
+	    }
+
+        return siteid;
+    }
+
+    /*    public String addTurningPointCloudToSite(String sessionid, String ltiId, String siteId) throws Exception
+    {
+        String result = null;
+        Session s = establishSession(sessionid);
+
+        try {
+            //check that ONLY super user's are accessing this
+            if(! securityService.isSuperUser(s.getUserId())) {
+                String msg = "WS addTurningPointCloudToSite: Permission denied. Restricted to super users.";
+                throw new Exception(msg);
+            }
+
+            Site site = siteService.getSite(siteId);
+            String type = site.getType();
+
+            // We cannot add TT tool to non-course sites.
+            if (! type.equalsIgnoreCase("course"))
+                throw new Exception("WS addTurningPointCloudToSite: Must be a course site.");
+
+            // Check TT tool
+            boolean isTurningTechToolPresent = true;
+            String tt_registration = "sakai.turningtool";
+            Collection<ToolConfiguration> col_tt = site.getTools(tt_registration);
+            if ((col_tt == null) || (col_tt.size() == 0))
+                isTurningTechToolPresent = false;
+            else if (col_tt.size() > 1)
+                throw new Exception("WS addTurningPointCloudToSite: More than one Turning Technologies tool present in site.");
+
+            if (! isTurningTechToolPresent) {
+                String tt = "TurningTechnologies";
+                // TODO: Check for failure and throw exception?
+                String r1 = this.addNewPageToSite(sessionid, siteId, tt, 0);
+                String r2 = this.addNewToolToPage(sessionid, siteId, tt, tt, tt_registration, "0,0");
+
+                // Refresh the site object
+                site = siteService.getSite(siteId);
+            }
+
+            // Is tt tool page hidden? - See SitePageEditHanlder.pageVisibilityHelper in site-manage
+            // If visible, then hide this tool because the TT tool is irrelevant to students.
+            col_tt = site.getTools(tt_registration);
+            if (col_tt.size() != 1)
+                throw new Exception("WS addTurningPointCloudToSite: One Turning Technologies tool should now be present in the site.");
+            Iterator<ToolConfiguration> iterator = col_tt.iterator();
+            ToolConfiguration tc = iterator.next();
+            Properties placeConfig = tc.getPlacementConfig();
+            String PORTAL_VISIBLE = "sakai-portal:visible";
+            String visibility = placeConfig.getProperty(PORTAL_VISIBLE);
+
+            if (visibility == null || "true".equalsIgnoreCase(visibility)) {
+                placeConfig.setProperty(PORTAL_VISIBLE, "false");
+                tc.save();
+                siteService.save(site);
+            }
+            // Check if TPC external tool exists in site
+            String tpc_title = "Turning Account";
+            boolean isTurningPointCloudToolPresent = false;
+            Collection<ToolConfiguration> col_tpc = site.getTools("sakai.web.168");
+            if (! (col_tpc == null || col_tt.size() == 0)) {
+                Iterator<ToolConfiguration> itr = col_tpc.iterator();
+                while (itr.hasNext()) {
+                    tc = itr.next();
+                    if (tpc_title.equals(tc.getTitle())) {
+                        isTurningPointCloudToolPresent = true;
+                        break;
+                    }
+                }
+            }
+
+            if (! isTurningPointCloudToolPresent) {
+                // Add TPC tool from the admin External Tools helper
+                Properties prop = new Properties();
+                prop.setProperty("tool_id", ltiId);
+                prop.setProperty("SITE_ID", siteId);
+
+		LTIService ltiService = (LTIService) ComponentManager.get(LTIService.class.getName());
+                Object retval = ltiService.insertToolContent(null, ltiId, prop, "!admin");
+                if (retval instanceof String) {
+                    return "ERROR: " + (String) retval;
+                }
+
+                String id = ((Long) retval).toString();
+                //SAK-32360 ltiservice always requires siteID
+		retval = ltiService.insertToolSiteLink(id, tpc_title, siteId);
+            }
+
+            // TODO: Check if ltiTool already has been mapped to this site.
+            // (i.e., look for tool_id, SITE_ID entry in lti_content)
+
+            result = "Success";
+        }
+        catch (Exception e)
+	    {
+                e.printStackTrace();
+                log.error("WS addTurningPointCloudToSite(): " + e.getClass().getName() + " : " + e.getMessage());
+	    }
+
+        if (result != null)
+            return result;
+        else
+            return "Failed";
+	    } */
+
+    /*    public String archiveSite(String sessionId, String siteId) throws Exception {
+	Session s = establishSession(sessionId);
+
+        if(! securityService.isSuperUser(s.getUserId())) {
+            String msg = "WS archiveSite: Permission denied. Restricted to super users.";
+            throw new Exception(msg);
+        }
+
+	ArchiveService archiveService = (org.sakaiproject.archive.api.ArchiveService) ComponentManager.get(org.sakaiproject.archive.api.ArchiveService.class);
+
+        return archiveService.archive(siteId);
+	} */
+
+
+    /*    public String addInstructorNotesGroupAndImportSite(String sessionId, String siteId, String fileId) throws Exception {
+	return importSiteImpl(sessionId, siteId, fileId, true);
+    }	
+
+    public String importSite(String sessionId, String siteId, String fileId) throws Exception {
+	return importSiteImpl(sessionId, siteId, fileId, false);
+	} */
+
+    /*    private String importSiteImpl(String sessionId, String siteId, String fileId, boolean addInstructorNotesGroup) throws Exception {
+
+	Session s = establishSession(sessionId);
+
+        if(! securityService.isSuperUser(s.getUserId())) {
+            String msg = "WS importSite: Permission denied. Restricted to super users.";
+            throw new Exception(msg);
+        }
+
+	ArchiveService archiveService = (org.sakaiproject.archive.api.ArchiveService) ComponentManager.get(org.sakaiproject.archive.api.ArchiveService.class);
+
+        return archiveService.merge(fileId, siteId, null, addInstructorNotesGroup);
+	} */
+
+    /**
+     * Remove a page from a site
+     *
+     * @param sessionid the id of a valid session
+     * @param siteid    the id of the site to remove the page from
+     * @param pagetitle the title of the page to remove
+     * @return success or exception message
+     * <p/>
+     * TODO: fix for if the page title is blank it removes nothing and is still returning success - SAK-15334\
+     * TODO: fix for ConcurrentModficationException being thrown - SAK-15337. Is this because it removes via pagetitle but can allow multiple page titles of the same name?
+    */
+    @WebMethod
+    @Path("/removePageFromSite")
+    @Produces("text/plain")
+    @GET
+    public String removeSecondPageFromSiteWithTitle (
+				     @WebParam(name = "sessionid", partName = "sessionid") @QueryParam("sessionid") String sessionid,
+				     @WebParam(name = "siteid", partName = "siteid") @QueryParam("siteid") String siteid,
+				     @WebParam(name = "pagetitle", partName = "pagetitle") @QueryParam("pagetitle") String pagetitle) throws Exception {
+        Session session = establishSession(sessionid);
+	if(! securityService.isSuperUser(session.getUserId())) {
+            String msg = "WS removeSecondPageFromSiteWithTitle: Permission denied. Restricted to super users.";
+            throw new Exception(msg);
+        }
+        try {
+	    boolean firstFound = false;
+	    Site siteEdit = null;
+	    siteEdit = siteService.getSite(siteid);
+	    SitePage toRemove = null;
+	    List pageEdits = siteEdit.getPages();
+	    Iterator i = pageEdits.iterator();
+	    while (i.hasNext() && toRemove == null) {
+		SitePage pageEdit = (SitePage) i.next();
+		if (pageEdit.getTitle().equals(pagetitle)) {
+		    if (firstFound) {
+			toRemove = pageEdit;
+		    } else {
+			firstFound = true;
+		    }
+		}
+	    }
+
+	    siteEdit.removePage(toRemove);
+	    siteService.save(siteEdit);
+	    
+	    /*
+            Site siteEdit = null;
+            siteEdit = siteService.getSite(siteid);
+            ArrayList remPages = new ArrayList();
+            List pageEdits = siteEdit.getPages();
+            for (Iterator i = pageEdits.iterator(); i.hasNext(); ) {
+                SitePage pageEdit = (SitePage) i.next();
+                if (pageEdit.getTitle().equals(pagetitle)) {
+                    remPages.add(pageEdit);
+                }
+            }
+
+            for (Iterator i = remPages.iterator(); i.hasNext(); ) {
+                SitePage pageEdit = (SitePage) i.next();
+                siteEdit.removePage(pageEdit);
+            }
+
+            siteService.save(siteEdit);
+	    */
+
+        } catch (Exception e) {
+            log.error("WS removeSecondPageFromSiteWithTitle(): " + e.getClass().getName() + " : " + e.getMessage());
+            return e.getClass().getName() + " : " + e.getMessage();
+        }
+        return "success";
+    }
+
+    public String removeFirstPageFromSiteWithTitle(@WebParam(name = "sessionid", partName = "sessionid") @QueryParam("sessionid") String sessionid,						      @WebParam(name = "siteid", partName = "siteid") @QueryParam("siteid") String siteid,							         @WebParam(name = "pagetitle", partName = "pagetitle") @QueryParam("pagetitle") String pagetitle) throws Exception {
+        Session session = establishSession(sessionid);
+
+        try {
+            Site siteEdit = null;
+            siteEdit = siteService.getSite(siteid);
+            SitePage toRemove = null;
+            List pageEdits = siteEdit.getPages();
+            Iterator i = pageEdits.iterator();
+            while (i.hasNext() && toRemove == null) {
+                SitePage pageEdit = (SitePage) i.next();
+                if (pageEdit.getTitle().equals(pagetitle)) {
+		    toRemove = pageEdit;
+                }
+            }
+
+            siteEdit.removePage(toRemove);
+            siteService.save(siteEdit);
+        } catch (Exception e) {
+            log.error("WS removePageFromSite(): " + e.getClass().getName() + " : " + e.getMessage());
+            return e.getClass().getName() + " : " + e.getMessage();
+        }
+        return "success";
+    }
+    
+    /*    public String postPABanner(String sessionid) throws Exception{
+	Session session = establishSession(sessionid);
+	String returnVal = "";
+	if(! securityService.isSuperUser(session.getUserId())) {
+            String msg = "WS postPABanner: Permission denied. Restricted to super users.";
+            throw new Exception(msg);
+        }
+
+	try {
+	    //Banner b = new Banner(String message, String hosts, boolean active, long startTime, long endTime, String type);
+	    long now = Instant.now().toEpochMilli();
+	    Banner b = new Banner("The system will shut down shortly for maintentance",
+				  null, true,
+				  now, now + 3600000, "high");
+
+	    PASystem paSystem = ComponentManager.get(PASystem.class);
+	    returnVal = paSystem.getBanners().createBanner(b);
+	} catch (Exception e) {
+	    log.error("WS postPABanner: " + e.getClass().getName() + " : " + e.getMessage());
+            return e.getClass().getName() + " : " + e.getMessage();
+	}
+	return returnVal;
+	
+    }
+
+    public String deletePABanner(String sessionid, String uuid) throws Exception{
+	Session session = establishSession(sessionid);
+
+        if(! securityService.isSuperUser(session.getUserId())) {
+            String msg = "WS postPABanner: Permission denied. Restricted to super users.";
+            throw new Exception(msg);
+	}
+
+	try {
+	    PASystem paSystem = ComponentManager.get(PASystem.class);
+	    paSystem.getBanners().deleteBanner(uuid);
+	} catch (Exception e) {
+            log.error("WS postPABanner: " + e.getClass().getName() + " : " + e.getMessage());
+            return e.getClass().getName() + " : " + e.getMessage();
+        }
+        return "success";
+
+	} */
+	/*
+    public String lookupUserByEmail(String sessionid, String email) throws Exception
+    {
+        Session session = establishSession(sessionid);
+
+        try {
+            if(! securityService.isSuperUser(session.getUserId())) {
+                String msg = "WS lookupUserByEmail: Permission denied. Restricted to super users.";
+                throw new Exception(msg);
+            }
+
+            log.warn("UserDirectoryService implemented by: " + userDirectoryService.getClass().getName());
+
+            Collection<User> users = userDirectoryService.findUsersByEmail(email);
+
+            if ((users == null) || (users.isEmpty())) {
+                log.warn("No users found with email address: " + email);
+            }
+            else {
+                for (Iterator<User> i = users.iterator(); i.hasNext();) {
+		    User u = (User) i.next();
+		    log.warn("User '" + u.getEid() + "' found with email address: " + email);
+                }
+            }
+
+        }
+        catch (Exception e) {
+	    log.error("WS lookupUserByEmail: " + e.getClass().getName() + " : " + e.getMessage());
+	    return e.getClass().getName() + " : " + e.getMessage();
+        }
+        return "success";
+    }
+	*/
+    public String changeWorksiteInformationPanelTitle(String sessionid, String siteid, String pageId,
+						      String toolId, String siteTitle) throws Exception
+    {
+	Session session = establishSession(sessionid);
+	
+	try {
+	    if(! securityService.isSuperUser(session.getUserId())) {
+		String msg = "WS changeWorksiteInformationPanelTitle: Permission denied. Restricted to super users.";
+		throw new Exception(msg);
+	    }
+
+	    Site siteEdit = siteService.getSite(siteid);
+
+	    SitePage page = siteEdit.getPage(pageId);
+	    ToolConfiguration toolConfig = page.getTool(toolId);
+
+	    // We're changing "Worksite Information" to the title of the site
+	    toolConfig.setTitle(siteTitle);
+	    siteService.save(siteEdit);
+	}
+	catch (Exception e) {  
+		log.error("WS changeWorksiteInformationPanelTitle: " + e.getClass().getName() + " : " + e.getMessage());
+	 	return e.getClass().getName() + " : " + e.getMessage();
+	}
+	return "success";
+    }
+
+    /** This method is developed at PLU solely for use with the Preview Course in Sakai 12 
+        form, which needs to remove an extra forum for sites copied from the production server                                             
+        to the demo server. The extra forum pre-exists copying content into                                                                
+        the site via a Site Archive xml import.                                                                                            
+    */
+    /*     public String removeExtraForum(String sessionid, String siteid)
+    {
+	String forumsTool = "sakai.forums";
+	Session session = establishSession(sessionid);
+	String result = "failure";
+	
+	try {
+	    if(! securityService.isSuperUser(session.getUserId())) {
+		String msg = "WS removeExtraForums: Permission denied. Restricted to super users.";
+		throw new Exception(msg);
+	    }
+
+	    boolean foundForums = false;
+	    Site site = siteService.getSite(siteid);
+	    String siteTitle = site.getTitle();
+
+	    DiscussionForumService dfs = null;
+	    for (Iterator i = entityManager.getEntityProducers().iterator(); i.hasNext();) {
+    		EntityProducer ep = (EntityProducer) i.next();
+		if (ep instanceof DiscussionForumService) {
+		    dfs = (DiscussionForumService) ep;
+		    break;
+		}
+	    }
+
+	    result = dfs.removeExtraForum(siteid, siteTitle);
+	}
+	catch (Exception e) {  
+		log.error("WS removeExtraForums: " + e.getClass().getName() + " : " + e.getMessage());
+	 	return e.getClass().getName() + " : " + e.getMessage();
+	}
+	return result;
+
+	} */
+
+    /**
+     * This method is to be used only once for updating COLLECTION_CONTENT folder properties 
+     * during the upgrade from Sakai 2.9 to 12 so that the DAV:displayname should be set to "Home" and not "My Workspace".
+     *
+     * This method is coded with the assumption that database queries upstream have been performed
+     * such that this method will be called only for those folders that still have "My Workspace" set for their
+     * DAV:displayname property, which is stored in the database as a binary blob.
+     */
+    public String updateHomeResourcesFolder(String sessionid, String folderid) throws Exception
+    {
+	String home = "Home";
+
+	Session session = establishSession(sessionid);
+	
+	try {
+	    if(! securityService.isSuperUser(session.getUserId())) {
+		String msg = "WS updateHomeResourcesFolder: Permission denied. Restricted to super users.";
+		throw new Exception(msg);
+	    }
+
+	    String propertyName = ResourceProperties.PROP_DISPLAY_NAME;
+	    contentHostingService.addProperty(folderid, propertyName, home);
+	}
+	catch (Exception e) {  
+		log.error("WS updateHomeResourcesFolder: " + e.getClass().getName() + " : " + e.getMessage());
+	 	return e.getClass().getName() + " : " + e.getMessage();
+	}
+	return "success";
+    }
+
+    /*    public String checkQuota(String sessionid, String siteid) throws Exception
+    {
+	Session session = establishSession(sessionid);
+	
+	try {
+	    if(! securityService.isSuperUser(session.getUserId())) {
+		String msg = "WS checkQuota: Permission denied. Restricted to super users.";
+		throw new Exception(msg);
+	    }
+
+	    String collectionId = "/group/" + siteid + "/";
+	    ContentCollection collection = contentHostingService.getCollection(collectionId);
+	    long quota = contentHostingService.getQuota(collection);
+	    long usage = collection.getBodySizeK();
+
+	    Long u = new Long(usage);
+	    log.info("Usage for " + siteid + ": " + u.toString());
+
+	    String result = null;
+
+	    if (quota > 0) {
+		Long up = new Long(usage * 100 / quota);
+		result = up.toString();
+		log.info("Usage percentage for " + siteid + ": " + up.toString());
+	    }
+	    else {
+		result = "99999";
+		log.warn("Usage percentage for " + siteid + " is UNLIMITED!!!");
+	    }
+	    
+	    return result;
+		
+	}
+	catch (Exception e) {  
+		log.error("WS checkQuota: " + e.getClass().getName() + " : " + e.getMessage());
+	 	return e.getClass().getName() + " : " + e.getMessage();
+	}
+
+	} */
+
+    public String getUserSessionStats(String sessionid) throws Exception
+    {
+	Session session = establishSession(sessionid);
+	
+	try {
+	    if(! securityService.isSuperUser(session.getUserId())) {
+		String msg = "WS getUserSessionStats: Permission denied. Restricted to super users.";
+		throw new Exception(msg);
+	    }
+
+	    StringBuffer result = new StringBuffer();
+
+	    Map<String,List<UsageSession>> sessionsByServer = 
+		org.sakaiproject.event.cover.UsageSessionService.getOpenSessionsByServer();
+	    
+	    int total = 0;
+	    Iterator<Map.Entry<String,List<UsageSession>>> itr = sessionsByServer.entrySet().iterator();
+	    while (itr.hasNext()) {
+		Map.Entry<String,List<UsageSession>> entry = itr.next();
+		result.append("Server name: " + entry.getKey() + "; ");
+		List<UsageSession> val = entry.getValue();
+		int numUsers = val.size();
+		total += numUsers;
+		result.append("Number of sessions: " + Integer.toString(numUsers) + "; ");
+	    }
+	    result.append("Total: " + Integer.toString(total));
+
+	    String stat = result.toString();
+	    log.info(stat);
+
+	    return stat;
+		
+	}
+	catch (Exception e) {  
+		log.error("WS getUserSessionStats: " + e.getClass().getName() + " : " + e.getMessage());
+	 	return e.getClass().getName() + " : " + e.getMessage();
+	}
+
+    }
+
+    public String testUserDirectoryService(String sessionid) throws Exception
+    {
+        Session session = establishSession(sessionid);
+
+        try {
+            if(! securityService.isSuperUser(session.getUserId())) {
+                String msg = "WS testUserDirectoryService: Permission denied. Restricted to super users.";
+                throw new Exception(msg);
+            }
+
+            String result;
+            if (userDirectoryService == null)
+                result = "FAILURE: UDS not configured correctly for LDAP";
+            else {
+                result = "SUCCESS: UDS is an object of class '" + userDirectoryService.getClass().getName() + "'";
+            }
+            return result;
+
+        }
+        catch (Exception e) {
+            log.error("WS testUserDirectoryService: " + e.getClass().getName() + " : " + e.getMessage());
+            return e.getClass().getName() + " : " + e.getMessage();
+        }
+
+    }
+
+
+    public String createEmptyCourseSite(String sessionId, String siteId, String siteTitle) throws Exception {
+	if (!checkForSite(sessionId, siteId)) {
+		addNewSite(sessionId, siteId, siteTitle, "", "", "", "", false, "Student", false, false, "", "course");
+	}
+
+	return "Success";
+    }
+
 
 }

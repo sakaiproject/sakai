@@ -204,6 +204,69 @@ public class SiteManageServiceImpl implements SiteManageService {
     }
 
     @Override
+    public boolean importToolsIntoSiteThreadAlternative(final Site site, final List<String> existingTools, final Map<String, List<String>> importTools, final Map<String, Map<String, List<String>>> toolItemMap, final Map<String, Map<String, List<String>>> toolOptions, final boolean cleanup, final Runnable task) {
+
+        final User user = userDirectoryService.getCurrentUser();
+        final Locale locale = preferencesService.getLocale(user.getId());
+        final Session session = sessionManager.getCurrentSession();
+        final ToolSession toolSession = sessionManager.getCurrentToolSession();
+        final String id = site.getId();
+
+        Runnable siteImportTask = () -> {
+            // capture the previous session info to this thread
+            sessionManager.setCurrentSession(session);
+            sessionManager.setCurrentToolSession(toolSession);
+            
+			// This importSites var is solely for event tracking
+			String importSites = "";
+			for (Map.Entry<String, List<String>> entry : importTools.entrySet()) {
+				if (importSites.length() >= 255) {
+					break;
+				}
+				for (String data : entry.getValue() ) {
+					String temp = StringUtils.joinWith(", ", importSites, data);
+					if (!importSites.contains(data) && temp.length() < 255) {
+						importSites = temp;
+					}
+				}
+			}
+			eventTrackingService.post(eventTrackingService.newEvent(SiteService.EVENT_SITE_IMPORT_START, importSites, id, false, NotificationService.NOTI_OPTIONAL));
+			
+			try {
+                log.info("Started Site Import for the site {}", id);
+                importToolsIntoSite(site, existingTools, importTools, toolItemMap, toolOptions, cleanup);
+                log.info("Finished Site Import for the site {}", id);
+            } catch (Exception e) {
+                log.warn("Site Import Task encountered an exception for site {}, {}", id, e.getMessage());
+            } finally {
+                currentSiteImports.remove(id);
+            }
+
+            if (serverConfigurationService.getBoolean(SiteManageConstants.SAK_PROP_IMPORT_NOTIFICATION, true)) {
+                userNotificationProvider.notifySiteImportCompleted(user.getEmail(), locale, id, site.getTitle());
+            }
+            eventTrackingService.post(eventTrackingService.newEvent(SiteService.EVENT_SITE_IMPORT_END, importSites, id, false, NotificationService.NOTI_OPTIONAL));
+
+            // clear any sakai related state from the thread before returning it
+            threadLocalManager.clear();
+        };
+
+        // only if the siteId was added to the list do we start the task
+        if (currentSiteImports.add(id)) {
+            try {
+		    ExecutorService es = Executors.newSingleThreadExecutor();
+		    es.execute(siteImportTask);
+		    es.execute(task);
+		    return true;
+            } catch (RejectedExecutionException ree) {
+                log.warn("Site Import Task was rejected by the executor, {}", ree.getMessage());
+                currentSiteImports.remove(id);
+            }
+        }
+        return false;
+    }
+
+    @Override
     public void importToolContent(String oSiteId, Site site, boolean bypassSecurity) {
 
         SecurityAdvisor securityAdvisor = null;
