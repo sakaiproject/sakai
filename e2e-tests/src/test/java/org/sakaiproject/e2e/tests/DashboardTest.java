@@ -17,6 +17,7 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.Locator;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.MethodOrderer;
@@ -187,4 +188,37 @@ class DashboardTest extends SakaiUiTestBase {
         assertThat(page.locator("sakai-sitestats-widget#sitestats-grades")).isVisible();
     }
 
+    @Test
+    void quizGradeLinksOpenTestsAndQuizzesForStudentsAndScoresForInstructors() {
+        sakai.login("instructor1");
+        String course = sakai.createFreshCourse("instructor1",
+            List.of("sakai\\.dashboard", "sakai\\.gradebookng", SamigoUi.TOOL_ID));
+        sakai.addMemberToSite(course, "student0011", "Student");
+        SamigoUi samigo = new SamigoUi(page, sakai);
+        String title = "Dashboard quiz " + sakai.randomId();
+        samigo.open(course);
+        samigo.createAssessment(title);
+        samigo.startQuestion(1, "True False");
+        samigo.points("1");
+        samigo.questionText("This quiz appears in the Grades widget.");
+        page.locator("[id='itemForm:TF:0']").check();
+        samigo.saveQuestion();
+        samigo.openSettings();
+        samigo.settingsRadio("toDefaultGradebook", "1");
+        samigo.saveSettingsAndPublish();
+        samigo.confirmPublish(title);
+
+        Locator grades = page.locator("sakai-grades-widget");
+        Locator viewGrade = grades.locator("#grades .next a");
+        sakai.gotoPath(course + "/dashboard");
+        assertThat(grades.getByText(title)).isVisible();
+        viewGrade.click();
+        assertThat(page.locator("#editTotalResults")).isVisible();
+
+        sakai.login("student0011");
+        sakai.gotoPath(course + "/dashboard");
+        assertThat(grades.getByText(title)).isVisible();
+        viewGrade.click();
+        assertThat(samigo.takeLink(title)).isVisible();
+    }
 }
