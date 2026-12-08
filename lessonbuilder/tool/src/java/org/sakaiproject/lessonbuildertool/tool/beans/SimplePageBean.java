@@ -109,6 +109,7 @@ import org.sakaiproject.lessonbuildertool.tool.view.GeneralViewParameters;
 import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.portal.util.ToolUtils;
 import org.sakaiproject.grading.api.ConflictingAssignmentNameException;
+import org.sakaiproject.section.api.SectionAwareness;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SitePage;
@@ -8845,6 +8846,16 @@ public class SimplePageBean {
 		}
 	}
 
+	/**
+	 * The students that the grading panes list, so the "set grades to zero" actions only
+	 * zero them and not instructors or inactive members.
+	 */
+	private Set<String> gradeableStudentIds() {
+	    return securityService.unlockUsers(SectionAwareness.STUDENT_MARKER, getCurrentSite().getReference()).stream()
+		.map(User::getId)
+		.collect(Collectors.toCollection(HashSet::new));
+	}
+
 	public String missingStudentSetZero() {
 	    if (!checkCsrf())
 		return "permission-failed";
@@ -8865,14 +8876,7 @@ public class SimplePageBean {
 	    if (item.isGroupOwned()) {
 		notSubmitted = getOwnerGroups(item);
 	    } else {
-		Set<Member> members = new HashSet<>();
-		try {
-		    members = authzGroupService.getAuthzGroup(siteService.siteReference(getCurrentSiteId())).getMembers();
-		} catch (Exception e) {
-		    // since site obviously exists, this should be impossible
-		}
-		for (Member m: members)
-		    notSubmitted.add(m.getUserId());
+		notSubmitted = gradeableStudentIds();
 	    }
 					
 	    // now go through all student pages and remove them from the list
@@ -8944,14 +8948,7 @@ public class SimplePageBean {
 
 	    // initialize notsubmitted to all userids or groupids
 	    Set<String> notSubmitted = new HashSet<>();
-	    Set<Member> members = new HashSet<>();
-	    try {
-		members = authzGroupService.getAuthzGroup(siteService.siteReference(getCurrentSiteId())).getMembers();
-	    } catch (Exception e) {
-		// since site obviously exists, this should be impossible
-	    }
-	    for (Member m: members)
-		notSubmitted.add(m.getUserId());
+	    notSubmitted.addAll(gradeableStudentIds());
 					
 	    // now go through all comments and remove them from the list
 	    List<SimplePageComment> comments;
@@ -9018,14 +9015,7 @@ public class SimplePageBean {
 
 	    // initialize notsubmitted to all userids or groupids
 	    Set<String> notSubmitted = new HashSet<>();
-	    Set<Member> members = new HashSet<>();
-	    try {
-		members = authzGroupService.getAuthzGroup(siteService.siteReference(getCurrentSiteId())).getMembers();
-	    } catch (Exception e) {
-		// since site obviously exists, this should be impossible
-	    }
-	    for (Member m: members)
-		notSubmitted.add(m.getUserId());
+	    notSubmitted.addAll(gradeableStudentIds());
 					
 	    // now go through all answers and remove them from the list
 	    List<SimplePageQuestionResponse> responses = simplePageToolDao.findQuestionResponses(questionItem.getId());
@@ -9872,7 +9862,7 @@ public class SimplePageBean {
 				task.setDescription(title);
 				task.setDue(dueDate == null ? null : dueDate.toInstant());
 				Site site = siteService.getSite(siteId);
-				Set<String> users = site.getUsersIsAllowed("section.role.student");
+				Set<String> users = site.getUsersIsAllowed(SectionAwareness.STUDENT_MARKER);
 				taskService.createTask(task, users, Priorities.HIGH);
 			} catch (Exception e) {
 				log.error(messageLocator.getMessage("simplepage.errorCreatingTask"), e);
