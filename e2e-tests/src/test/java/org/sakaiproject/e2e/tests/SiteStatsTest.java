@@ -390,8 +390,11 @@ class SiteStatsTest extends SakaiUiTestBase {
             new Page.GetByRoleOptions().setName(Pattern.compile("^Back$", Pattern.CASE_INSENSITIVE))).click();
         Locator savedRow = page.getByRole(AriaRole.ROW).filter(new Locator.FilterOptions().setHasText(SAVED_REPORT_TITLE));
         savedRow.getByRole(AriaRole.LINK,
-            new Locator.GetByRoleOptions().setName(Pattern.compile("^Edit$", Pattern.CASE_INSENSITIVE))).click();
-        page.getByLabel("Title").fill(SAVED_REPORT_TITLE + " Edited");
+            new Locator.GetByRoleOptions().setName(Pattern.compile("^Edit$", Pattern.CASE_INSENSITIVE)))
+            .click(new Locator.ClickOptions().setNoWaitAfter(true));
+        Locator title = page.getByLabel("Title");
+        assertThat(title).hasValue(SAVED_REPORT_TITLE);
+        title.fill(SAVED_REPORT_TITLE + " Edited");
         page.getByRole(AriaRole.BUTTON,
             new Page.GetByRoleOptions().setName(Pattern.compile("^Save report$", Pattern.CASE_INSENSITIVE))).click();
         page.getByRole(AriaRole.LINK,

@@ -18,8 +18,11 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +31,8 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
+import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -49,6 +54,41 @@ class SamigoAuthoringTest extends SakaiUiTestBase {
         if (siteUrl == null) {
             siteUrl = sakai.createFreshCourse(INSTRUCTOR, TOOLS);
         }
+    }
+
+    @Test
+    void instructorsCanConfirmPublicationIndependently() {
+        String firstTitle = "First pending publication " + sakai.randomId();
+        String secondTitle = "Second pending publication " + sakai.randomId();
+        String otherSite = sakai.createFreshCourse(INSTRUCTOR, TOOLS);
+        sakai.addMemberToSite(otherSite, "instructor2", "Instructor");
+        try (BrowserContext otherContext = context.browser().newContext(new Browser.NewContextOptions()
+                .setBaseURL(SakaiEnvironment.baseUrl()).setIgnoreHTTPSErrors(true))) {
+            Page otherPage = otherContext.newPage();
+            SakaiHelper otherSakai = new SakaiHelper(otherPage, SakaiEnvironment.baseUrl(), otherPage.request());
+            otherSakai.login("instructor2");
+            SamigoUi otherSamigo = new SamigoUi(otherPage, otherSakai);
+
+            preparePublication(page, samigo, siteUrl, firstTitle);
+            preparePublication(otherPage, otherSamigo, otherSite, secondTitle);
+
+            samigo.confirmPublish(firstTitle);
+            assertThat(samigo.publishedAssessmentRow(firstTitle)).isVisible();
+            otherSamigo.confirmPublish(secondTitle);
+            assertThat(otherSamigo.publishedAssessmentRow(secondTitle)).isVisible();
+        }
+    }
+
+    private void preparePublication(Page editorPage, SamigoUi editor, String course, String title) {
+        editor.open(course);
+        editor.createAssessment(title);
+        editor.startQuestion(1, "True False");
+        editor.points("1");
+        editor.questionText("This assessment is ready to publish.");
+        editorPage.locator("[id='itemForm:TF:0']").check();
+        editor.saveQuestion();
+        editor.openSettings();
+        editor.saveSettingsAndPublish();
     }
 
     /** Question texts of the base quiz, in the order they appear on the Questions page. */

@@ -91,6 +91,8 @@ import org.sakaiproject.tool.assessment.ui.bean.author.PublishRepublishNotificat
 import org.sakaiproject.tool.assessment.ui.bean.authz.AuthorizationBean;
 import org.sakaiproject.tool.assessment.ui.listener.util.ContextUtil;
 import org.sakaiproject.tool.assessment.util.TextFormat;
+import org.sakaiproject.tool.api.ToolSession;
+import org.sakaiproject.tool.cover.SessionManager;
 import org.sakaiproject.tool.cover.ToolManager;
 import org.sakaiproject.util.ResourceLoader;
 import org.springframework.web.client.HttpClientErrorException;
@@ -126,7 +128,7 @@ public class PublishAssessmentListener extends SpringBeanAutowiringSupport
   @Qualifier("gradebookServiceHelper")
   private GradebookServiceHelper gbsHelper;
   private static final Lock repeatedPublishLock = new ReentrantLock();
-  private static boolean repeatedPublish = false;
+  private static final String PUBLISH_CONFIRMED = PublishAssessmentListener.class.getName() + ".publishConfirmed";
 
   @Autowired
   @Qualifier("calendarServiceHelper")
@@ -149,13 +151,14 @@ public class PublishAssessmentListener extends SpringBeanAutowiringSupport
   @Override
   public void processAction(ActionEvent ae) throws AbortProcessingException {
 
+      ToolSession toolSession = SessionManager.getCurrentToolSession();
       repeatedPublishLock.lock();
       boolean bulkPublish = false;
 
       try {
           // If instructor goes straight to publish from the main authoring page, the ae will be null and the instructor needs to do one more step before publishing
           if (ae == null) {
-              repeatedPublish = false;
+              toolSession.removeAttribute(PUBLISH_CONFIRMED);
               return;
           }
 
@@ -168,22 +171,22 @@ public class PublishAssessmentListener extends SpringBeanAutowiringSupport
 
           // This is the bulk publish option: let it through
           if ("publish_selected".equals(origin)) {
-              repeatedPublish = false;
+              toolSession.removeAttribute(PUBLISH_CONFIRMED);
               bulkPublish = true;
           }
           else if (vb == null) {
-              repeatedPublish = false;
+              toolSession.removeAttribute(PUBLISH_CONFIRMED);
               return;
           }
           else {
               String buttonValue = vb.getExpressionString();
               if (buttonValue.endsWith(".button_unique_save_and_publish}")) {
-                  repeatedPublish = false;
+                  toolSession.removeAttribute(PUBLISH_CONFIRMED);
                   return;
               }
           }
 
-          if (!repeatedPublish) {
+          if (toolSession.getAttribute(PUBLISH_CONFIRMED) == null) {
               AuthorBean author = (AuthorBean) ContextUtil.lookupBean("author");
               AuthorizationBean authorization = (AuthorizationBean) ContextUtil.lookupBean("authorization");
               AssessmentSettingsBean assessmentSettings = (AssessmentSettingsBean) ContextUtil.lookupBean("assessmentSettings");
@@ -196,13 +199,13 @@ public class PublishAssessmentListener extends SpringBeanAutowiringSupport
                     assessmentSettings.getAssessmentId().toString());
                 singleAssessment = assessmentService.ensureUniquePublishedTitleForPublish(singleAssessment);
 
-                publishOne(author, singleAssessment, assessmentSettings, assessmentService, authorization, repeatedPublish);
+                publishOne(author, singleAssessment, assessmentSettings, assessmentService, authorization);
 
                 GradingService gradingService = new GradingService();
                 PublishedAssessmentService publishedAssessmentService = new PublishedAssessmentService();
                 AuthorActionListener authorActionListener = new AuthorActionListener();
                 authorActionListener.prepareAssessmentsList(author, authorization, assessmentService, gradingService, publishedAssessmentService);
-                repeatedPublish = true;
+                toolSession.setAttribute(PUBLISH_CONFIRMED, Boolean.TRUE);
                 return;
               }
 
@@ -217,7 +220,7 @@ public class PublishAssessmentListener extends SpringBeanAutowiringSupport
                         assessmentList.remove(assessmentFacade);
                         assessmentFacade = assessmentService.ensureUniquePublishedTitleForPublish(assessmentFacade);
                         assessmentSettings.setAssessment(assessmentFacade);
-                        publishOne(author, assessmentFacade, assessmentSettings, assessmentService, authorization, repeatedPublish);
+                        publishOne(author, assessmentFacade, assessmentSettings, assessmentService, authorization);
                     }
                 }
             }
@@ -227,14 +230,14 @@ public class PublishAssessmentListener extends SpringBeanAutowiringSupport
             AuthorActionListener authorActionListener = new AuthorActionListener();
             authorActionListener.prepareAssessmentsList(author, authorization, assessmentService, gradingService, publishedAssessmentService);
 
-			repeatedPublish = true;
+			toolSession.setAttribute(PUBLISH_CONFIRMED, Boolean.TRUE);
 		}
 	  } finally {
 		  repeatedPublishLock.unlock();
 	  }
   }
 
-  private void publishOne(AuthorBean author, AssessmentFacade assessment, AssessmentSettingsBean assessmentSettings, AssessmentService assessmentService, AuthorizationBean authorization, boolean repeatedPublish) {
+  private void publishOne(AuthorBean author, AssessmentFacade assessment, AssessmentSettingsBean assessmentSettings, AssessmentService assessmentService, AuthorizationBean authorization) {
 
     // 0. sorry need double checking assesmentTitle and everything
     if (checkTitle(assessment)) return;

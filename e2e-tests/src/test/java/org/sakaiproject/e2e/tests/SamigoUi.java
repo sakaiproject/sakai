@@ -110,10 +110,19 @@ final class SamigoUi {
         assertThat(page.locator("[id='assessmentForm:parts']")).isVisible();
     }
 
-    /** The row of an assessment in the list of drafts and published assessments. */
+    /** The first matching row in the list of drafts and published assessments. */
     Locator assessmentRow(String title) {
+        return assessmentRows(title).first();
+    }
+
+    Locator publishedAssessmentRow(String title) {
+        return assessmentRows(title)
+            .filter(new Locator.FilterOptions().setHas(page.locator("span[class^='status_published_']")));
+    }
+
+    private Locator assessmentRows(String title) {
         return page.locator("[id='authorIndexForm:coreAssessments'] tbody > tr")
-            .filter(new Locator.FilterOptions().setHasText(title)).first();
+            .filter(new Locator.FilterOptions().setHasText(title));
     }
 
     /** Selects an option of the Actions menu of an assessment. */
@@ -459,6 +468,8 @@ final class SamigoUi {
     /** Submits the open assessment and confirms the warning. */
     void submitForGrading() {
         page.locator("[id$=':submitForGrade'], [id='takeAssessmentForm:submitForm']").first().click();
+        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions()
+            .setName("Assessment Submission Warning").setExact(true))).isVisible();
         page.locator("input[type='submit'][value='Submit for Grading']").first().click();
         assertThat(page.locator("body")).containsText("Confirmation Number");
     }
