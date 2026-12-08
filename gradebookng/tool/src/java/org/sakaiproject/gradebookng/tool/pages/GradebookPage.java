@@ -535,7 +535,7 @@ public class GradebookPage extends BasePage {
 		this.tableArea.add(groupFilter);
 
 		final Map<String, Object> togglePanelModel = new HashMap<>();
-		togglePanelModel.put("assignments", this.businessService.getGradebookAssignments(gradebookUid, siteId, sortBy));
+		togglePanelModel.put("assignments", assignments);
 		togglePanelModel.put("settings", settings);
 		togglePanelModel.put("categoriesEnabled", categoriesEnabled);
 
