@@ -298,6 +298,7 @@ class AssignmentTest extends SakaiUiTestBase {
         String courseUrl = ensureCourseUrl();
         String title = "Single-file assignment " + sakai.randomId();
         sakai.addMemberToSite(courseUrl, "student0011", "Student");
+        sakai.login("instructor1");
         sakai.gotoPath(courseUrl);
         sakai.toolClick("Assignments");
         goToAssignmentsList();
