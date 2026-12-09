@@ -272,10 +272,16 @@
           class="org.sakaiproject.assignment.impl.AssignmentEventObserver"
           init-method="init"
           destroy-method="destroy">
+        <property name="assignmentRepository" ref="org.sakaiproject.assignment.api.persistence.AssignmentRepository"/>
         <property name="assignmentService" ref="org.sakaiproject.assignment.api.AssignmentService"/>
         <property name="eventTrackingService" ref="org.sakaiproject.event.api.EventTrackingService"/>
         <property name="gradingService" ref="org.sakaiproject.grading.api.GradingService"/>
         <property name="taskService" ref="org.sakaiproject.tasks.api.TaskService"/>
+        <property name="transactionTemplate">
+            <bean class="org.springframework.transaction.support.TransactionTemplate">
+                <property name="transactionManager" ref="org.sakaiproject.springframework.orm.hibernate.GlobalTransactionManager"/>
+            </bean>
+        </property>
         <property name="userDirectoryService" ref="org.sakaiproject.user.api.UserDirectoryService"/>
     </bean>
 

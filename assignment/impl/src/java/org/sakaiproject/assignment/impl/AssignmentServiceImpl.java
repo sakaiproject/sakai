@@ -2506,6 +2506,12 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
     @Override
     @Transactional(rollbackFor = PermissionException.class)
     public void updateSubmission(AssignmentSubmission submission, boolean notifySubmission) throws PermissionException {
+        updateSubmission(submission, notifySubmission, true);
+    }
+
+    @Override
+    @Transactional(rollbackFor = PermissionException.class)
+    public void updateSubmission(AssignmentSubmission submission, boolean notifySubmission, boolean notifyGradeRelease) throws PermissionException {
         Assert.notNull(submission, "Submission cannot be null");
         Assert.notNull(submission.getId(), "Submission doesn't appear to have been persisted yet");
 
@@ -2557,27 +2563,30 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                 }
             }
         } else if (dateReturned != null && submission.getReturned() && (dateSubmitted == null || !dateReturned.isBefore(dateSubmitted) || dateSubmitted.isAfter(dateReturned) && submission.getDateModified().isAfter(dateSubmitted))) {
-            // Send a non LRS event for other listeners to handle, user notifications for instance.
-            Event event = eventTrackingService.newEvent(AssignmentConstants.EVENT_GRADE_ASSIGNMENT_SUBMISSION, reference, null, true, NotificationService.NOTI_NONE, true);
-            eventTrackingService.post(event);
+            // A save that only syncs a score (notifyGradeRelease false) must not repeat release events and emails
+            if (notifyGradeRelease) {
+                // Send a non LRS event for other listeners to handle, user notifications for instance.
+                Event event = eventTrackingService.newEvent(AssignmentConstants.EVENT_GRADE_ASSIGNMENT_SUBMISSION, reference, null, true, NotificationService.NOTI_NONE, true);
+                eventTrackingService.post(event);
 
-            if (submission.getGraded()) {
-            	//TODO: This should use an LRS_Group when that exists rather than firing off individual events for each LRS_Actor KNL-1560
-                for (AssignmentSubmissionSubmitter submitter : submission.getSubmitters()) {
-                    try {
-                        User user = userDirectoryService.getUser(submitter.getSubmitter());
-                        LRS_Statement statement = getStatementForAssignmentGraded(reference, submission.getAssignment(), submission, user);
-                        // releasing a submitted assignment or releasing grade to an unsubmitted assignment
-                        Event lrsEvent = eventTrackingService.newEvent(AssignmentConstants.EVENT_GRADE_ASSIGNMENT_SUBMISSION, reference, null, true, NotificationService.NOTI_OPTIONAL, statement);
-                        eventTrackingService.post(lrsEvent);
-                    } catch (UserNotDefinedException e) {
-                        log.warn("Assignments could not find user ({}) while registering Event for LRSS", submitter.getSubmitter());
+                if (submission.getGraded()) {
+                	//TODO: This should use an LRS_Group when that exists rather than firing off individual events for each LRS_Actor KNL-1560
+                    for (AssignmentSubmissionSubmitter submitter : submission.getSubmitters()) {
+                        try {
+                            User user = userDirectoryService.getUser(submitter.getSubmitter());
+                            LRS_Statement statement = getStatementForAssignmentGraded(reference, submission.getAssignment(), submission, user);
+                            // releasing a submitted assignment or releasing grade to an unsubmitted assignment
+                            Event lrsEvent = eventTrackingService.newEvent(AssignmentConstants.EVENT_GRADE_ASSIGNMENT_SUBMISSION, reference, null, true, NotificationService.NOTI_OPTIONAL, statement);
+                            eventTrackingService.post(lrsEvent);
+                        } catch (UserNotDefinedException e) {
+                            log.warn("Assignments could not find user ({}) while registering Event for LRSS", submitter.getSubmitter());
+                        }
                     }
                 }
-            }
 
-            // if this is releasing grade, depending on the release grade notification setting, send email notification to student
-            sendGradeReleaseNotification(submission);
+                // if this is releasing grade, depending on the release grade notification setting, send email notification to student
+                sendGradeReleaseNotification(submission);
+            }
         } else if (dateSubmitted == null) {
            	//TODO: This should use an LRS_Group when that exists rather than firing off individual events for each LRS_Actor KNL-1560
             for (AssignmentSubmissionSubmitter submitter : submission.getSubmitters()) {
@@ -3247,7 +3256,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                         }
                     }
                 } else if (submission.getGraded()) {
-                    if (StringUtils.isNotBlank(submission.getGrade())) {
+                    if (hasGrade(submission)) {
                         return SubmissionStatus.GRADED;
                     } else if (doesSubmissionHaveInstructorFeedback(submission)) {
                         return SubmissionStatus.COMMENTED;
@@ -3259,7 +3268,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                 if (submission.getReturned()) {
                     return SubmissionStatus.RETURNED;
                 } else if (submission.getGraded()) {
-                    if (StringUtils.isNotBlank(submission.getGrade())) {
+                    if (hasGrade(submission)) {
                         return SubmissionStatus.GRADED;
                     } else if (doesSubmissionHaveInstructorFeedback(submission)) {
                         return SubmissionStatus.COMMENTED;
@@ -3277,7 +3286,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                     return SubmissionStatus.RETURNED;
                 } else {
                     // grade saved but not release yet, show this to graders
-                    if (StringUtils.isNotBlank(submission.getGrade())) {
+                    if (hasGrade(submission)) {
                         return SubmissionStatus.GRADED;
                     } else if (doesSubmissionHaveInstructorFeedback(submission)) {
                         return SubmissionStatus.COMMENTED;
@@ -3288,6 +3297,23 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
             }
         }
         return SubmissionStatus.UNGRADED;
+    }
+
+    /**
+     * True when the submission holds a grade for the current attempt. For a group assignment that is the shared grade
+     * while at least one member still inherits it, or, once the submission is graded, any member's own grade. Members'
+     * own grades only count while the submission is graded, because a resubmission clears the shared grade and the
+     * graded flag but leaves members' grades from the previous attempt in place.
+     */
+    private boolean hasGrade(AssignmentSubmission submission) {
+        Assignment assignment = submission.getAssignment();
+        boolean group = assignment != null && Boolean.TRUE.equals(assignment.getIsGroup());
+        if (StringUtils.isNotBlank(submission.getGrade())) {
+            return !group || submission.getSubmitters().isEmpty()
+                    || submission.getSubmitters().stream().anyMatch(s -> !isSubmitterGradeCleared(submission, s.getSubmitter()));
+        }
+        return group && Boolean.TRUE.equals(submission.getGraded())
+                && submission.getSubmitters().stream().anyMatch(s -> StringUtils.isNotBlank(s.getGrade()));
     }
 
     public boolean doesSubmissionHaveInstructorFeedback(AssignmentSubmission submission) {
@@ -3307,7 +3333,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
         }
         Assignment assignment = submission.getAssignment();
         if (doesSubmissionHaveInstructorFeedback(submission)
-                || (assignment.getTypeOfGrade() != Assignment.GradeType.UNGRADED_GRADE_TYPE && StringUtils.isNotBlank(submission.getGrade()))) {
+                || (assignment.getTypeOfGrade() != Assignment.GradeType.UNGRADED_GRADE_TYPE && hasGrade(submission))) {
             return true;
         }
         SubmissionStatus status = getGradersCanonicalSubmissionStatus(submission);
@@ -4210,10 +4236,37 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
             if (submissionSubmitter.isPresent()) {
                 grade = StringUtils.defaultIfBlank(submissionSubmitter.get().getGrade(), grade); // if there is a grade override use that
             }
+            if (isSubmitterGradeCleared(submission, submitter)) {
+                grade = null; // this member's grade was removed: they don't inherit the shared grade
+            }
         }
 
         Integer scale = assignment.getScaleFactor() != null ? assignment.getScaleFactor() : getScaleFactor();
         return getGradeDisplay(grade, assignment.getTypeOfGrade(), scale);
+    }
+
+    @Override
+    public boolean isSubmitterGradeCleared(AssignmentSubmission submission, String submitter) {
+        if (submission == null || StringUtils.isBlank(submitter) || !Boolean.TRUE.equals(submission.getAssignment().getIsGroup())) {
+            return false;
+        }
+        boolean hasOwnGrade = submission.getSubmitters().stream()
+                .anyMatch(s -> submitter.equals(s.getSubmitter()) && StringUtils.isNotBlank(s.getGrade()));
+        return !hasOwnGrade && submission.getProperties().containsKey(AssignmentConstants.PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED + submitter);
+    }
+
+    @Override
+    public void resetGradesForNewAttempt(AssignmentSubmission submission) {
+        if (submission == null) {
+            return;
+        }
+        submission.setGraded(false);
+        submission.setGradedBy(null);
+        submission.setGrade(null);
+        submission.setGradeReleased(false);
+        // members' own grades and cleared markers belong to the previous attempt
+        submission.getSubmitters().forEach(s -> s.setGrade(null));
+        submission.getProperties().keySet().removeIf(key -> key.startsWith(AssignmentConstants.PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED));
     }
 
     public boolean isGradeOverridden(AssignmentSubmission submission, String submitter) {

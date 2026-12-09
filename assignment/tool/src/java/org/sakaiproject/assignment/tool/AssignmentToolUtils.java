@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -626,6 +627,8 @@ public class AssignmentToolUtils {
                             Map<String, String> sm = new HashMap<>();
                             //Assignment comments map, though doesn't look like there's any way to update comments in bulk in the UI yet
                             Map<String, String> cm = new HashMap<>();
+                            // group members whose score was removed: unlike an ordinary blank, their Gradebook score is cleared
+                            Set<String> clearedMembers = new HashSet<>();
 
                             // bulk add all grades for assignment into gradebook
                             for (AssignmentSubmission submission : assignmentService.getSubmissions(a)) {
@@ -638,6 +641,10 @@ public class AssignmentToolUtils {
                                         String submitterId = submitter.getSubmitter();
                                         String submitterGrade = submitter.getGrade() != null ? displayGrade(submitter.getGrade(), a.getScaleFactor()) : null;
                                         String gradeStringToUse = (a.getIsGroup() && submitterGrade != null) ? submitterGrade : grade;
+                                        if (a.getIsGroup() && assignmentService.isSubmitterGradeCleared(submission, submitterId)) {
+                                            gradeStringToUse = null; // this member's score was removed; don't send them the shared grade
+                                            clearedMembers.add(submitterId);
+                                        }
                                         sm.put(submitterId, gradeStringToUse);
                                         cm.put(submitterId, commentString);
                                     }
@@ -657,7 +664,9 @@ public class AssignmentToolUtils {
                                         for (Map.Entry<String, String> entry : sm.entrySet()) {
                                             String submitterId = (String) entry.getKey();
                                             String grade = StringUtils.trimToNull(displayGrade((String) sm.get(submitterId), a.getScaleFactor()));
-                                            if (grade != null) {
+                                            if (grade == null && clearedMembers.contains(submitterId)) {
+                                                gradingService.setAssignmentScoreString(gradebookUid, siteId, associateGradebookAssignmentId, submitterId, null, "", null);
+                                            } else if (grade != null) {
                                                 gradingService.setAssignmentScoreString(gradebookUid, siteId, associateGradebookAssignmentId, submitterId, grade, "", null);
                                                 String comment = StringUtils.isNotEmpty(cm.get(submitterId)) ? cm.get(submitterId) : "";
                                                 if (StringUtils.isNotBlank(comment)) {

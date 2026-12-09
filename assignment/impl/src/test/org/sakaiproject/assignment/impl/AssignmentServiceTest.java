@@ -115,6 +115,8 @@ import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.IdUsedException;
 import org.sakaiproject.exception.PermissionException;
 import org.sakaiproject.grading.api.GradingService;
+import org.sakaiproject.grading.api.GradingConstants;
+import org.sakaiproject.grading.api.GradeDefinition;
 import org.sakaiproject.calendar.api.Calendar;
 import org.sakaiproject.calendar.api.CalendarEvent;
 import org.sakaiproject.calendar.api.CalendarEventEdit;
@@ -3862,42 +3864,431 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
 
     @Test
     public void gradeUpdateFromAssignmentEventObserver() {
+        // the assignment references the gradebook item by its id, and the item has an ordinary title
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", "25.0");
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertEquals("2500", updated.getGrade());
+    }
+
+    @Test
+    public void gradeUpdateFromAssignmentEventObserverWithTitleLink() {
+        // older data references the gradebook item by its title
+        AssignmentSubmission updated = gradeThroughGradebook(false, "Item 1", "25.0");
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertEquals("2500", updated.getGrade());
+    }
+
+    @Test
+    public void gradeUpdateFromAssignmentEventObserverWithDecimalScore() {
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", "8.5");
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertEquals("850", updated.getGrade());
+    }
+
+    @Test
+    public void gradeUpdateFromAssignmentEventObserverWithGroupGradebooks() {
+        // gradebookng.multipleGroupInstances: the link lists one item per group gradebook
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", "25.0", true);
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertEquals("2500", updated.getGrade());
+    }
+
+    @Test
+    public void titleLinkIgnoredWithGroupGradebooks() {
+        // with group gradebooks a title can't identify which group's item it means
+        AssignmentSubmission updated = gradeThroughGradebook(false, "Item 1", "25.0", true);
+        Assert.assertNotEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertNull(updated.getGrade());
+    }
+
+    @Test
+    public void groupGradeRemovalDoesNotFallBackToGroupGrade() {
+        // group grade 800, student A overrides with 900, student B inherits 800; A's score is removed in Gradebook
+        AssignmentSubmission updated = gradeGroupThroughGradebook("800", "900", null, null, true);
+        Assert.assertEquals("", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_A));
+        Assert.assertTrue(assignmentService.isSubmitterGradeCleared(updated, GROUP_STUDENT_A));
+        Assert.assertEquals("8.00", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_B));
+        // B still inherits the shared grade rather than getting a copy of it as an override
+        Assert.assertFalse(assignmentService.isGradeOverridden(updated, GROUP_STUDENT_B));
+        Assert.assertEquals("800", updated.getGrade());
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded()); // B still has a grade
+        Assert.assertEquals(GROUP_PREVIOUS_GRADER, updated.getGradedBy());
+        // B's grade still counts: graders see it as graded and bulk release includes it
+        Assert.assertEquals(AssignmentConstants.SubmissionStatus.GRADED, assignmentService.getSubmissionCanonicalStatus(updated, true));
+        Assert.assertTrue(assignmentService.isSubmissionEligibleForRelease(updated));
+    }
+
+    @Test
+    public void groupMemberGradesCountForStatusAndRelease() throws Exception {
+        AssignmentSubmission submission = createNewGroupSubmission(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+                Set.of(GROUP_STUDENT_A, GROUP_STUDENT_B));
+        submission.getAssignment().setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
+
+        // no shared grade, no member grades: nothing to release
+        submission.setGrade(null);
+        submission.setGraded(false);
+        Assert.assertEquals(AssignmentConstants.SubmissionStatus.UNGRADED, assignmentService.getSubmissionCanonicalStatus(submission, true));
+        Assert.assertFalse(assignmentService.isSubmissionEligibleForRelease(submission));
+
+        // only one member has a grade of their own
+        submission.getSubmitters().stream()
+                .filter(s -> GROUP_STUDENT_B.equals(s.getSubmitter()))
+                .forEach(s -> s.setGrade("800"));
+        submission.setGraded(true);
+        Assert.assertEquals(AssignmentConstants.SubmissionStatus.GRADED, assignmentService.getSubmissionCanonicalStatus(submission, true));
+        Assert.assertTrue(assignmentService.isSubmissionEligibleForRelease(submission));
+    }
+
+    @Test
+    public void groupGradeRemovalOfInheritingMemberKeepsOthersInheriting() {
+        // group grade 800, both members inherit it; A's score is removed in Gradebook
+        AssignmentSubmission updated = gradeGroupThroughGradebook("800", null, null, null, true);
+        Assert.assertEquals("", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_A));
+        Assert.assertEquals("8.00", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_B));
+        Assert.assertFalse(assignmentService.isGradeOverridden(updated, GROUP_STUDENT_B));
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+    }
+
+    @Test
+    public void groupScoreForClearedMemberRestoresTheirGrade() {
+        // A was cleared earlier; a new Gradebook score gives A a grade again
+        AssignmentSubmission updated = gradeGroupThroughGradebook("800", null, null, "9.0", true,
+                submission -> submission.getProperties().put(AssignmentConstants.PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED + GROUP_STUDENT_A, "true"));
+        Assert.assertEquals("9.00", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_A));
+        Assert.assertFalse(assignmentService.isSubmitterGradeCleared(updated, GROUP_STUDENT_A));
+        Assert.assertFalse(updated.getProperties().containsKey(AssignmentConstants.PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED + GROUP_STUDENT_A));
+    }
+
+    @Test
+    public void groupGradebookScoreIgnoresTheStudentsOtherGroupSubmission() {
+        // A is in two groups on the assignment and the other group's submission is the newer one. The score belongs to
+        // the Gradebook item's group, so only that group's submission changes; a lookup by student would pick the other.
+        String[] otherSubmissionId = new String[1];
+        AssignmentSubmission updated = gradeGroupThroughGradebook(null, null, null, "9.0", true, submission -> {
+            Assignment assignment = submission.getAssignment();
+            String otherGroup = UUID.randomUUID().toString();
+            assignment.getGroups().add("/site/" + assignment.getContext() + "/group/" + otherGroup);
+            AssignmentSubmission other = new AssignmentSubmission();
+            other.setAssignment(assignment);
+            other.setGroupId(otherGroup);
+            other.setDateCreated(Instant.now());
+            other.setDateModified(Instant.now().plusSeconds(60));
+            AssignmentSubmissionSubmitter member = new AssignmentSubmissionSubmitter();
+            member.setSubmitter(GROUP_STUDENT_A);
+            member.setSubmission(other);
+            other.getSubmitters().add(member);
+            sessionFactory.getCurrentSession().persist(other);
+            otherSubmissionId[0] = other.getId();
+        });
+        Assert.assertEquals("9.00", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_A));
+
+        sessionFactory.getCurrentSession().flush();
+        sessionFactory.getCurrentSession().clear();
+        AssignmentSubmission other = sessionFactory.getCurrentSession().get(AssignmentSubmission.class, otherSubmissionId[0]);
+        Assert.assertNotEquals(Boolean.TRUE, other.getGraded());
+        Assert.assertTrue(other.getSubmitters().stream().allMatch(s -> s.getGrade() == null));
+    }
+
+    @Test
+    public void groupMemberGradesFromPreviousAttemptAreNotReleased() throws Exception {
+        // a resubmission clears the shared grade and the graded flag but leaves members' grades from the previous attempt
+        AssignmentSubmission submission = createNewGroupSubmission(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+                Set.of(GROUP_STUDENT_A, GROUP_STUDENT_B));
+        submission.getAssignment().setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
+        submission.setGrade(null);
+        submission.setGraded(false);
+        submission.setGradeReleased(false);
+        submission.getSubmitters().forEach(s -> s.setGrade("800"));
+        Assert.assertFalse(assignmentService.isSubmissionEligibleForRelease(submission));
+        Assert.assertNotEquals(AssignmentConstants.SubmissionStatus.GRADED, assignmentService.getSubmissionCanonicalStatus(submission, true));
+    }
+
+    @Test
+    public void failedGradebookSaveDoesNotChangeTheGrade() {
+        // Gradebook rejected the edit but still posted the event; its score is blank and must not erase the grade
+        gradebookSaveResult = "ERROR";
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", null, false);
+        Assert.assertEquals("1000", updated.getGrade());
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+    }
+
+    @Test
+    public void overLimitGradebookSaveIsCopied() {
+        // OVER_LIMIT is a warning: Gradebook saved the score
+        gradebookSaveResult = "OVER_LIMIT";
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", "125.0", false);
+        Assert.assertEquals("12500", updated.getGrade());
+    }
+
+    @Test
+    public void newAttemptClearsMemberGradesAndClearMarkers() throws Exception {
+        char ds = DecimalFormatSymbols.getInstance(Locale.ENGLISH).getDecimalSeparator();
+        when(formattedText.getDecimalSeparator()).thenReturn(Character.toString(ds));
+        configureScale(100, Locale.ENGLISH);
+        AssignmentSubmission submission = createNewGroupSubmission(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+                Set.of(GROUP_STUDENT_A, GROUP_STUDENT_B));
+        submission.getAssignment().setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
+        submission.getAssignment().setScaleFactor(assignmentService.getScaleFactor());
+        submission.setGrade("800");
+        submission.setGraded(true);
+        submission.setGradeReleased(true);
+        submission.getSubmitters().stream().filter(s -> GROUP_STUDENT_B.equals(s.getSubmitter())).forEach(s -> s.setGrade("900"));
+        submission.getProperties().put(AssignmentConstants.PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED + GROUP_STUDENT_A, "true");
+
+        assignmentService.resetGradesForNewAttempt(submission);
+
+        Assert.assertNull(submission.getGrade());
+        Assert.assertFalse(submission.getGraded());
+        Assert.assertFalse(submission.getGradeReleased());
+        Assert.assertTrue(submission.getSubmitters().stream().allMatch(s -> s.getGrade() == null));
+        Assert.assertFalse(assignmentService.isSubmitterGradeCleared(submission, GROUP_STUDENT_A));
+        Assert.assertFalse(assignmentService.isSubmissionEligibleForRelease(submission));
+
+        // the new attempt is graded with a shared grade only: both members get it
+        submission.setGrade("700");
+        submission.setGraded(true);
+        Assert.assertEquals("7.00", assignmentService.getGradeForSubmitter(submission, GROUP_STUDENT_A));
+        Assert.assertEquals("7.00", assignmentService.getGradeForSubmitter(submission, GROUP_STUDENT_B));
+
+        // a fresh member grade on its own still makes the new attempt releasable
+        submission.setGrade(null);
+        submission.getSubmitters().stream().filter(s -> GROUP_STUDENT_B.equals(s.getSubmitter())).forEach(s -> s.setGrade("650"));
+        Assert.assertTrue(assignmentService.isSubmissionEligibleForRelease(submission));
+    }
+
+    @Test
+    public void gradebookScoreTooLargeForAssignmentsIsNotCopied() {
+        // 30,000,000 points at scale factor 100 doesn't fit the integer Assignments stores
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", "30000000", false);
+        Assert.assertNotEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertNull(updated.getGrade());
+    }
+
+    @Test
+    public void gradebookScoreSyncSendsNoReleaseNotification() {
+        // the submission was already returned with its grade released; syncing a new score must not release it again
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", "8.0", false, submission -> {
+            submission.setGrade("500");
+            submission.setGraded(true);
+            submission.setGradeReleased(true);
+            submission.setReturned(true);
+            submission.setDateReturned(Instant.now());
+        });
+        Assert.assertEquals("800", updated.getGrade());
+        verify(eventTrackingService, Mockito.never()).newEvent(eq(AssignmentConstants.EVENT_GRADE_ASSIGNMENT_SUBMISSION),
+                anyString(), org.mockito.ArgumentMatchers.isNull(), eq(true), eq(NotificationService.NOTI_NONE), eq(true));
+        verify(eventTrackingService, Mockito.never()).newEvent(eq(AssignmentConstants.EVENT_SUBMIT_ASSIGNMENT_SUBMISSION),
+                anyString(), org.mockito.ArgumentMatchers.isNull(), eq(true), eq(NotificationService.NOTI_OPTIONAL),
+                org.mockito.ArgumentMatchers.any(org.sakaiproject.event.api.LearningResourceStoreService.LRS_Statement.class));
+    }
+
+    @Test
+    public void groupGradeRemovalKeepsSharedStateWhileOthersRemainGraded() {
+        // no group grade, both members have their own grades; A's score is removed in Gradebook
+        AssignmentSubmission updated = gradeGroupThroughGradebook(null, "900", "700", null, true);
+        Assert.assertEquals("", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_A));
+        Assert.assertEquals("7.00", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_B));
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertEquals(GROUP_PREVIOUS_GRADER, updated.getGradedBy());
+    }
+
+    @Test
+    public void groupGradeRemovalOfLastGradeMarksUngraded() {
+        AssignmentSubmission updated = gradeGroupThroughGradebook(null, "900", null, null, true);
+        Assert.assertEquals(Boolean.FALSE, updated.getGraded());
+        Assert.assertNull(updated.getGradedBy());
+    }
+
+    @Test
+    public void groupGradebookScoreGoesToTheItemsGroupSubmission() {
+        // the gradebook item belongs to the group's own gradebook: its group's submission is updated
+        AssignmentSubmission updated = gradeGroupThroughGradebook(null, null, null, "9.0", true);
+        Assert.assertEquals("9.00", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_A));
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        // credited to whoever recorded the score in Gradebook, not the event's user
+        Assert.assertEquals(GROUP_GRADEBOOK_GRADER, updated.getGradedBy());
+    }
+
+    @Test
+    public void groupGradebookScoreIgnoredForAnotherGroupsSubmission() {
+        // the gradebook item belongs to a group the assignment isn't for: no submission is touched
+        AssignmentSubmission updated = gradeGroupThroughGradebook(null, null, null, "9.0", false);
+        Assert.assertEquals("", assignmentService.getGradeForSubmitter(updated, GROUP_STUDENT_A));
+        Assert.assertNotEquals(Boolean.TRUE, updated.getGraded());
+    }
+
+    private static final String GROUP_STUDENT_A = "group-student-a";
+    private static final String GROUP_STUDENT_B = "group-student-b";
+    private static final String GROUP_PREVIOUS_GRADER = "previous-grader";
+    private static final String GROUP_GRADEBOOK_GRADER = "gradebook-grader";
+
+    /**
+     * Builds a group submission for students A and B with the given group grade and per-student overrides (scaled,
+     * e.g. "800"), then fires the Gradebook event for student A with storedPoints (null removes A's score). The item
+     * lives in a group gradebook whose uid is the submission's group when itemInAssignmentGroup, else another group.
+     */
+    private AssignmentSubmission gradeGroupThroughGradebook(String groupGrade, String overrideA, String overrideB,
+            String storedPoints, boolean itemInAssignmentGroup) {
+        return gradeGroupThroughGradebook(groupGrade, overrideA, overrideB, storedPoints, itemInAssignmentGroup, null);
+    }
+
+    /** As above; prepare, when given, changes the group submission before the Gradebook event fires. */
+    private AssignmentSubmission gradeGroupThroughGradebook(String groupGrade, String overrideA, String overrideB,
+            String storedPoints, boolean itemInAssignmentGroup, java.util.function.Consumer<AssignmentSubmission> prepare) {
         char ds = DecimalFormatSymbols.getInstance(Locale.ENGLISH).getDecimalSeparator();
         when(formattedText.getDecimalSeparator()).thenReturn(Character.toString(ds));
         configureScale(100, Locale.ENGLISH);
 
         String context = UUID.randomUUID().toString();
-        String gradebookId = UUID.randomUUID().toString();
+        String groupId = UUID.randomUUID().toString();
+        String instructorId = UUID.randomUUID().toString();
+        Long itemId = Math.abs(new Random().nextInt()) + 1L;
+        try {
+            AssignmentSubmission submission = createNewGroupSubmission(context, groupId, Set.of(GROUP_STUDENT_A, GROUP_STUDENT_B));
+            Assignment assignment = submission.getAssignment();
+            assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, itemId.toString());
+            assignment.setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
+            assignment.setScaleFactor(assignmentService.getScaleFactor());
+
+            String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
+            String submissionRef = AssignmentReferenceReckoner.reckoner().submission(submission).reckon().getReference();
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT_SUBMISSION, submissionRef)).thenReturn(true);
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(true);
+
+            submission.setGrade(groupGrade);
+            submission.getSubmitters().forEach(s -> s.setGrade(GROUP_STUDENT_A.equals(s.getSubmitter()) ? overrideA : overrideB));
+            boolean graded = groupGrade != null || overrideA != null || overrideB != null;
+            submission.setGraded(graded);
+            submission.setGradedBy(graded ? GROUP_PREVIOUS_GRADER : null);
+            assignmentService.updateSubmission(submission);
+
+            String gradebookUid = itemInAssignmentGroup ? groupId : UUID.randomUUID().toString();
+            when(gradingService.isGradebookGroupEnabled(context)).thenReturn(true);
+            org.sakaiproject.grading.api.Assignment gradebookItem = new org.sakaiproject.grading.api.Assignment();
+            gradebookItem.setId(itemId);
+            gradebookItem.setName("Item 1");
+            gradebookItem.setContext(gradebookUid);
+            gradebookItem.setPoints(10D);
+            when(gradingService.getAssignmentById(context, itemId)).thenReturn(gradebookItem);
+
+            GradeDefinition definition = new GradeDefinition();
+            definition.setGrade(storedPoints);
+            definition.setGradeEntryType(GradingConstants.GRADE_TYPE_POINTS);
+            definition.setGraderUid(GROUP_GRADEBOOK_GRADER); // not the event's user: the grader comes with the score
+            when(gradingService.getGradeDefinitionForStudentForItem(gradebookUid, context, itemId, GROUP_STUDENT_A)).thenReturn(definition);
+
+            User mockUser = mock(User.class);
+            when(mockUser.getId()).thenReturn(GROUP_STUDENT_A);
+            when(userDirectoryService.getUser(GROUP_STUDENT_A)).thenReturn(mockUser);
+
+            if (prepare != null) {
+                prepare.accept(submission);
+                sessionFactory.getCurrentSession().flush();
+            }
+
+            Event event = createMockEvent(context, "1", itemId, GROUP_STUDENT_A, storedPoints == null ? "" : storedPoints, instructorId);
+            assignmentEventObserver.update(null, event);
+
+            return assignmentService.getSubmission(submission.getId());
+        } catch (Exception e) {
+            Assert.fail("Could not grade group submission through gradebook\n" + e);
+            return null;
+        }
+    }
+
+    @Test
+    public void gradeRemovedFromAssignmentEventObserver() {
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", null);
+        Assert.assertEquals(Boolean.FALSE, updated.getGraded());
+        Assert.assertNull(updated.getGrade());
+    }
+
+    /**
+     * Links a new submission's assignment to a gradebook item (by id or by title), fires the event GradebookNG posts
+     * when a score is entered (its second segment is the gradebook's numeric id), and returns the updated submission.
+     */
+    private AssignmentSubmission gradeThroughGradebook(boolean linkById, String itemTitle, String storedPoints) {
+        return gradeThroughGradebook(linkById, itemTitle, storedPoints, false);
+    }
+
+    /**
+     * With groupGradebooks the site uses gradebookng.multipleGroupInstances: the item lives in a group's gradebook
+     * (its uid is not the site id) and the assignment's link lists one item id per group gradebook.
+     */
+    private AssignmentSubmission gradeThroughGradebook(boolean linkById, String itemTitle, String storedPoints, boolean groupGradebooks) {
+        return gradeThroughGradebook(linkById, itemTitle, storedPoints, groupGradebooks, null);
+    }
+
+    /** As above; prepare, when given, changes the submission before the Gradebook event fires. */
+    private AssignmentSubmission gradeThroughGradebook(boolean linkById, String itemTitle, String storedPoints, boolean groupGradebooks,
+            java.util.function.Consumer<AssignmentSubmission> prepare) {
+        char ds = DecimalFormatSymbols.getInstance(Locale.ENGLISH).getDecimalSeparator();
+        when(formattedText.getDecimalSeparator()).thenReturn(Character.toString(ds));
+        configureScale(100, Locale.ENGLISH);
+
+        String context = UUID.randomUUID().toString();
+        String numericGradebookId = Long.toString(Math.abs(new Random().nextInt()) + 1L);
         String submitterId = UUID.randomUUID().toString();
         String instructorId = UUID.randomUUID().toString();
-        Long itemId = new Random().nextLong();
+        Long itemId = Math.abs(new Random().nextInt()) + 1L;
         try {
             AssignmentSubmission newSubmission = createNewSubmission(context, submitterId, null);
             Assignment assignment = newSubmission.getAssignment();
-            assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, itemId.toString());
+            String link = linkById ? itemId.toString() : itemTitle;
+            String gradebookUid = context;
+            if (groupGradebooks) {
+                gradebookUid = UUID.randomUUID().toString(); // the group's id
+                link = linkById ? (itemId + 1) + "," + itemId : itemTitle; // another group's item first
+                when(gradingService.isGradebookGroupEnabled(context)).thenReturn(true);
+            }
+            assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, link);
             assignment.setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
             assignment.setScaleFactor(assignmentService.getScaleFactor());
 
             String assignmentRef = AssignmentReferenceReckoner.reckoner().submission(newSubmission).reckon().getReference();
             when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(true);
 
-            Event event = createMockEvent(context, gradebookId, itemId, submitterId, "25", instructorId);
+            org.sakaiproject.grading.api.Assignment gradebookItem = new org.sakaiproject.grading.api.Assignment();
+            gradebookItem.setId(itemId);
+            gradebookItem.setName(itemTitle);
+            gradebookItem.setContext(gradebookUid);
+            gradebookItem.setPoints(100D);
+            when(gradingService.getAssignmentById(context, itemId)).thenReturn(gradebookItem);
 
-            org.sakaiproject.grading.api.Assignment gradebookAssignment = mock(org.sakaiproject.grading.api.Assignment.class);
-            when(gradebookAssignment.getName()).thenReturn(itemId.toString());
-            when(gradingService.getAssignmentByNameOrId(gradebookId, context, itemId.toString())).thenReturn(gradebookAssignment);
+            GradeDefinition definition = new GradeDefinition();
+            definition.setGrade(storedPoints);
+            definition.setGradeEntryType(GradingConstants.GRADE_TYPE_POINTS);
+            definition.setGraderUid(instructorId);
+            when(gradingService.getGradeDefinitionForStudentForItem(gradebookUid, context, itemId, submitterId)).thenReturn(definition);
+
             User mockUser = mock(User.class);
             when(mockUser.getId()).thenReturn(submitterId);
             when(userDirectoryService.getUser(submitterId)).thenReturn(mockUser);
+
+            if (storedPoints == null) {
+                // start from a graded submission so removing the score has something to clear
+                newSubmission.setGrade("1000");
+                newSubmission.setGraded(true);
+                assignmentService.updateSubmission(newSubmission);
+            }
+            if (prepare != null) {
+                // set up the starting state quietly: releasing it here would run the release path this test isn't about
+                prepare.accept(newSubmission);
+                assignmentService.updateSubmission(newSubmission, false, false);
+            }
+            Mockito.clearInvocations(eventTrackingService);
+
+            Event event = createMockEvent(context, numericGradebookId, itemId, submitterId, storedPoints == null ? "" : storedPoints, instructorId);
             assignmentEventObserver.update(null, event);
 
-            AssignmentSubmission updatedSubmission = assignmentService.getSubmission(newSubmission.getId());
-
-            Assert.assertEquals(Boolean.TRUE, updatedSubmission.getGraded());
-            Assert.assertEquals("2500", updatedSubmission.getGrade());
-            Assert.assertEquals(instructorId, updatedSubmission.getGradedBy());
+            AssignmentSubmission updated = assignmentService.getSubmission(newSubmission.getId());
+            if (storedPoints != null && updated.getGraded()) {
+                Assert.assertEquals(instructorId, updated.getGradedBy());
+            }
+            return updated;
         } catch (Exception e) {
-            Assert.fail("Could not create submission\n" + e.toString());
+            Assert.fail("Could not grade through gradebook\n" + e);
+            return null;
         }
     }
 
@@ -4840,6 +5231,9 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         return duplicateSubmission;
     }
 
+    /** The save result the next mock Gradebook event reports; GradebookNG posts the event whether or not the save worked. */
+    private String gradebookSaveResult = "OK";
+
     private Event createMockEvent(String context, String gradebookId, Long itemId, String studentUid, String grade, String grader) {
         String[] parts = new String[] {
                 "/gradebookng",
@@ -4847,7 +5241,7 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
                 itemId.toString(),
                 studentUid,
                 grade,
-                "OK",
+                gradebookSaveResult,
                 "INSTRUCTOR"
         };
 
