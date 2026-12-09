@@ -19,7 +19,6 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.SelectOption;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -177,6 +176,7 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             LocalDateTime from = assignments.now().plusMinutes(3);
             Instant fromAt = assignments.instant(from);
+            Instant untilAt = assignments.instant(from.plusMinutes(2));
             startAssignment(title);
             addAllPurpose(title, false, from, List.of("Dated"));
             assignments.post();
@@ -193,7 +193,7 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
             view(title);
             assertAllPurpose(title);
 
-            assignments.waitUntil(fromAt.plus(Duration.ofMinutes(2)).plusSeconds(5));
+            assignments.waitUntil(untilAt.plusSeconds(5));
             assignments.open(siteUrl);
             view(title);
             assertThat(page.locator("#toggleAllPurpose")).hasCount(0);

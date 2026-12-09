@@ -18,7 +18,6 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import com.microsoft.playwright.Locator;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -352,6 +351,7 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assignments.instructions("<p>Hand it in before the deadline.</p>");
             LocalDateTime due = assignments.now().plusMinutes(3);
             Instant dueAt = assignments.instant(due);
+            Instant closeAt = assignments.instant(due.plusMinutes(1));
             assignments.date("duedate", due);
             assignments.date("closedate", due.plusMinutes(1));
             assignments.maxPoints("10");
@@ -386,7 +386,7 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assertThat(grader).containsText("Draft");
             assertThat(grader).not().containsText("Proceeded text.");
 
-            assignments.waitUntil(dueAt.plus(Duration.ofMinutes(1)).plusSeconds(5));
+            assignments.waitUntil(closeAt.plusSeconds(5));
             assignments.open(siteUrl);
             assignments.assignmentAction(title, "Grade");
             for (SakaiHelper.TestUser student : List.of(texter, uploader, saver)) {

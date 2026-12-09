@@ -19,7 +19,6 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.SelectOption;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -95,6 +94,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             LocalDateTime due = assignments.now().plusMinutes(3);
             Instant dueAt = assignments.instant(due);
+            Instant laterAt = assignments.instant(due.plusMinutes(2));
             createDated(sameDate, due, due);
             createDated(laterDate, due, due.plusMinutes(2));
 
@@ -119,7 +119,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.openAssignment(laterDate);
             assignments.submissionText("<p>Proceeded late.</p>");
             assignments.button("Proceed");
-            assignments.waitUntil(dueAt.plus(Duration.ofMinutes(2)).plusSeconds(5));
+            assignments.waitUntil(laterAt.plusSeconds(5));
             assignments.button("Submit");
             assertThat(page.locator("main#content")).containsText(CLOSED);
         }
@@ -226,6 +226,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             LocalDateTime due = assignments.now().plusMinutes(3);
             Instant dueAt = assignments.instant(due);
+            Instant closeAt = assignments.instant(due.plusMinutes(2));
             createWithModelAnswer(title, "After accept-until date", due);
 
             sakai.login(student.username());
@@ -245,7 +246,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.openAssignment(title);
             assertThat(modelAnswer()).hasCount(0);
 
-            assignments.waitUntil(dueAt.plus(Duration.ofMinutes(2)).plusSeconds(5));
+            assignments.waitUntil(closeAt.plusSeconds(5));
             assignments.open(siteUrl);
             assignments.openAssignment(title);
             assertModelAnswerShown(title);
