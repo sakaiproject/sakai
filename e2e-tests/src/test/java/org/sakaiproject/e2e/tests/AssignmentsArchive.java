@@ -20,7 +20,9 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.zip.ZipEntry;
@@ -106,8 +108,8 @@ final class AssignmentsArchive {
         boolean found = false;
         for (int i = 0; i < lines.length; i++) {
             if (lines[i].startsWith("\"" + username + "\"" + separator)) {
-                String[] cells = lines[i].split(java.util.regex.Pattern.quote(separator), -1);
-                cells[4] = "\"" + grade + "\"";
+                List<String> cells = cells(lines[i], separator.charAt(0));
+                cells.set(4, "\"" + grade + "\"");
                 lines[i] = String.join(separator, cells);
                 found = true;
             }
@@ -116,6 +118,29 @@ final class AssignmentsArchive {
             throw new IllegalArgumentException("No row for " + username + " in grades.csv");
         }
         put(csv, String.join("\n", lines));
+    }
+
+    /**
+     * The cells of a CSV row as they are written, quotes included, split on the separators
+     * outside quotes, so that a name such as "Doe, Jr" stays in one cell.
+     */
+    private static List<String> cells(String row, char separator) {
+        List<String> cells = new ArrayList<>();
+        StringBuilder cell = new StringBuilder();
+        boolean quoted = false;
+        for (char c : row.toCharArray()) {
+            if (c == '"') {
+                quoted = !quoted;
+            }
+            if (c == separator && !quoted) {
+                cells.add(cell.toString());
+                cell.setLength(0);
+            } else {
+                cell.append(c);
+            }
+        }
+        cells.add(cell.toString());
+        return cells;
     }
 
     /** Writes the comments.txt file of a student. */

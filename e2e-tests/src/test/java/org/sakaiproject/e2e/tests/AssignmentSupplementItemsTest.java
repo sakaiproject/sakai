@@ -184,8 +184,9 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
             sakai.login(student.username());
             assignments.open(siteUrl);
             view(title);
-            assertThat(page.locator("#toggleAllPurpose")).hasCount(0);
+            // The page must have been loaded before the From date for the check to mean anything.
             AssignmentsUi.assertBefore(fromAt);
+            assertThat(page.locator("#toggleAllPurpose")).hasCount(0);
 
             assignments.waitUntil(fromAt.plusSeconds(5));
             assignments.open(siteUrl);

@@ -235,8 +235,9 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.proceedAndSubmit();
             assignments.open(siteUrl);
             assignments.openAssignment(title);
-            assertThat(modelAnswer()).hasCount(0);
+            // The page must have been loaded before the due date for the check to mean anything.
             AssignmentsUi.assertBefore(dueAt);
+            assertThat(modelAnswer()).hasCount(0);
 
             assignments.waitUntil(dueAt.plusSeconds(5));
             assignments.open(siteUrl);
