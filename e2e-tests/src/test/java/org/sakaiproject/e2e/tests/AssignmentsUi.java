@@ -454,6 +454,17 @@ final class AssignmentsUi {
         assertThat(page.locator("td[headers='studentname']").first()).isVisible();
     }
 
+    /**
+     * Adds feedback inside the submission text with "Add Feedback" and "Done", which saves it;
+     * text between double curly braces shows to the student as a comment.
+     */
+    void graderInlineFeedback(String html) {
+        Locator buttons = page.locator("sakai-grader button.inline-feedback-button");
+        buttons.filter(new Locator.FilterOptions().setHasText("Add Feedback")).click();
+        sakai.typeCkEditor("grader-inline-feedback-editor", html);
+        whileSavingGrade(() -> buttons.filter(new Locator.FilterOptions().setHasText("Done")).click());
+    }
+
     /** Clicks Release Grades on the submission list. */
     void releaseGrades() {
         sakai.submitForm(() -> page.locator("#releaseGrades").click());

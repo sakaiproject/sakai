@@ -287,11 +287,7 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assertThat(grader.locator("button").filter(new Locator.FilterOptions().setHasText("Submission History"))).isVisible();
             assertThat(grader).containsText("(max 10.00)");
 
-            Locator inlineFeedback = page.locator("sakai-grader button.inline-feedback-button");
-            inlineFeedback.filter(new Locator.FilterOptions().setHasText("Add Feedback")).click();
-            sakai.typeCkEditor("grader-inline-feedback-editor", "<p>Alpha answer. {{Cite a source.}}</p>");
-            page.waitForResponse(response -> response.url().contains("/direct/assignment/setGrade.json"),
-                () -> inlineFeedback.filter(new Locator.FilterOptions().setHasText("Done")).click());
+            assignments.graderInlineFeedback("<p>Alpha answer. {{Cite a source.}}</p>");
             assertThat(page.locator("#grader-feedback-text")).containsText("Cite a source.");
 
             assignments.graderGrade("10");
