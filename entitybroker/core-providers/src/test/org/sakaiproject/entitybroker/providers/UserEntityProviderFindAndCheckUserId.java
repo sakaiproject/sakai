@@ -71,6 +71,15 @@ public class UserEntityProviderFindAndCheckUserId {
     }
 
     @Test
+    public void testUserReferenceKeepsCompleteId() throws UserNotDefinedException {
+        Mockito.when(dhs.getConfigurationSetting("separateIdEid@org.sakaiproject.user.api.UserDirectoryService", null)).thenReturn("true");
+        Mockito.when(dhs.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);
+        Mockito.doReturn("legacy-eid").when(uds).getUserEid("legacy/account.json");
+
+        Assert.assertEquals("legacy/account.json", provider.findAndCheckUserId("/user/legacy/account.json", null));
+    }
+
+    @Test
     public void testNoExplicitSeparateEid() throws UserNotDefinedException {
         Mockito.when(dhs.getConfigurationSetting("separateIdEid@org.sakaiproject.user.api.UserDirectoryService", null)).thenReturn("true");
         Mockito.when(dhs.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);

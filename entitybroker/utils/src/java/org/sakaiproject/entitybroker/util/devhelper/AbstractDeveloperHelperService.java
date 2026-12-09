@@ -213,17 +213,14 @@ public abstract class AbstractDeveloperHelperService implements DeveloperHelperS
     }
 
     public String getUserIdFromRef(String userReference) {
-        String userId = null;
-        if (userReference != null) {
-            if (userReference.startsWith("/")) {
-                // assume the form of "/user/userId" (the UDS method is protected)
-                userId = new EntityReference(userReference).getId();
-            } else {
-                // otherwise assume this is the id
-                userId = userReference;
-            }
+        if (userReference == null || !userReference.startsWith("/")) {
+            return userReference;
         }
-        return userId;
+        if (!userReference.startsWith(USER_BASE) || userReference.length() == USER_BASE.length()) {
+            return null;
+        }
+
+        return userReference.substring(USER_BASE.length());
     }
 
     public String getUserRefFromUserId(String userId) {
