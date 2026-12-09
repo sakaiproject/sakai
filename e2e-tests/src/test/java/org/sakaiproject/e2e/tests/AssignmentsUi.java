@@ -182,6 +182,15 @@ final class AssignmentsUi {
         return LocalDateTime.now(zone).withSecond(0).withNano(0);
     }
 
+    /** Waits until a time of the signed-in user's timezone has passed, such as a due date set a minute ahead. */
+    void waitUntil(LocalDateTime time) {
+        ZoneId zone = ZoneId.of((String) page.evaluate("() => portal.user.timezone"));
+        long millis = java.time.Duration.between(LocalDateTime.now(zone), time).toMillis();
+        if (millis > 0) {
+            page.waitForTimeout(millis);
+        }
+    }
+
     /** Sets a date picker of the form: opendate, duedate, closedate... */
     void date(String picker, LocalDateTime value) {
         sakai.selectDate("#" + picker, value.format(DATE_TIME_LOCAL));
@@ -313,5 +322,106 @@ final class AssignmentsUi {
             actions.add(matcher.group(1));
         }
         return actions;
+    }
+
+    // ---- Grading ---------------------------------------------------------------------------
+
+    /** The row of a student in the submission list of an assignment. */
+    Locator submissionRow(String username) {
+        return page.locator("main#content tr").filter(new Locator.FilterOptions()
+            .setHas(page.locator("td[headers='studentname']").filter(new Locator.FilterOptions().setHasText(username))));
+    }
+
+    /** Opens the submission of a student from the submission list, in the grader. */
+    void openSubmission(String username) {
+        submissionRow(username).locator("td[headers='studentname'] a").first().click();
+        assertThat(graderStudent()).containsText(username);
+    }
+
+    /** The name of the student the grader shows. */
+    Locator graderStudent() {
+        return page.locator("sakai-grader h2");
+    }
+
+    /** Shows another student in the grader through its student selector. */
+    void graderSelect(String username) {
+        String value = page.locator("#grader-submitter-select option")
+            .filter(new Locator.FilterOptions().setHasText(username)).getAttribute("value");
+        page.locator("#grader-submitter-select").selectOption(value);
+        assertThat(graderStudent()).containsText(username);
+    }
+
+    /** Moves the grader to the next student. */
+    void graderNext() {
+        String before = graderStudent().innerText();
+        page.locator("#grader-navigator button[aria-label='View the next submission']").click();
+        assertThat(graderStudent()).not().hasText(before);
+    }
+
+    /** The students the grader can move between. */
+    Locator graderStudents() {
+        return page.locator("#grader-submitter-select option");
+    }
+
+    /** Types a grade in the grader, which reads it on key presses. */
+    void graderGrade(String grade) {
+        Locator input = page.locator("#score-grade-input");
+        input.fill("");
+        input.pressSequentially(grade);
+        assertThat(input).hasValue(grade);
+    }
+
+    /** Saves the grade and comments of the grader without releasing them. */
+    void graderSave() {
+        whileSavingGrade(() -> page.locator("#grader-save-button").click());
+    }
+
+    void graderSaveAndRelease() {
+        whileSavingGrade(() -> page.locator("sakai-grader button[name='return']").click());
+    }
+
+    /** Writes the feedback comment of the grader and clicks Done, which saves it. */
+    void graderFeedbackComment(String html) {
+        page.locator("#grader-feedback-button").click();
+        sakai.typeCkEditor("grader-feedback-comment", html);
+        whileSavingGrade(() -> page.locator("#grader-feedback-comment-save").click());
+    }
+
+    private void whileSavingGrade(Runnable action) {
+        page.waitForResponse(response -> response.url().contains("/direct/assignment/setGrade.json"), action);
+    }
+
+    /** Sets "Navigate between students with submissions only" in the settings of the grader. */
+    void graderSubmissionsOnly(boolean only) {
+        page.locator("#grader-settings-link").click();
+        Locator settings = page.locator("#grader-settings");
+        assertThat(settings).isVisible();
+        settings.getByLabel("Navigate between students with submissions only").setChecked(only);
+        settings.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
+            new Locator.GetByRoleOptions().setName("Done")).click();
+        assertThat(settings).isHidden();
+    }
+
+    /** Leaves the grader for the submission list. */
+    void graderReturnToList() {
+        page.locator("#grader-navigator button").filter(new Locator.FilterOptions().setHasText("Return to List")).click();
+        page.waitForLoadState();
+        assertThat(page.locator("td[headers='studentname']").first()).isVisible();
+    }
+
+    /**
+     * Uses "Assign this grade to participants without" on the submission list, for participants
+     * without a grade (notGrade) or without a submission (notSubmit).
+     */
+    void defaultGrade(String without, String grade) {
+        Locator form = page.locator("#defaultGradeForm");
+        form.locator("input[name='" + without + "']").check();
+        form.locator("#defaultGrade_2").fill(grade);
+        sakai.submitForm(() -> form.locator("input[name='apply']").click());
+    }
+
+    /** Clicks Release Grades on the submission list. */
+    void releaseGrades() {
+        sakai.submitForm(() -> page.locator("#releaseGrades").click());
     }
 }
