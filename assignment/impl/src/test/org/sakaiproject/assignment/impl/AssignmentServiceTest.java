@@ -115,6 +115,8 @@ import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.IdUsedException;
 import org.sakaiproject.exception.PermissionException;
 import org.sakaiproject.grading.api.GradingService;
+import org.sakaiproject.grading.api.GradingConstants;
+import org.sakaiproject.grading.api.GradeDefinition;
 import org.sakaiproject.calendar.api.Calendar;
 import org.sakaiproject.calendar.api.CalendarEvent;
 import org.sakaiproject.calendar.api.CalendarEventEdit;
@@ -3862,42 +3864,123 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
 
     @Test
     public void gradeUpdateFromAssignmentEventObserver() {
+        // the assignment references the gradebook item by its id, and the item has an ordinary title
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", "25.0");
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertEquals("2500", updated.getGrade());
+    }
+
+    @Test
+    public void gradeUpdateFromAssignmentEventObserverWithTitleLink() {
+        // older data references the gradebook item by its title
+        AssignmentSubmission updated = gradeThroughGradebook(false, "Item 1", "25.0");
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertEquals("2500", updated.getGrade());
+    }
+
+    @Test
+    public void gradeUpdateFromAssignmentEventObserverWithDecimalScore() {
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", "8.5");
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertEquals("850", updated.getGrade());
+    }
+
+    @Test
+    public void gradeUpdateFromAssignmentEventObserverWithGroupGradebooks() {
+        // gradebookng.multipleGroupInstances: the link lists one item per group gradebook
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", "25.0", true);
+        Assert.assertEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertEquals("2500", updated.getGrade());
+    }
+
+    @Test
+    public void titleLinkIgnoredWithGroupGradebooks() {
+        // with group gradebooks a title can't identify which group's item it means
+        AssignmentSubmission updated = gradeThroughGradebook(false, "Item 1", "25.0", true);
+        Assert.assertNotEquals(Boolean.TRUE, updated.getGraded());
+        Assert.assertNull(updated.getGrade());
+    }
+
+    @Test
+    public void gradeRemovedFromAssignmentEventObserver() {
+        AssignmentSubmission updated = gradeThroughGradebook(true, "Item 1", null);
+        Assert.assertEquals(Boolean.FALSE, updated.getGraded());
+        Assert.assertNull(updated.getGrade());
+    }
+
+    /**
+     * Links a new submission's assignment to a gradebook item (by id or by title), fires the event GradebookNG posts
+     * when a score is entered (its second segment is the gradebook's numeric id), and returns the updated submission.
+     */
+    private AssignmentSubmission gradeThroughGradebook(boolean linkById, String itemTitle, String storedPoints) {
+        return gradeThroughGradebook(linkById, itemTitle, storedPoints, false);
+    }
+
+    /**
+     * With groupGradebooks the site uses gradebookng.multipleGroupInstances: the item lives in a group's gradebook
+     * (its uid is not the site id) and the assignment's link lists one item id per group gradebook.
+     */
+    private AssignmentSubmission gradeThroughGradebook(boolean linkById, String itemTitle, String storedPoints, boolean groupGradebooks) {
         char ds = DecimalFormatSymbols.getInstance(Locale.ENGLISH).getDecimalSeparator();
         when(formattedText.getDecimalSeparator()).thenReturn(Character.toString(ds));
         configureScale(100, Locale.ENGLISH);
 
         String context = UUID.randomUUID().toString();
-        String gradebookId = UUID.randomUUID().toString();
+        String numericGradebookId = Long.toString(Math.abs(new Random().nextInt()) + 1L);
         String submitterId = UUID.randomUUID().toString();
         String instructorId = UUID.randomUUID().toString();
-        Long itemId = new Random().nextLong();
+        Long itemId = Math.abs(new Random().nextInt()) + 1L;
         try {
             AssignmentSubmission newSubmission = createNewSubmission(context, submitterId, null);
             Assignment assignment = newSubmission.getAssignment();
-            assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, itemId.toString());
+            String link = linkById ? itemId.toString() : itemTitle;
+            String gradebookUid = context;
+            if (groupGradebooks) {
+                gradebookUid = UUID.randomUUID().toString(); // the group's id
+                link = linkById ? (itemId + 1) + "," + itemId : itemTitle; // another group's item first
+                when(gradingService.isGradebookGroupEnabled(context)).thenReturn(true);
+            }
+            assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, link);
             assignment.setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
             assignment.setScaleFactor(assignmentService.getScaleFactor());
 
             String assignmentRef = AssignmentReferenceReckoner.reckoner().submission(newSubmission).reckon().getReference();
             when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(true);
 
-            Event event = createMockEvent(context, gradebookId, itemId, submitterId, "25", instructorId);
+            org.sakaiproject.grading.api.Assignment gradebookItem = new org.sakaiproject.grading.api.Assignment();
+            gradebookItem.setId(itemId);
+            gradebookItem.setName(itemTitle);
+            gradebookItem.setContext(gradebookUid);
+            gradebookItem.setPoints(100D);
+            when(gradingService.getAssignmentById(context, itemId)).thenReturn(gradebookItem);
 
-            org.sakaiproject.grading.api.Assignment gradebookAssignment = mock(org.sakaiproject.grading.api.Assignment.class);
-            when(gradebookAssignment.getName()).thenReturn(itemId.toString());
-            when(gradingService.getAssignmentByNameOrId(gradebookId, context, itemId.toString())).thenReturn(gradebookAssignment);
+            GradeDefinition definition = new GradeDefinition();
+            definition.setGrade(storedPoints);
+            definition.setGradeEntryType(GradingConstants.GRADE_TYPE_POINTS);
+            when(gradingService.getGradeDefinitionForStudentForItem(gradebookUid, context, itemId, submitterId)).thenReturn(definition);
+
             User mockUser = mock(User.class);
             when(mockUser.getId()).thenReturn(submitterId);
             when(userDirectoryService.getUser(submitterId)).thenReturn(mockUser);
+
+            if (storedPoints == null) {
+                // start from a graded submission so removing the score has something to clear
+                newSubmission.setGrade("1000");
+                newSubmission.setGraded(true);
+                assignmentService.updateSubmission(newSubmission);
+            }
+
+            Event event = createMockEvent(context, numericGradebookId, itemId, submitterId, storedPoints == null ? "" : storedPoints, instructorId);
             assignmentEventObserver.update(null, event);
 
-            AssignmentSubmission updatedSubmission = assignmentService.getSubmission(newSubmission.getId());
-
-            Assert.assertEquals(Boolean.TRUE, updatedSubmission.getGraded());
-            Assert.assertEquals("2500", updatedSubmission.getGrade());
-            Assert.assertEquals(instructorId, updatedSubmission.getGradedBy());
+            AssignmentSubmission updated = assignmentService.getSubmission(newSubmission.getId());
+            if (storedPoints != null && updated.getGraded()) {
+                Assert.assertEquals(instructorId, updated.getGradedBy());
+            }
+            return updated;
         } catch (Exception e) {
-            Assert.fail("Could not create submission\n" + e.toString());
+            Assert.fail("Could not grade through gradebook\n" + e);
+            return null;
         }
     }
 

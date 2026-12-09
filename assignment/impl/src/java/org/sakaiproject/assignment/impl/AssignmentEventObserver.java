@@ -15,24 +15,29 @@
  */
 package org.sakaiproject.assignment.impl;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Observable;
 import java.util.Observer;
 import java.util.Optional;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.IntStream;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.sakaiproject.assignment.api.AssignmentReferenceReckoner;
 import org.sakaiproject.assignment.api.AssignmentService;
 import org.sakaiproject.assignment.api.model.Assignment;
 import org.sakaiproject.assignment.api.model.AssignmentSubmission;
-import org.sakaiproject.assignment.api.model.AssignmentSubmissionSubmitter;
 import org.sakaiproject.event.api.Event;
 import org.sakaiproject.event.api.EventTrackingService;
 import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.PermissionException;
 import org.sakaiproject.grading.api.AssessmentNotFoundException;
+import org.sakaiproject.grading.api.GradeDefinition;
+import org.sakaiproject.grading.api.GradingConstants;
+import org.sakaiproject.grading.api.GradingSecurityException;
 import org.sakaiproject.grading.api.GradingService;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.tasks.api.Priorities;
@@ -72,72 +77,13 @@ public class AssignmentEventObserver implements Observer {
                         String[] parts = StringUtils.split(event.getResource(), '/');
                         if (parts.length >= 5) {
                             final String source = parts[0];
-                            final String gradebookUid = parts[1];
+                            final String gradebookId = parts[1]; // the gradebook's numeric id, not its uid
                             final String itemId = parts[2];
                             final String studentId = parts[3];
-                            final String score = parts[4];
-                            log.debug("Updating score for user {} for item {} with score {} in gradebook {} by {}", studentId, itemId, score, gradebookUid, source);
+                            log.debug("Gradebook score changed for user {} on item {} in gradebook {} by {}", studentId, itemId, gradebookId, source);
 
                             if ("gradebookng".equals(source)) {
-                                List<Assignment> assignments = null;
-                                Optional<AssignmentSubmission> submission = Optional.empty();
-                                // Assignments stores the gradebook item name and not the id :(, so we need to look it up
-                                try {
-                                    org.sakaiproject.grading.api.Assignment gradebookAssignment = gradingService.getAssignmentByNameOrId(gradebookUid, event.getContext(), itemId);
-                                    assignments = assignmentService.getAssignmentsForGradebookLink(event.getContext(), gradebookAssignment.getName());
-                                    if (assignments != null) {
-                                        for (Assignment a : assignments) {
-                                            final User user = userDirectoryService.getUser(studentId);
-                                            submission = Optional.ofNullable(assignmentService.getSubmission(a.getId(), user.getId()));
-                                            submission = Optional.ofNullable(submission.orElseGet(() -> {
-                                                try {
-                                                    return assignmentService.addSubmission(a.getId(), assignmentService.getSubmitterIdForAssignment(a, user.getId()));
-                                                } catch (PermissionException e) {
-                                                    log.warn("Can't access submission for assignment {} and user {}, {}", a.getId(), user.getId(), e.getMessage());
-                                                }
-                                                return null;
-                                            }));
-
-                                            if (submission.isPresent()) {
-                                                AssignmentSubmission s = submission.get();
-                                                final String grade;
-                                                if (Assignment.GradeType.SCORE_GRADE_TYPE.equals(a.getTypeOfGrade())) {
-                                                    int dec = (int) Math.log10(a.getScaleFactor());
-                                                    StringBuilder scaledScore = new StringBuilder(score);
-                                                    IntStream.range(0, dec).forEach(i -> scaledScore.append("0"));
-                                                    grade = scaledScore.toString();
-                                                } else {
-                                                    grade = score;
-                                                }
-                                                if (a.getIsGroup()) {
-                                                    // grades will show up as overrides for group assignments
-                                                    Set<AssignmentSubmissionSubmitter> submitters = s.getSubmitters();
-                                                    submitters.stream().filter(u -> studentId.equals(u.getSubmitter())).findAny().ifPresent(u -> u.setGrade(grade));
-                                                } else {
-                                                    s.setGrade(grade);
-                                                }
-                                                s.setGraded(true);
-                                                s.setGradedBy(event.getUserId());
-                                                assignmentService.updateSubmission(s);
-                                                log.debug("Updated score for user {} for submission {} with score {}", studentId, s.getId(), score);
-                                            } else {
-                                                log.warn("Submission not found for assignment {} and student {}, ", itemId, studentId);
-                                            }
-                                        }
-                                    } else {
-                                        log.debug("No matching assignment found with gradebook item id, {}", itemId);
-                                    }
-                                } catch (IdUnusedException | PermissionException e) {
-                                    if (!submission.isPresent()) {
-                                        log.warn("Can't retrieve submission for user {} for assignment {}, {}", studentId, itemId, e.getMessage());
-                                    } else {
-                                        log.warn("Can't update submission for user {}, {}", studentId, e.getMessage());
-                                    }
-                                } catch (AssessmentNotFoundException anfe) {
-                                    log.debug("Can't retrieve gradebook assignment for gradebook {} and item {}, {}", gradebookUid, itemId, anfe.getMessage());
-                                } catch (UserNotDefinedException e) {
-                                    log.warn("Can't retrieve user {}, {}", studentId, e.getMessage());
-                                }
+                                updateSubmissionsFromGradebook(event, itemId, studentId);
                             } else {
                                 log.debug("Score update not supported for event with source of {}", source);
                             }
@@ -169,5 +115,135 @@ public class AssignmentEventObserver implements Observer {
                 }
             }
         }
+    }
+
+    /**
+     * Copies a score entered in Gradebook into the submissions of every assignment associated with that gradebook item.
+     * Assignments reference an existing gradebook item by its id; older data referenced it by its title, which is still matched.
+     * The score is read back from Gradebook rather than taken from the event, whose value is the grader's raw input.
+     */
+    private void updateSubmissionsFromGradebook(Event event, String itemIdValue, String studentId) {
+        final String siteId = event.getContext();
+        final long itemId = NumberUtils.toLong(itemIdValue, -1L);
+        if (itemId < 0) {
+            log.debug("Ignoring gradebook score event with a non-numeric item id: {}", event.getResource());
+            return;
+        }
+
+        final org.sakaiproject.grading.api.Assignment gradebookItem;
+        try {
+            gradebookItem = gradingService.getAssignmentById(siteId, itemId);
+        } catch (AssessmentNotFoundException | GradingSecurityException e) {
+            log.debug("Can't retrieve gradebook item {} in site {}, {}", itemId, siteId, e.toString());
+            return;
+        }
+
+        final Map<String, Assignment> linkedAssignments = new LinkedHashMap<>();
+        addAssignmentsForGradebookLink(siteId, Long.toString(itemId), linkedAssignments);
+        // Legacy links hold the item's title. A purely numeric title can't be told apart from another item's id, and with
+        // gradebookng.multipleGroupInstances each group's gradebook may have an item with the same title, so a title link
+        // can't say which group's item it means. Titles are only matched for a single site gradebook.
+        if (StringUtils.isNotBlank(gradebookItem.getName()) && !NumberUtils.isDigits(gradebookItem.getName())
+                && !gradingService.isGradebookGroupEnabled(siteId)) {
+            addAssignmentsForGradebookLink(siteId, gradebookItem.getName(), linkedAssignments);
+        }
+        if (linkedAssignments.isEmpty()) {
+            log.debug("No assignment is associated with gradebook item {} in site {}", itemId, siteId);
+            return;
+        }
+
+        final User user;
+        try {
+            user = userDirectoryService.getUser(studentId);
+        } catch (UserNotDefinedException e) {
+            log.warn("Can't retrieve user {}, {}", studentId, e.toString());
+            return;
+        }
+
+        final Optional<BigDecimal> points;
+        try {
+            points = getGradebookPoints(gradebookItem, siteId, itemId, studentId);
+        } catch (IllegalStateException | NumberFormatException | AssessmentNotFoundException | GradingSecurityException e) {
+            log.debug("Not copying gradebook score for item {} and student {}: {}", itemId, studentId, e.getMessage());
+            return;
+        }
+
+        for (Assignment assignment : linkedAssignments.values()) {
+            try {
+                updateSubmissionGrade(assignment, user, studentId, points, event.getUserId());
+            } catch (Exception e) {
+                log.warn("Can't update submission for assignment {} and user {}, {}", assignment.getId(), studentId, e.toString());
+            }
+        }
+    }
+
+    private void addAssignmentsForGradebookLink(String siteId, String link, Map<String, Assignment> found) {
+        try {
+            List<Assignment> assignments = assignmentService.getAssignmentsForGradebookLink(siteId, link);
+            if (assignments != null) {
+                assignments.forEach(a -> found.putIfAbsent(a.getId(), a));
+            }
+        } catch (IdUnusedException | PermissionException e) {
+            log.warn("Can't look up assignments for gradebook link {} in site {}, {}", link, siteId, e.toString());
+        }
+    }
+
+    /**
+     * Returns the points the student now has in Gradebook, or empty if the score was removed.
+     * Throws IllegalStateException when the score can't be expressed as points (letter-grade gradebooks).
+     */
+    private Optional<BigDecimal> getGradebookPoints(org.sakaiproject.grading.api.Assignment gradebookItem, String siteId, long itemId, String studentId) {
+        GradeDefinition definition = gradingService.getGradeDefinitionForStudentForItem(gradebookItem.getContext(), siteId, itemId, studentId);
+        if (definition == null || StringUtils.isBlank(definition.getGrade())) {
+            return Optional.empty();
+        }
+        Integer entryType = definition.getGradeEntryType();
+        BigDecimal value = new BigDecimal(definition.getGrade().trim());
+        if (entryType == null || GradingConstants.GRADE_TYPE_POINTS.equals(entryType)) {
+            return Optional.of(value);
+        }
+        if (GradingConstants.GRADE_TYPE_PERCENTAGE.equals(entryType) && gradebookItem.getPoints() != null) {
+            return Optional.of(value.multiply(BigDecimal.valueOf(gradebookItem.getPoints())).divide(BigDecimal.valueOf(100)));
+        }
+        throw new IllegalStateException("gradebook grade type " + entryType + " has no point value");
+    }
+
+    private void updateSubmissionGrade(Assignment assignment, User user, String studentId, Optional<BigDecimal> points, String graderId)
+            throws IdUnusedException, PermissionException {
+        if (!Assignment.GradeType.SCORE_GRADE_TYPE.equals(assignment.getTypeOfGrade())) {
+            log.debug("Assignment {} is not points-graded, not copying the gradebook score", assignment.getId());
+            return;
+        }
+
+        AssignmentSubmission submission = assignmentService.getSubmission(assignment.getId(), user.getId());
+        if (submission == null) {
+            if (points.isEmpty()) {
+                return; // nothing to clear
+            }
+            submission = assignmentService.addSubmission(assignment.getId(), assignmentService.getSubmitterIdForAssignment(assignment, user.getId()));
+            if (submission == null) {
+                log.warn("Submission not found for assignment {} and student {}", assignment.getId(), studentId);
+                return;
+            }
+        }
+
+        // Assignments stores point grades as integers scaled by the assignment's scale factor, e.g. 8.5 with factor 100 is "850"
+        final String grade = points
+                .map(p -> p.multiply(BigDecimal.valueOf(assignment.getScaleFactor())).setScale(0, RoundingMode.HALF_UP).toPlainString())
+                .orElse(null);
+
+        if (assignment.getIsGroup()) {
+            // grades show up as overrides for group assignments
+            submission.getSubmitters().stream()
+                    .filter(s -> studentId.equals(s.getSubmitter()))
+                    .findAny()
+                    .ifPresent(s -> s.setGrade(grade));
+        } else {
+            submission.setGrade(grade);
+        }
+        submission.setGraded(grade != null);
+        submission.setGradedBy(grade != null ? graderId : null);
+        assignmentService.updateSubmission(submission);
+        log.debug("Updated grade for user {} on submission {} to {}", studentId, submission.getId(), grade);
     }
 }
