@@ -189,9 +189,15 @@ final class AssignmentsUi {
         return LocalDateTime.now(zone).withSecond(0).withNano(0);
     }
 
-    /** The instant of a time of the signed-in user's timezone, such as a due date they set. */
+    /**
+     * The instant of a time of the signed-in user's timezone, such as a due date they set.
+     * The date picker only takes local times, so a test is skipped when its time is repeated
+     * or missing because the clock changes.
+     */
     java.time.Instant instant(LocalDateTime time) {
         ZoneId zone = ZoneId.of((String) page.evaluate("() => portal.user.timezone"));
+        org.junit.jupiter.api.Assumptions.assumeTrue(zone.getRules().getValidOffsets(time).size() == 1,
+            () -> time + " is not a single instant in " + zone + " because the clock changes");
         return time.atZone(zone).toInstant();
     }
 
