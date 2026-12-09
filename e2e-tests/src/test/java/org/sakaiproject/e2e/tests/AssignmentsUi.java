@@ -91,6 +91,12 @@ final class AssignmentsUi {
     /** Opens the Assignments tool on its landing page, the assignment list. */
     void open(String siteUrl) {
         openTool(siteUrl, "Assignments");
+        // The tool keeps its last view (such as a submission confirmation) unless it is reset.
+        String url = page.url();
+        String reset = url.replaceFirst("/tool/([^/?#]+).*", "/tool-reset/$1");
+        if (!reset.equals(url)) {
+            page.navigate(reset);
+        }
         assertThat(heading().filter(new Locator.FilterOptions().setHasText("Assignments")))
             .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(OPEN_TIMEOUT));
     }
