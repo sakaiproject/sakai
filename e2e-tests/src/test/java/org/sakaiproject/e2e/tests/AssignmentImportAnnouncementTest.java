@@ -68,7 +68,9 @@ class AssignmentImportAnnouncementTest extends SakaiUiTestBase {
         assertThat(page.locator("body")).containsText(ASSIGNMENT_TITLE);
 
         sakai.toolClick("Announcements");
-        assertThat(page.locator("body")).containsText(ASSIGNMENT_TITLE);
+        String subject = "Assignment: Open Date for '" + ASSIGNMENT_TITLE + "'";
+        page.getByTitle("View announcement " + subject, new Page.GetByTitleOptions().setExact(true)).click();
+        assertThat(page.getByText("Open date for assignment '" + ASSIGNMENT_TITLE + "' is")).isVisible();
 
         page.navigate(destinationSite);
         sakai.toolClick("Site Info");
