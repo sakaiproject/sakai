@@ -98,13 +98,12 @@ final class AssignmentsArchive {
 
     /**
      * Sets the grade of a student in grades.csv, whose rows start with the student's display ID.
-     * The separator is the server's csv.separator: the one after the quoted title on the first line.
+     * The separator is the server's csv.separator, the first one on the first line.
      */
     void grade(String username, String grade) {
         String csv = find("grades.csv").orElseThrow();
         String[] lines = text(csv).split("\n", -1);
-        String header = lines[0].replace("\uFEFF", "");
-        String separator = String.valueOf(header.charAt(header.indexOf('"', 1) + 1));
+        String separator = String.valueOf(separator(lines[0].replace("\uFEFF", "")));
         boolean found = false;
         for (int i = 0; i < lines.length; i++) {
             if (lines[i].startsWith("\"" + username + "\"" + separator)) {
@@ -118,6 +117,19 @@ final class AssignmentsArchive {
             throw new IllegalArgumentException("No row for " + username + " in grades.csv");
         }
         put(csv, String.join("\n", lines));
+    }
+
+    /** The first character outside quotes on the first line: the title may hold escaped quotes. */
+    private static char separator(String header) {
+        boolean quoted = false;
+        for (char c : header.toCharArray()) {
+            if (c == '"') {
+                quoted = !quoted;
+            } else if (!quoted) {
+                return c;
+            }
+        }
+        throw new IllegalArgumentException("No separator in the first line of grades.csv: " + header);
     }
 
     /**
