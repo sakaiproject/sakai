@@ -171,6 +171,8 @@ public class GradesControllerTests extends BaseControllerTests {
         when(group2.getTitle()).thenReturn(group2Title);
 
         when(site1.getGroups()).thenReturn(List.of(group1, group2));
+        when(site1.getGroup(group1Id)).thenReturn(group1);
+        when(site1.getGroup(group2Id)).thenReturn(group2);
 
         ass1 = new Assignment();
         ass1.setId(ass1Id);
@@ -550,6 +552,31 @@ public class GradesControllerTests extends BaseControllerTests {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.entityId", is("essay-1")))
             .andExpect(jsonPath("$.title", is("Essay")));
+    }
+
+    @Test
+    public void testGetGradableObjectIgnoresGroupGradebookOfAnotherSite() throws Exception {
+
+        String sourceSiteGroupId = "source-site-group";
+
+        Assignment essay = new Assignment();
+        essay.setId(3L);
+        essay.setName("Essay");
+        essay.setExternalId("/assignment/a/source-site/essay-1");
+
+        // site1 was duplicated and one of its gradebook placements still points to a group of the source site.
+        // The user can grade all in site1 only.
+        when(gradingService.isGradebookGroupEnabled(site1Id)).thenReturn(true);
+        when(gradingService.currentUserHasGradeAllPerm(site1Id)).thenReturn(true);
+        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(group1Id, sourceSiteGroupId));
+        when(gradingService.getViewableAssignmentsForCurrentUser(sourceSiteGroupId, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(essay));
+
+        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
+            .andExpect(status().isNotFound());
+
+        // the gradebook of the site group is searched, the gradebook of the source site group is not
+        verify(gradingService).getViewableAssignmentsForCurrentUser(group1Id, site1Id, SortType.SORT_BY_NONE);
+        verify(gradingService, never()).getViewableAssignmentsForCurrentUser(eq(sourceSiteGroupId), anyString(), any());
     }
 
     @Test

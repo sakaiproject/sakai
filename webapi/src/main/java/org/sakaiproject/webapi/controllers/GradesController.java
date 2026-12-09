@@ -406,8 +406,13 @@ public class GradesController extends AbstractSakaiApiController {
 
     private List<String> getViewableGradebookUids(String siteId, String userId) {
 
+        Optional<Site> siteOptional = siteService.getOptionalSite(siteId);
+
         // only the gradebooks that already exist, as a lookup must not create one
-        List<String> gradebookUids = gradingService.getExistingGradebookUids(siteId);
+        List<String> gradebookUids = gradingService.getExistingGradebookUids(siteId).stream()
+            // a duplicated site can still point to a group gradebook of the source site
+            .filter(gradebookUid -> gradebookUid.equals(siteId) || siteOptional.map(site -> site.getGroup(gradebookUid) != null).orElse(false))
+            .collect(Collectors.toList());
 
         if (gradingService.currentUserHasGradeAllPerm(siteId)) {
             return gradebookUids;
@@ -415,7 +420,7 @@ public class GradesController extends AbstractSakaiApiController {
 
         if (gradingService.isGradebookGroupEnabled(siteId)) {
             // a group gradebook is only for the members of its group
-            Set<String> groupIds = siteService.getOptionalSite(siteId).stream()
+            Set<String> groupIds = siteOptional.stream()
                 .flatMap(site -> site.getGroupsWithMember(userId).stream())
                 .map(Group::getId)
                 .collect(Collectors.toSet());
