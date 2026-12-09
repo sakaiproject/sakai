@@ -38,7 +38,7 @@ final class AssignmentsUi {
     static final String TOOL_ID = "sakai\\.assignment\\.grades";
 
     private static final double OPEN_TIMEOUT = 15_000;
-    private static final DateTimeFormatter DATE_TIME_LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+    static final DateTimeFormatter DATE_TIME_LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
 
     private final Page page;
     private final SakaiHelper sakai;
@@ -141,8 +141,9 @@ final class AssignmentsUi {
             .filter(new Locator.FilterOptions().setHas(titleLink(title)));
     }
 
+    /** The title link; the action links of the same cell also hold the title, after the action. */
     private Locator titleLink(String title) {
-        return page.locator("td[headers='title'] strong a")
+        return page.locator("td[headers='title'] a")
             .filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + literal(title) + "\\s*$")));
     }
 
@@ -153,7 +154,7 @@ final class AssignmentsUi {
 
     /** Opens an assignment from the list, as an instructor or as a student. */
     void openAssignment(String title) {
-        assignmentRow(title).locator("td[headers='title'] strong a").first().click();
+        titleLink(title).first().click();
         page.waitForLoadState();
     }
 
