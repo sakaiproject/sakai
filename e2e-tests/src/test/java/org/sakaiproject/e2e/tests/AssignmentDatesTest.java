@@ -110,8 +110,9 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             sakai.login(latecomer.username());
             assignments.open(siteUrl);
             assignments.openAssignment(sameDate);
-            assertThat(page.locator("main#content input[type='button'][value='Proceed']")).hasCount(0);
-            assertThat(page.locator("main#content input[type='button'][value='Submit']")).hasCount(0);
+            // Proceed is a plain button and Submit a submit button: neither may be offered.
+            assertThat(page.locator("main#content input[value='Proceed']")).hasCount(0);
+            assertThat(page.locator("main#content input[value='Submit']")).hasCount(0);
 
             sakai.login(waiter.username());
             assignments.open(siteUrl);
