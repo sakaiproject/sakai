@@ -101,9 +101,17 @@ class AssignmentTaGradingTest extends SakaiUiTestBase {
             assertThat(grid).not().containsText("Sectiontwo");
             assertThat(grid).not().containsText("Sectionthree");
             Locator row = page.locator(".tabulator-row").filter(new Locator.FilterOptions().setHasText("Sectionone"));
-            assertThat(row).containsText("8");
-            assertThat(row).containsText("9");
+            assertThat(gradebookCell(row, allSections)).containsText("8");
+            assertThat(gradebookCell(row, section1)).containsText("9");
         }
+    }
+
+    /** The cell of a Gradebook row in the column of an item, found by the item's id in its header. */
+    private Locator gradebookCell(Locator row, String title) {
+        Locator header = page.locator(".tabulator-col[data-assignment-id]")
+            .filter(new Locator.FilterOptions().setHasText(title));
+        assertThat(header).hasCount(1);
+        return row.locator("[data-assignment-id='" + header.getAttribute("data-assignment-id") + "']");
     }
 
     private void createGroup(String siteId, String title, List<SakaiHelper.TestUser> members) {

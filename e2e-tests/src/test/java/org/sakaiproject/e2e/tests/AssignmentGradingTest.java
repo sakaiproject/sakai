@@ -18,6 +18,8 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import com.microsoft.playwright.Locator;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -91,10 +93,11 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assertThat(assignments.formAlert()).containsText("You are revising an assignment after the open date.");
             assignments.option("new_assignment_send_to_gradebook", true);
             LocalDateTime due = assignments.now().plusMinutes(1);
+            Instant dueAt = assignments.instant(due);
             assignments.date("duedate", due);
             assignments.date("closedate", due);
             assignments.post();
-            assignments.waitUntil(due.plusSeconds(5));
+            assignments.waitUntil(dueAt.plusSeconds(5));
 
             assignments.assignmentAction(title, "Grade");
             assertThat(assignments.submissionRow(drafter.username()).locator("td[headers='status']"))
@@ -347,7 +350,8 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assignments.add();
             assignments.title(title);
             assignments.instructions("<p>Hand it in before the deadline.</p>");
-            LocalDateTime due = assignments.now().plusMinutes(2);
+            LocalDateTime due = assignments.now().plusMinutes(3);
+            Instant dueAt = assignments.instant(due);
             assignments.date("duedate", due);
             assignments.date("closedate", due.plusMinutes(1));
             assignments.maxPoints("10");
@@ -371,9 +375,10 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assignments.submissionText("<p>Saved text.</p>");
             assignments.attach(AssignmentsUi.textFile("saved.txt", "Saved file"));
             assignments.button("Save Draft");
+            AssignmentsUi.assertBefore(dueAt);
 
             sakai.login("instructor1");
-            assignments.waitUntil(due.plusSeconds(5));
+            assignments.waitUntil(dueAt.plusSeconds(5));
             assignments.open(siteUrl);
             assignments.assignmentAction(title, "Grade");
             assignments.openSubmission(texter.username());
@@ -381,7 +386,7 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assertThat(grader).containsText("Draft");
             assertThat(grader).not().containsText("Proceeded text.");
 
-            assignments.waitUntil(due.plusMinutes(1).plusSeconds(5));
+            assignments.waitUntil(dueAt.plus(Duration.ofMinutes(1)).plusSeconds(5));
             assignments.open(siteUrl);
             assignments.assignmentAction(title, "Grade");
             for (SakaiHelper.TestUser student : List.of(texter, uploader, saver)) {

@@ -189,13 +189,24 @@ final class AssignmentsUi {
         return LocalDateTime.now(zone).withSecond(0).withNano(0);
     }
 
-    /** Waits until a time of the signed-in user's timezone has passed, such as a due date set a minute ahead. */
-    void waitUntil(LocalDateTime time) {
+    /** The instant of a time of the signed-in user's timezone, such as a due date they set. */
+    java.time.Instant instant(LocalDateTime time) {
         ZoneId zone = ZoneId.of((String) page.evaluate("() => portal.user.timezone"));
-        long millis = java.time.Duration.between(LocalDateTime.now(zone), time).toMillis();
+        return time.atZone(zone).toInstant();
+    }
+
+    /** Waits until an instant has passed, such as a due date set a minute ahead. */
+    void waitUntil(java.time.Instant time) {
+        long millis = java.time.Duration.between(java.time.Instant.now(), time).toMillis();
         if (millis > 0) {
             page.waitForTimeout(millis);
         }
+    }
+
+    /** Fails when the steps that must happen before an instant, such as a due date, took too long. */
+    static void assertBefore(java.time.Instant time) {
+        org.junit.jupiter.api.Assertions.assertTrue(java.time.Instant.now().isBefore(time),
+            "The steps before " + time + " took too long for the test to be meaningful");
     }
 
     /** Sets a date picker of the form: opendate, duedate, closedate... */
@@ -394,8 +405,14 @@ final class AssignmentsUi {
         whileSavingGrade(() -> page.locator("#grader-feedback-comment-save").click());
     }
 
+    /**
+     * Runs an action that saves in the grader and waits until the grader has read the answer,
+     * when it no longer counts the saved changes as unsaved.
+     */
     private void whileSavingGrade(Runnable action) {
         page.waitForResponse(response -> response.url().contains("/direct/assignment/setGrade.json"), action);
+        page.waitForFunction("() => { const grader = document.querySelector('sakai-grader');"
+            + " return grader && !grader._saving && !grader.inert; }");
     }
 
     /** Sets "Navigate between students with submissions only" in the settings of the grader. */

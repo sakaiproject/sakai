@@ -200,12 +200,17 @@ class AssignmentGradingOptionsTest extends SakaiUiTestBase {
             sakai.login("instructor1");
             assignments.open(siteUrl);
             assignments.assignmentAction(title, "Grade");
+            // Every participant is hidden, also the course's enrolled students without a submission.
             Locator submitters = page.locator("td[headers='studentname']");
-            assertThat(submitters.filter(new Locator.FilterOptions().setHasText("anonymous"))).hasCount(1);
+            assertThat(submitters.first()).isVisible();
+            assertThat(submitters.filter(new Locator.FilterOptions().setHasNotText("anonymous"))).hasCount(0);
             assertThat(page.locator("main#content")).not().containsText(student.username());
             assertThat(page.locator("main#content")).not().containsText("Hidden");
 
-            submitters.filter(new Locator.FilterOptions().setHasText("anonymous")).locator("a").first().click();
+            Locator submitted = page.locator("main#content tr").filter(new Locator.FilterOptions()
+                .setHas(page.locator("td[headers='status']").filter(new Locator.FilterOptions().setHasText("Submitted"))));
+            assertThat(submitted).hasCount(1);
+            submitted.locator("td[headers='studentname'] a").first().click();
             Locator grader = page.locator("sakai-grader");
             assertThat(grader).containsText("Anonymous answer.");
             assertThat(grader).not().containsText(student.username());
@@ -280,28 +285,26 @@ class AssignmentGradingOptionsTest extends SakaiUiTestBase {
     @Test
     void classicGraderSavesAndReleasesCommentsOnUngradedAssignments() {
         String title = "Classic Grader " + sakai.randomId();
-        try (SakaiHelper.TestUser kept = assignments.newMember(siteUrl, "asn-classic-1", "Student", "Kept");
+        try (SakaiHelper.TestUser grader = assignments.newMember(siteUrl, "asn-classic-grader", "Instructor", "Classic");
+             SakaiHelper.TestUser kept = assignments.newMember(siteUrl, "asn-classic-1", "Student", "Kept");
              SakaiHelper.TestUser returned = assignments.newMember(siteUrl, "asn-classic-2", "Student", "Returned")) {
             createUngraded(title);
             submitText(kept, title, "<p>Classic answer.</p>");
             submitText(returned, title, "<p>Classic answer.</p>");
 
-            sakai.login("instructor1");
+            // The grader choice is a preference of the user, so it is changed for an instructor of this test only.
+            sakai.login(grader.username());
             sakai.setAssignmentGrader(false);
-            try {
-                assignments.open(siteUrl);
-                assignments.assignmentAction(title, "View Submissions");
-                classicComment(kept, "Kept back for now.", "save");
-                assignments.open(siteUrl);
-                assignments.assignmentAction(title, "View Submissions");
-                classicComment(returned, "Released at once.", "save-and-return");
-                assignments.open(siteUrl);
-                assignments.assignmentAction(title, "View Submissions");
-                assertThat(status(kept)).containsText("Commented");
-                assertThat(status(returned)).containsText("Returned");
-            } finally {
-                sakai.setAssignmentGrader(true);
-            }
+            assignments.open(siteUrl);
+            assignments.assignmentAction(title, "View Submissions");
+            classicComment(kept, "Kept back for now.", "save");
+            assignments.open(siteUrl);
+            assignments.assignmentAction(title, "View Submissions");
+            classicComment(returned, "Released at once.", "save-and-return");
+            assignments.open(siteUrl);
+            assignments.assignmentAction(title, "View Submissions");
+            assertThat(status(kept)).containsText("Commented");
+            assertThat(status(returned)).containsText("Returned");
 
             sakai.login(returned.username());
             assignments.open(siteUrl);

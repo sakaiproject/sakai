@@ -94,24 +94,28 @@ final class AssignmentsArchive {
         entries.put(name, text.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** Sets the grade of a student in grades.csv, whose rows start with the student's display ID. */
+    /**
+     * Sets the grade of a student in grades.csv, whose rows start with the student's display ID.
+     * The separator is the server's csv.separator: the one after the quoted title on the first line.
+     */
     void grade(String username, String grade) {
         String csv = find("grades.csv").orElseThrow();
-        StringBuilder updated = new StringBuilder();
+        String[] lines = text(csv).split("\n", -1);
+        String header = lines[0].replace("\uFEFF", "");
+        String separator = String.valueOf(header.charAt(header.indexOf('"', 1) + 1));
         boolean found = false;
-        for (String line : text(csv).split("\n", -1)) {
-            if (line.startsWith("\"" + username + "\",")) {
-                String[] cells = line.split(",", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].startsWith("\"" + username + "\"" + separator)) {
+                String[] cells = lines[i].split(java.util.regex.Pattern.quote(separator), -1);
                 cells[4] = "\"" + grade + "\"";
-                line = String.join(",", cells);
+                lines[i] = String.join(separator, cells);
                 found = true;
             }
-            updated.append(line).append('\n');
         }
         if (!found) {
             throw new IllegalArgumentException("No row for " + username + " in grades.csv");
         }
-        put(csv, updated.substring(0, updated.length() - 1));
+        put(csv, String.join("\n", lines));
     }
 
     /** Writes the comments.txt file of a student. */

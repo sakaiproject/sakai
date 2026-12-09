@@ -19,6 +19,8 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.SelectOption;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -91,7 +93,8 @@ class AssignmentDatesTest extends SakaiUiTestBase {
         try (SakaiHelper.TestUser waiter = assignments.newMember(siteUrl, "asn-close-wait", "Student", "Waiter");
              SakaiHelper.TestUser latecomer = assignments.newMember(siteUrl, "asn-close-late", "Student", "Latecomer")) {
             assignments.open(siteUrl);
-            LocalDateTime due = assignments.now().plusMinutes(2);
+            LocalDateTime due = assignments.now().plusMinutes(3);
+            Instant dueAt = assignments.instant(due);
             createDated(sameDate, due, due);
             createDated(laterDate, due, due.plusMinutes(2));
 
@@ -99,7 +102,8 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             assignments.openAssignment(sameDate);
             assignments.submissionText("<p>Typed in time.</p>");
-            assignments.waitUntil(due.plusSeconds(5));
+            AssignmentsUi.assertBefore(dueAt);
+            assignments.waitUntil(dueAt.plusSeconds(5));
             assignments.button("Proceed");
             assertThat(page.locator("main#content")).containsText(CLOSED);
 
@@ -114,7 +118,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.openAssignment(laterDate);
             assignments.submissionText("<p>Proceeded late.</p>");
             assignments.button("Proceed");
-            assignments.waitUntil(due.plusMinutes(2).plusSeconds(5));
+            assignments.waitUntil(dueAt.plus(Duration.ofMinutes(2)).plusSeconds(5));
             assignments.button("Submit");
             assertThat(page.locator("main#content")).containsText(CLOSED);
         }
@@ -219,7 +223,8 @@ class AssignmentDatesTest extends SakaiUiTestBase {
         String title = "Model After Close " + sakai.randomId();
         try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-model-close", "Student")) {
             assignments.open(siteUrl);
-            LocalDateTime due = assignments.now().plusMinutes(2);
+            LocalDateTime due = assignments.now().plusMinutes(3);
+            Instant dueAt = assignments.instant(due);
             createWithModelAnswer(title, "After accept-until date", due);
 
             sakai.login(student.username());
@@ -231,13 +236,14 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             assignments.openAssignment(title);
             assertThat(modelAnswer()).hasCount(0);
+            AssignmentsUi.assertBefore(dueAt);
 
-            assignments.waitUntil(due.plusSeconds(5));
+            assignments.waitUntil(dueAt.plusSeconds(5));
             assignments.open(siteUrl);
             assignments.openAssignment(title);
             assertThat(modelAnswer()).hasCount(0);
 
-            assignments.waitUntil(due.plusMinutes(2).plusSeconds(5));
+            assignments.waitUntil(dueAt.plus(Duration.ofMinutes(2)).plusSeconds(5));
             assignments.open(siteUrl);
             assignments.openAssignment(title);
             assertModelAnswerShown(title);

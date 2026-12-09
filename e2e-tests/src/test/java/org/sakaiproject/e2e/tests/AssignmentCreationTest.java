@@ -246,7 +246,6 @@ class AssignmentCreationTest extends SakaiUiTestBase {
             assignments.add();
             assignments.title(title);
             assignments.instructions("<p>The due date of this assignment is hidden.</p>");
-            // The list of the Calendar shows the current week only.
             LocalDateTime created = assignments.now();
             assignments.date("duedate", created.plusDays(1));
             assignments.date("closedate", created.plusDays(2));
@@ -304,6 +303,7 @@ class AssignmentCreationTest extends SakaiUiTestBase {
             .locator(".itemSummaryValue");
     }
 
+    /** Shows every event in the Calendar list: by default it only shows the current week. */
     private void switchCalendarToList() {
         Locator view = page.locator("select#view").first();
         assertThat(view).isVisible();
@@ -311,5 +311,8 @@ class AssignmentCreationTest extends SakaiUiTestBase {
             page.waitForNavigation(() -> view.selectOption("List of Events"));
             page.waitForLoadState(LoadState.DOMCONTENTLOADED);
         }
+        page.locator("#timeFilterOption").selectOption("SHOW_ALL");
+        sakai.submitForm(() -> page.locator("input[name='eventSubmit_doFilter']").click());
+        assertThat(page.locator("#timeFilterOption")).hasValue("SHOW_ALL");
     }
 }

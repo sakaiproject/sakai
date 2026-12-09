@@ -19,6 +19,8 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.SelectOption;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -173,7 +175,8 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
         String title = "Dated Item " + sakai.randomId();
         try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-ap-dated", "Student", "Dated")) {
             assignments.open(siteUrl);
-            LocalDateTime from = assignments.now().plusMinutes(2);
+            LocalDateTime from = assignments.now().plusMinutes(3);
+            Instant fromAt = assignments.instant(from);
             startAssignment(title);
             addAllPurpose(title, false, from, List.of("Dated"));
             assignments.post();
@@ -182,13 +185,14 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             view(title);
             assertThat(page.locator("#toggleAllPurpose")).hasCount(0);
+            AssignmentsUi.assertBefore(fromAt);
 
-            assignments.waitUntil(from.plusSeconds(5));
+            assignments.waitUntil(fromAt.plusSeconds(5));
             assignments.open(siteUrl);
             view(title);
             assertAllPurpose(title);
 
-            assignments.waitUntil(from.plusMinutes(2).plusSeconds(5));
+            assignments.waitUntil(fromAt.plus(Duration.ofMinutes(2)).plusSeconds(5));
             assignments.open(siteUrl);
             view(title);
             assertThat(page.locator("#toggleAllPurpose")).hasCount(0);
