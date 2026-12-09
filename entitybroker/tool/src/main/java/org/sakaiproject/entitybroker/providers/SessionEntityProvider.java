@@ -168,15 +168,15 @@ public class SessionEntityProvider extends AbstractEntityProvider implements Cor
       if (s == null) {
          throw new IllegalArgumentException("Cannot find session with id: " + sessionId);
       }
-      EntitySession es = new EntitySession(s);
-      return es;
+      checkSessionOwner(s);
+      return new EntitySession(s);
    }
 
    public String createEntity(EntityReference ref, Object entity, Map<String, Object> params) {
       EntitySession es = (EntitySession) entity;
       String newSessionId = null;
       Session currentSession = null;
-      if (developerHelperService.isUserAdmin(developerHelperService.getCurrentUserReference())) {
+      if (securityService.isSuperUser(sessionManager.getCurrentSessionUserId())) {
          // create the session with the given settings
          if (es.getUserId() == null || es.getUserId().equals("")) {
             throw new IllegalArgumentException("UserId must be set when creating a session");
@@ -300,21 +300,15 @@ public class SessionEntityProvider extends AbstractEntityProvider implements Cor
    }
 
    /**
-    * Checks if the current user can modify the session
+    * Checks if the current user can access the session
     * @param s the session
     */
    private void checkSessionOwner(Session s) {
-      String currentUser = developerHelperService.getCurrentUserReference();
-      String currentUserId = developerHelperService.getUserIdFromRef(currentUser);
-      if (developerHelperService.isUserAdmin(currentUser)) {
+      String currentUserId = sessionManager.getCurrentSessionUserId();
+      if (securityService.isSuperUser(currentUserId) || (currentUserId != null && currentUserId.equals(s.getUserId()))) {
          return;
-      } else {
-         String userId = s.getUserId();
-         if (userId.equals(currentUserId)) {
-            return;
-         }
       }
-      throw new SecurityException("Current user ("+currentUser+") cannot modify this session: " + s.getId() + ", they are not the owner or not an admin");
+      throw new SecurityException("Current user (" + currentUserId + ") cannot access session: " + s.getId());
    }
 
    /**

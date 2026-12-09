@@ -24,6 +24,7 @@ import java.util.Map;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
+import org.apache.commons.lang3.StringUtils;
 import org.azeckoski.reflectutils.FieldUtils;
 import org.azeckoski.reflectutils.ReflectUtils;
 
@@ -519,11 +520,7 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
     }
 
     private String removePrefix(String currentUserId) {
-        if (currentUserId.startsWith("/user/")) {
-            // assume the form of "/user/userId" (the UDS method is protected)
-            currentUserId = new EntityReference(currentUserId).getId();
-        }
-        return currentUserId;
+        return StringUtils.removeStart(currentUserId, "/user/");
     }
 
     /**

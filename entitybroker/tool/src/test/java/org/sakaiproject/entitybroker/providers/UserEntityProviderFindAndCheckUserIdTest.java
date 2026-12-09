@@ -74,6 +74,15 @@ public class UserEntityProviderFindAndCheckUserIdTest {
     }
 
     @Test
+    public void testUserReferenceKeepsCompleteId() throws UserNotDefinedException {
+        when(dhs.getConfigurationSetting("separateIdEid@org.sakaiproject.user.api.UserDirectoryService", null)).thenReturn("true");
+        when(dhs.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);
+        when(uds.getUserEid("legacy/account.json")).thenReturn("legacy-eid");
+
+        assertEquals("legacy/account.json", provider.findAndCheckUserId("/user/legacy/account.json", null));
+    }
+
+    @Test
     public void testNoExplicitSeparateEid() throws UserNotDefinedException {
         when(dhs.getConfigurationSetting("separateIdEid@org.sakaiproject.user.api.UserDirectoryService", null)).thenReturn("true");
         when(dhs.getConfigurationSetting("user.explicit.id.only", false)).thenReturn(false);
