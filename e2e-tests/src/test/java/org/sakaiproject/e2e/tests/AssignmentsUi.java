@@ -420,6 +420,40 @@ final class AssignmentsUi {
         sakai.submitForm(() -> form.locator("input[name='apply']").click());
     }
 
+    /**
+     * Downloads the archive of the submission list with the given options of Download All
+     * (studentSubmissionText, studentSubmissionAttachment, gradeFile, feedbackTexts,
+     * feedbackComments, feedbackAttachments), or with all of them when none is given.
+     */
+    java.nio.file.Path downloadAll(java.nio.file.Path target, String... choices) {
+        page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,
+            new Page.GetByRoleOptions().setName("Download All").setExact(true)).click();
+        Locator selectAll = page.locator("#selectall");
+        assertThat(selectAll).isVisible();
+        if (choices.length == 0) {
+            selectAll.check();
+        } else {
+            selectAll.uncheck();
+            page.locator("input[name='choices']").evaluateAll("boxes => boxes.forEach(b => b.checked = false)");
+            for (String choice : choices) {
+                page.locator("#" + choice).check();
+            }
+        }
+        page.waitForDownload(() -> page.locator("#downloadButton").click()).saveAs(target);
+        return target;
+    }
+
+    /** Uploads an archive with every option of Upload All, releasing what it holds or not. */
+    void uploadAll(java.nio.file.Path archive, boolean release) {
+        page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,
+            new Page.GetByRoleOptions().setName("Upload All").setExact(true)).click();
+        page.locator("#file").setInputFiles(archive);
+        page.locator("#selectall").check();
+        page.locator(release ? "#release_true" : "#release_false").check();
+        sakai.submitForm(() -> page.locator("#uploadButton").click());
+        assertThat(page.locator("td[headers='studentname']").first()).isVisible();
+    }
+
     /** Clicks Release Grades on the submission list. */
     void releaseGrades() {
         sakai.submitForm(() -> page.locator("#releaseGrades").click());
