@@ -55,6 +55,9 @@ class AssignmentDatesTest extends SakaiUiTestBase {
         assignments.open(siteUrl);
         ZoneId instructorZone = ZoneId.of((String) page.evaluate("() => portal.user.timezone"));
         LocalDateTime due = assignments.now().plusDays(3).withHour(15).withMinute(0).withSecond(0).withNano(0);
+        // Skips the test if a clock change makes either date ambiguous.
+        assignments.instant(due);
+        assignments.instant(due.plusDays(1));
         assignments.add();
         assignments.title(title);
         assignments.instructions("<p>Due in three days.</p>");
@@ -69,10 +72,11 @@ class AssignmentDatesTest extends SakaiUiTestBase {
                 sakai.login(student.username());
                 sakai.setUserTimeZone(student.username(), zone);
                 LocalDateTime local = ZonedDateTime.of(due, instructorZone).withZoneSameInstant(ZoneId.of(zone)).toLocalDateTime();
-                Pattern shown = Pattern.compile(String.format("%s %d, %d,?\\s*%d:00\\s*%s",
+                Pattern shown = Pattern.compile(String.format("%s %d, %d,?\\s*%d:%02d\\s*%s",
                     local.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US),
                     local.getDayOfMonth(), local.getYear(),
-                    local.getHour() % 12 == 0 ? 12 : local.getHour() % 12, local.getHour() < 12 ? "AM" : "PM"));
+                    local.getHour() % 12 == 0 ? 12 : local.getHour() % 12, local.getMinute(),
+                    local.getHour() < 12 ? "AM" : "PM"));
                 assignments.open(siteUrl);
                 assertThat(assignments.cell(title, "dueDate")).containsText(shown);
                 assignments.openAssignment(title);

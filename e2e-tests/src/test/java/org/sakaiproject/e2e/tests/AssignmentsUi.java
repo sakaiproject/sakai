@@ -201,9 +201,14 @@ final class AssignmentsUi {
         return time.atZone(zone).toInstant();
     }
 
-    /** Waits until an instant has passed, such as a due date set a minute ahead. */
+    /**
+     * Waits until an instant has passed, such as a due date set a minute ahead. The test is
+     * skipped when that is more than ten minutes away, as when the clock goes back in between.
+     */
     void waitUntil(java.time.Instant time) {
         long millis = java.time.Duration.between(java.time.Instant.now(), time).toMillis();
+        org.junit.jupiter.api.Assumptions.assumeTrue(millis <= java.time.Duration.ofMinutes(10).toMillis(),
+            () -> time + " is too far away to wait for");
         if (millis > 0) {
             page.waitForTimeout(millis);
         }
