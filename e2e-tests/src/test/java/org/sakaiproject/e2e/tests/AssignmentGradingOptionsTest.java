@@ -16,6 +16,7 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -171,6 +172,44 @@ class AssignmentGradingOptionsTest extends SakaiUiTestBase {
                 .containsText("22");
             assertThat(homework.locator("tr.gb-summary-grade-row").filter(new Locator.FilterOptions().setHasText(EXISTING_ITEM)))
                 .containsText("23");
+        }
+    }
+
+    /**
+     * Grading Options 4.17-4.18: with the submitters' identities hidden, the instructor grades
+     * submissions without seeing who made them. Skipped unless the server enables anonymous
+     * grading (assignment.anon.grading.enabled), as the form only offers it then.
+     */
+    @Test
+    void hiddenIdentitiesKeepSubmittersAnonymousToTheInstructor() {
+        assignments.open(siteUrl);
+        assignments.add();
+        Locator anonymous = page.locator("#new_assignment_check_anonymous_grading");
+        assumeTrue(anonymous.count() > 0, "Anonymous grading is disabled on this server (assignment.anon.grading.enabled=false)");
+
+        String title = "Anonymous " + sakai.randomId();
+        try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-anon", "Student", "Hidden")) {
+            assignments.title(title);
+            assignments.instructions("<p>Graded without names.</p>");
+            anonymous.check();
+            assignments.maxPoints("25");
+            assertThat(page.locator("#new_assignment_send_to_gradebook")).isChecked();
+            assignments.post();
+            submitText(student, title, "<p>Anonymous answer.</p>");
+
+            sakai.login("instructor1");
+            assignments.open(siteUrl);
+            assignments.assignmentAction(title, "Grade");
+            Locator submitters = page.locator("td[headers='studentname']");
+            assertThat(submitters.filter(new Locator.FilterOptions().setHasText("anonymous"))).hasCount(1);
+            assertThat(page.locator("main#content")).not().containsText(student.username());
+            assertThat(page.locator("main#content")).not().containsText("Hidden");
+
+            submitters.filter(new Locator.FilterOptions().setHasText("anonymous")).locator("a").first().click();
+            Locator grader = page.locator("sakai-grader");
+            assertThat(grader).containsText("Anonymous answer.");
+            assertThat(grader).not().containsText(student.username());
+            assertThat(grader).not().containsText("Hidden");
         }
     }
 
