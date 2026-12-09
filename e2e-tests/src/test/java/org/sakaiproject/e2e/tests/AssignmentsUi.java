@@ -20,10 +20,15 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.assertions.LocatorAssertions;
+import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.SelectOption;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.sakaiproject.e2e.support.SakaiHelper;
 
@@ -221,5 +226,92 @@ final class AssignmentsUi {
         maxPoints("10");
         post();
         assertThat(assignmentRow(title)).hasCount(1);
+    }
+
+    /** Creates and posts an assignment worth 10 points with the given submission type, outside the Gradebook. */
+    void createAssignment(String title, String submissionType) {
+        add();
+        title(title);
+        instructions("<p>Instructions for " + title + ".</p>");
+        submissionType(submissionType);
+        maxPoints("10");
+        option("new_assignment_send_to_gradebook", false);
+        post();
+        assertThat(assignmentRow(title)).hasCount(1);
+    }
+
+    // ---- Student submission ----------------------------------------------------------------
+
+    static final String SUBMISSION_TEXT = "Assignment.view_submission_text";
+
+    /** Replaces the inline text of the submission. */
+    void submissionText(String html) {
+        sakai.typeCkEditor(SUBMISSION_TEXT, html);
+    }
+
+    /** The inline text of the submission as the editor holds it. */
+    String submissionText() {
+        page.waitForFunction("id => window.CKEDITOR?.instances[id]?.status === 'ready'", SUBMISSION_TEXT);
+        return (String) page.evaluate("id => window.CKEDITOR.instances[id].getData()", SUBMISSION_TEXT);
+    }
+
+    /** A small PDF file with the given name. */
+    static FilePayload pdf(String name) {
+        String body = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+            + "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+            + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n"
+            + "trailer<</Root 1 0 R>>\n%%EOF\n";
+        return new FilePayload(name, "application/pdf", body.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    static FilePayload textFile(String name, String text) {
+        return new FilePayload(name, "text/plain", text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Uploads a file to the submission; the page reloads with the file in the attachment list. */
+    void attach(FilePayload file) {
+        page.locator("#clonableUpload").setInputFiles(file);
+        assertThat(page.locator("#attachmentspanel a").filter(new Locator.FilterOptions().setHasText(file.name)).first())
+            .isVisible();
+    }
+
+    /** Clicks a button of the page by its text and waits for the next page. */
+    void button(String text) {
+        sakai.submitForm(() -> page.locator("main#content").locator("input[type='button'], input[type='submit']")
+            .filter(new Locator.FilterOptions().setVisible(true))
+            .and(page.locator("[value='" + text + "']")).first().click());
+    }
+
+    /** Clicks Proceed and then Submit on the confirmation page. */
+    void proceedAndSubmit() {
+        button("Proceed");
+        assertThat(page.locator("main#content")).containsText(SUBMIT_CONFIRM_ALERT);
+        button("Submit");
+        assertThat(page.locator("main#content")).containsText("You have successfully submitted your work.");
+    }
+
+    static final String SUBMIT_CONFIRM_ALERT = "If you are ready to submit the completed assignment, click \"Submit\". "
+        + "Otherwise, click \"Edit\" and you will then be able to make any changes or save it as a draft.";
+
+    /** Follows the Back to list link of a confirmation page. */
+    void backToList() {
+        page.getByRole(com.microsoft.playwright.options.AriaRole.LINK, new Page.GetByRoleOptions().setName("Back to list"))
+            .or(page.locator("input[type='button'][value='Back to list'], input[type='submit'][value='Back to list']"))
+            .first().click();
+        page.waitForLoadState();
+        assertThat(page.locator("#assignments-list")).isVisible();
+    }
+
+    /** The actions of the History of a submission, oldest first: "saved draft", "submitted"... */
+    List<String> history() {
+        Locator cell = page.locator("main#content tr").filter(new Locator.FilterOptions()
+            .setHas(page.locator("th").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*History\\s*$")))))
+            .locator("td").first();
+        List<String> actions = new ArrayList<>();
+        Matcher matcher = Pattern.compile("\\)\\s+(saved draft|submitted|returned|resubmitted)\\b").matcher(cell.innerText());
+        while (matcher.find()) {
+            actions.add(matcher.group(1));
+        }
+        return actions;
     }
 }
