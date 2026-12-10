@@ -29,6 +29,7 @@ import org.sakaiproject.entitybroker.entityprovider.annotations.EntityCustomActi
 import org.sakaiproject.entitybroker.entityprovider.capabilities.ActionsExecutable;
 import org.sakaiproject.entitybroker.entityprovider.capabilities.AutoRegisterEntityProvider;
 import org.sakaiproject.entitybroker.entityprovider.capabilities.Describeable;
+import org.sakaiproject.entitybroker.entityprovider.extension.ActionReturn;
 import org.sakaiproject.entitybroker.exception.EntityException;
 import org.sakaiproject.shortenedurl.api.ShortenedUrlService;
 
@@ -49,10 +50,13 @@ public class ShortenedUrlServiceEntityProviderImpl implements ShortenedUrlServic
 		return ENTITY_PREFIX;
 	}
 
-	@EntityCustomAction(action="shorten",viewKey=EntityView.VIEW_NEW)
+	@EntityCustomAction(action="shorten",viewKey="")
 	public Object shorten(OutputStream out, EntityView view, Map<String, Object> params) {
 		if (!EntityView.Method.POST.name().equals(view.getMethod())) {
-			throw new EntityException("URLs must be shortened with POST", "", HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+			ActionReturn response = new ActionReturn("URLs must be shortened with POST");
+			response.setResponseCode(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+			response.setHeaders(Map.of("Allow", "POST"));
+			return response;
 		}
 
 		String path = (String)params.get("path");
@@ -76,7 +80,7 @@ public class ShortenedUrlServiceEntityProviderImpl implements ShortenedUrlServic
 					throw new Exception();
 				}
 			} catch(Exception e) {
-				log.error("Attempted to shorten:" + path + ", but this does not have the same prefix as the current server: " + serverUrl);
+				log.error("Attempted to shorten {}, but its host does not match {}", path, serverUrl);
 				throw new EntityException("Couldn't shorten URL as external URLs are not permitted. The path parameter must contain either a relative path or a full URL that is for the same host.", path, HttpServletResponse.SC_FORBIDDEN);
 			}
 		}

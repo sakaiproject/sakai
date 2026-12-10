@@ -1363,10 +1363,13 @@ public class AssignmentEntityProvider extends AbstractEntityProvider implements 
         }
     }
 
-    @EntityCustomAction(action = "removeFeedbackAttachment", viewKey = EntityView.VIEW_DELETE)
-    public String removeFeedbackAttachment(EntityView view, Map<String, Object> params) {
+    @EntityCustomAction(action = "removeFeedbackAttachment", viewKey = "")
+    public Object removeFeedbackAttachment(EntityView view, Map<String, Object> params) {
         if (!EntityView.Method.DELETE.name().equals(view.getMethod())) {
-            throw new EntityException("Feedback attachments must be removed with DELETE", "", HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            ActionReturn response = new ActionReturn("Feedback attachments must be removed with DELETE");
+            response.setResponseCode(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            response.setHeaders(Map.of("Allow", "DELETE"));
+            return response;
         }
 
         getCheckedCurrentUser();
