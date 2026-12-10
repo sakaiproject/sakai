@@ -1122,8 +1122,8 @@ $(document).ready(() => {
 
     e.target.classList.add('noPointers');
 
-    let promises = [];
-    [...document.getElementsByTagName("sakai-rubric-student-button")].forEach(b => promises.push(b.releaseEvaluation()));
+    const rubricButtons = document.querySelectorAll("sakai-rubric-student-button:not([is-peer-or-self])");
+    const promises = Array.from(rubricButtons, button => button.releaseEvaluation());
     Promise.all(promises).then(() => ASN.submitForm('viewForm', 'releaseGrades', null, null));
   });
 
