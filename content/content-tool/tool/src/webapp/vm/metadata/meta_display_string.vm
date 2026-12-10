@@ -9,16 +9,16 @@
 #* @vtlvariable name="groupMetadataType" type="java.util.List<org.sakaiproject.content.metadata.model.MetadataType>" *#
 #* @vtlvariable name="suffix" type="java.lang.String" *#
 
-#if(!$metadataValue.isEmpty()) ##Do not render empty metadata at all
+#if($metadataValue)
 
 <label>#printMetadataName($metadataType)</label>
 &nbsp;
   #if($multipleMetadataType.contains($metadataType.uniqueName))
     #foreach($value in $metadataValue)
-    <span>$value</span>
+    <span>$formattedText.escapeHtml($value, false)</span>
     #end
   #else
-  <span>$metadataValue</span>
+  <span>$formattedText.escapeHtml($metadataValue, false)</span>
   #end
 
 #end

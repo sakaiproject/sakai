@@ -146,11 +146,22 @@ class ResourcesCreateItemsTest extends SakaiUiTestBase {
 
         resources.openFolder("Updated");
         resources.itemAction(resources.row("draft.txt"), "Edit Details");
+        Locator optionalProperties = page.getByRole(AriaRole.LINK,
+            new Page.GetByRoleOptions().setName("Optional Properties").setExact(true));
+        Locator creator = page.getByLabel("Creator", new Page.GetByLabelOptions().setExact(true));
+        optionalProperties.click();
+        creator.fill("Resources test creator");
+        page.locator("#finish_button").click();
+
+        resources.itemAction(resources.row("draft.txt"), "Edit Details");
         page.locator("#displayName_0").fill("final.txt");
         page.locator("#finish_button").click();
         assertThat(resources.itemLink("final.txt")).isVisible();
         assertThat(resources.itemLink("draft.txt")).hasCount(0);
         assertEquals("Draft content", read(resources.accessUrl("final.txt")));
+        resources.itemAction(resources.row("final.txt"), "Edit Details");
+        optionalProperties.click();
+        assertThat(creator).hasValue("Resources test creator");
     }
 
     private void openFolder(ResourcesUi resources, String siteUrl) {

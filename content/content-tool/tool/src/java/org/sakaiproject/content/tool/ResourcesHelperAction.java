@@ -287,7 +287,7 @@ public class ResourcesHelperAction extends VelocityPortletPaneledAction
 		context.put("showWebdavLink", ServerConfigurationService.getBoolean("resources.show_webdav.link", Boolean.TRUE));
 		context.put("requiredItemsInfo", rb.getFormattedMessage("instr.require", new Object[]{"<span class=\"reqStarInline\">*</span>"}));
 		/********** End of top menu attributes ********************************/
-		context.put("metaLang", metaLang);
+		ResourcesAction.putMetadataContext(context, data.getRequest().getServletContext());
 
 		context.put("validator", new Validator());
 		context.put("copyright_alert_url", COPYRIGHT_ALERT_URL);
