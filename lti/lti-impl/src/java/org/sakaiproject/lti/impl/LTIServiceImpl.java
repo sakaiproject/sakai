@@ -749,7 +749,9 @@ public class LTIServiceImpl implements LTIService {
 		}
 
 		LtiTool ltiTool = new LtiTool();
-		if (!ADMIN_SITE.equals(siteId)) ltiTool.setSiteId(siteId);
+		// Only admins can insert a tool into a site other than the current site
+		String toolSiteId = isAdminRole ? (String) newProps.get(LTI_SITE_ID) : siteId;
+		if (!ADMIN_SITE.equals(toolSiteId)) ltiTool.setSiteId(toolSiteId);
 		ltiTool.setTitle((String) newProps.get(LTIService.LTI_TITLE));
 		ltiTool.setDescription((String) newProps.get(LTIService.LTI_DESCRIPTION));
 		ltiTool.setStatus(LTIUtil.toInteger(newProps.get(LTIService.LTI_STATUS), -1));
