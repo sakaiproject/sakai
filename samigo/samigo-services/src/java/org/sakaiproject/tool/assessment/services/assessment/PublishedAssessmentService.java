@@ -17,6 +17,7 @@
 
 package org.sakaiproject.tool.assessment.services.assessment;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -70,6 +71,7 @@ import org.sakaiproject.tool.assessment.services.GradingService;
 import org.sakaiproject.tool.assessment.services.ItemService;
 import org.sakaiproject.tool.assessment.services.PersistenceService;
 import org.sakaiproject.tool.assessment.services.PublishedItemService;
+import org.sakaiproject.tool.assessment.util.ExtendedTimeDeliveryService;
 import org.sakaiproject.tool.assessment.util.TextFormat;
 import org.sakaiproject.tool.assessment.util.ItemCancellationUtil;
 import org.sakaiproject.tool.cover.ToolManager;
@@ -195,6 +197,24 @@ public class PublishedAssessmentService extends AssessmentService{
       throw new RuntimeException(e);
     }
 	}
+
+  public boolean isRetakeWindowOpen(Long publishedAssessmentId, String studentId) {
+    PublishedAssessmentFacade assessment = getPublishedAssessment(publishedAssessmentId.toString());
+    ExtendedTimeDeliveryService delivery = new ExtendedTimeDeliveryService(assessment, studentId);
+    AssessmentAccessControlIfc accessControl = assessment.getAssessmentAccessControl();
+    Date startDate = delivery.getStartDate();
+    Date deadline = delivery.getDueDate();
+    if (delivery.hasExtendedTime() && delivery.getRetractDate() != null) {
+      deadline = delivery.getRetractDate();
+    } else if (AssessmentAccessControlIfc.ACCEPT_LATE_SUBMISSION.equals(accessControl.getLateHandling())
+        && accessControl.getRetractDate() != null) {
+      deadline = accessControl.getRetractDate();
+    }
+
+    Instant now = Instant.now();
+    return (startDate == null || !now.isBefore(startDate.toInstant()))
+        && (deadline == null || now.isBefore(deadline.toInstant()));
+  }
 
 	public PublishedAssessmentFacade getPublishedAssessmentQuick(String assessmentId) {
 		// SAM-1995 if an empty or null id is passed throw and exception
