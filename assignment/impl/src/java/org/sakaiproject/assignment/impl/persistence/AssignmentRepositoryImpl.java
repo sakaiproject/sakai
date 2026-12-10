@@ -91,6 +91,18 @@ public class AssignmentRepositoryImpl extends BasicSerializableRepository<Assign
     }
 
     @Override
+    @Transactional
+    public AssignmentSubmission findSubmissionForUpdate(String submissionId) {
+        Session session = geCurrentSession();
+        AssignmentSubmission submission = session.get(AssignmentSubmission.class, submissionId);
+        if (submission != null) {
+            session.flush();
+            session.refresh(submission, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return submission;
+    }
+
+    @Override
     @SuppressWarnings("unchecked")
     public List<Assignment> findAssignmentsBySite(String siteId) {
         CriteriaBuilder cb = sessionFactory.getCriteriaBuilder();

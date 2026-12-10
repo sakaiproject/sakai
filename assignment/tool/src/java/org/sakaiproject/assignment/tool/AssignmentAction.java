@@ -7358,11 +7358,8 @@ public class AssignmentAction extends PagedResourceActionII {
                             properties.put(ResourceProperties.PROP_SUBMISSION_SCALED_PREVIOUS_GRADES, previousGrades);
                         }
 
-                        // clear the current grade and make the submission ungraded
-                        submission.setGraded(false);
-                        submission.setGradedBy(null);
-                        submission.setGrade(null);
-                        submission.setGradeReleased(false);
+                        // clear the current grade, including group members' own grades, and make the submission ungraded
+                        assignmentService.resetGradesForNewAttempt(submission);
 
                     }
 

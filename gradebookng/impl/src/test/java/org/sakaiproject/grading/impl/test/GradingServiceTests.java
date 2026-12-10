@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
@@ -43,6 +44,7 @@ import org.sakaiproject.grading.api.CommentDefinition;
 import org.sakaiproject.grading.api.CourseGradeTransferBean;
 import org.sakaiproject.grading.api.GradebookInformation;
 import org.sakaiproject.grading.api.GradeDefinition;
+import org.sakaiproject.grading.api.GradebookScoreChangeListener;
 import org.sakaiproject.grading.api.GradingAuthz;
 import org.sakaiproject.grading.api.GradingConstants;
 import org.sakaiproject.grading.api.GradingSecurityException;
@@ -83,6 +85,8 @@ import static org.junit.Assert.*;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Slf4j
 @ContextConfiguration(classes = {GradingTestConfiguration.class})
@@ -917,6 +921,99 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
 
         gradingEvents = gradingService.getGradingEvents(user2, id);
         assertEquals(1, gradingEvents.size());
+    }
+
+    @Test
+    public void scoreChangeListenersAreToldAfterCommit() {
+
+        Gradebook gradebook = createGradebook();
+        Long id = createAssignment1(gradebook);
+        GradebookScoreChangeListener listener = mock(GradebookScoreChangeListener.class);
+        gradingService.registerScoreChangeListener(listener);
+        List<TransactionSynchronization> snapshot = TransactionSynchronizationManager.getSynchronizations();
+        try {
+            GradeDefinition def1 = new GradeDefinition();
+            def1.setStudentUid(user1);
+            def1.setGrade("16.4");
+            def1.setGradeEntryType(GradingConstants.GRADE_TYPE_POINTS);
+            GradeDefinition def2 = new GradeDefinition();
+            def2.setStudentUid(user2);
+            def2.setGrade("12.5");
+            def2.setGradeEntryType(GradingConstants.GRADE_TYPE_POINTS);
+
+            gradingService.saveGradesAndComments(gradebook.getUid(), siteId, id, List.of(def1, def2));
+
+            // nothing is told until Gradebook's transaction commits
+            verifyNoInteractions(listener);
+            runAfterCommitCallbacksSince(snapshot);
+            verify(listener).onScoresUpdated(eq(gradebook.getUid()), eq(siteId), eq(id), eq(Set.of(user1, user2)), any());
+
+            // saving the same scores again changes nothing, so no one is told
+            reset(listener);
+            gradingService.saveGradesAndComments(gradebook.getUid(), siteId, id, List.of(def1, def2));
+            runAfterCommitCallbacksSince(snapshot);
+            verifyNoInteractions(listener);
+
+            // removing a score is a change too
+            def1.setGrade(null);
+            gradingService.saveGradesAndComments(gradebook.getUid(), siteId, id, List.of(def1));
+            runAfterCommitCallbacksSince(snapshot);
+            verify(listener).onScoresUpdated(eq(gradebook.getUid()), eq(siteId), eq(id), eq(Set.of(user1)), any());
+        } finally {
+            gradingService.unregisterScoreChangeListener(listener);
+        }
+    }
+
+    @Test
+    public void excuseOnlyChangesAreNotToldAsScoreChanges() {
+
+        Gradebook gradebook = createGradebook();
+        Long id = createAssignment1(gradebook);
+        GradeDefinition scored = new GradeDefinition();
+        scored.setStudentUid(user1);
+        scored.setGrade("16.4");
+        scored.setGradeEntryType(GradingConstants.GRADE_TYPE_POINTS);
+        gradingService.saveGradesAndComments(gradebook.getUid(), siteId, id, List.of(scored));
+
+        GradebookScoreChangeListener listener = mock(GradebookScoreChangeListener.class);
+        gradingService.registerScoreChangeListener(listener);
+        List<TransactionSynchronization> snapshot = TransactionSynchronizationManager.getSynchronizations();
+        try {
+            // excusing user1 keeps their score; excusing user2, who has no score, gives them none
+            scored.setExcused(true);
+            GradeDefinition unscored = new GradeDefinition();
+            unscored.setStudentUid(user2);
+            unscored.setExcused(true);
+            unscored.setGradeEntryType(GradingConstants.GRADE_TYPE_POINTS);
+            gradingService.saveGradesAndComments(gradebook.getUid(), siteId, id, List.of(scored, unscored));
+            runAfterCommitCallbacksSince(snapshot);
+            verify(listener).onExcusesUpdated(eq(gradebook.getUid()), eq(siteId), eq(id), eq(Set.of(user1, user2)), any());
+            verify(listener, never()).onScoresUpdated(any(), any(), any(), any(), any());
+
+            // a score change in the same save as an excuse is a score change
+            reset(listener);
+            scored.setGrade("10");
+            scored.setExcused(false);
+            gradingService.saveGradesAndComments(gradebook.getUid(), siteId, id, List.of(scored));
+            runAfterCommitCallbacksSince(snapshot);
+            verify(listener).onScoresUpdated(eq(gradebook.getUid()), eq(siteId), eq(id), eq(Set.of(user1)), any());
+            verify(listener, never()).onExcusesUpdated(any(), any(), any(), any(), any());
+        } finally {
+            gradingService.unregisterScoreChangeListener(listener);
+        }
+    }
+
+    /**
+     * Runs the after-commit callbacks registered since the snapshot, as a commit would, then removes them. Callbacks
+     * already registered at the snapshot are kept.
+     */
+    private void runAfterCommitCallbacksSince(List<TransactionSynchronization> snapshot) {
+        List<TransactionSynchronization> added = new ArrayList<>(TransactionSynchronizationManager.getSynchronizations());
+        added.removeAll(snapshot);
+        added.forEach(TransactionSynchronization::afterCommit);
+        TransactionSynchronizationManager.clearSynchronization();
+        TransactionSynchronizationManager.initSynchronization();
+        snapshot.forEach(TransactionSynchronizationManager::registerSynchronization);
     }
 
     @Test

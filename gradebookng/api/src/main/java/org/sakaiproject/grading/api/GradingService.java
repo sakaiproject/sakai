@@ -1041,4 +1041,21 @@ public interface GradingService extends EntityProducer {
     public List<String> getGradebookInstancesForUser(String siteId, String userId);
     public void initializeGradebooksForSite(String siteId);
     public void hardDeleteGradebook(String siteId);
+
+    /**
+     * Register a listener told after scores saved through {@link #saveGradesAndComments} are committed.
+     * Registering the same listener twice has no extra effect.
+     *
+     * @param listener the listener to add
+     */
+    default void registerScoreChangeListener(GradebookScoreChangeListener listener) {
+    }
+
+    /**
+     * Remove a listener added with {@link #registerScoreChangeListener}.
+     *
+     * @param listener the listener to remove
+     */
+    default void unregisterScoreChangeListener(GradebookScoreChangeListener listener) {
+    }
 }

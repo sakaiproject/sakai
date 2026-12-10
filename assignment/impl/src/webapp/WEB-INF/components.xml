@@ -14,7 +14,8 @@
 
     <bean id="org.sakaiproject.assignment.api.AssignmentService"
           class="org.sakaiproject.assignment.impl.AssignmentServiceImpl"
-          init-method="init">
+          init-method="init"
+          destroy-method="destroy">
         <property name="announcementService" ref="org.sakaiproject.announcement.api.AnnouncementService"/>
         <property name="assignmentDueReminderService" ref="org.sakaiproject.assignment.api.reminder.AssignmentDueReminderService"/>
         <property name="assignmentPeerAssessmentService" ref="org.sakaiproject.assignment.api.AssignmentPeerAssessmentService"/>
@@ -274,7 +275,6 @@
           destroy-method="destroy">
         <property name="assignmentService" ref="org.sakaiproject.assignment.api.AssignmentService"/>
         <property name="eventTrackingService" ref="org.sakaiproject.event.api.EventTrackingService"/>
-        <property name="gradingService" ref="org.sakaiproject.grading.api.GradingService"/>
         <property name="taskService" ref="org.sakaiproject.tasks.api.TaskService"/>
         <property name="userDirectoryService" ref="org.sakaiproject.user.api.UserDirectoryService"/>
     </bean>

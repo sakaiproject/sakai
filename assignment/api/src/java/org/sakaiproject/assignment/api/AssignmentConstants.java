@@ -390,6 +390,13 @@ public final class AssignmentConstants {
 	public static final String SAK_PROP_ALLOW_LINK_TO_EXISTING_GB_ITEM = "assignment.allowLinkToExistingGBItem";
 	public static final boolean SAK_PROP_ALLOW_LINK_TO_EXISTING_GB_ITEM_DFLT = true;
 
+    /**
+     * Submission property prefix, followed by a group member's id, marking that member's grade as removed
+     * (for example in Gradebook) while the group's shared grade stays for the members who inherit it. The value is
+     * the id of the Gradebook item the score was removed from. Giving the member a grade of their own removes it.
+     */
+    public static final String PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED = "assignment.submitter.grade.cleared.";
+
     public static final String SAK_PROP_NON_SUBMITTER_PERMISSIONS = "assignment.submitter.remove.permission";
     public static final List<String> SAK_PROP_NON_SUBMITTER_PERMISSIONS_DEFAULT = List.of(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT);
 

@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -80,6 +81,7 @@ import org.sakaiproject.grading.api.GradingPermissionService;
 import org.sakaiproject.grading.api.GradingPersistenceManager;
 import org.sakaiproject.grading.api.GradingScaleDefinition;
 import org.sakaiproject.grading.api.GradingSecurityException;
+import org.sakaiproject.grading.api.GradebookScoreChangeListener;
 import org.sakaiproject.grading.api.GradingService;
 import org.sakaiproject.grading.api.GradingEventStatus;
 import org.sakaiproject.grading.api.InvalidCategoryException;
@@ -127,6 +129,8 @@ import org.springframework.orm.hibernate5.HibernateOptimisticLockingFailureExcep
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -139,6 +143,8 @@ import lombok.extern.slf4j.Slf4j;
 @Getter
 @Setter
 public class GradingServiceImpl implements GradingService {
+
+    private final CopyOnWriteArrayList<GradebookScoreChangeListener> scoreChangeListeners = new CopyOnWriteArrayList<>();
 
     private String gradebookGroupEnabledCache = "org.sakaiproject.tool.gradebook.group.enabled";
 
@@ -2183,6 +2189,57 @@ public class GradingServiceImpl implements GradingService {
     }
 
     @Override
+    public void registerScoreChangeListener(GradebookScoreChangeListener listener) {
+        if (listener != null) {
+            scoreChangeListeners.addIfAbsent(listener);
+        }
+    }
+
+    @Override
+    public void unregisterScoreChangeListener(GradebookScoreChangeListener listener) {
+        scoreChangeListeners.remove(listener);
+    }
+
+    /**
+     * Tells the score change listeners about changed scores and excuse-only changes once the current transaction
+     * commits, or straight away when there is no transaction. A rolled-back save tells no one.
+     */
+    private void notifyScoreChangeListeners(String gradebookUid, String siteId, Long itemId, Set<String> scoredStudentIds,
+            Set<String> excusedStudentIds, String graderId) {
+        if ((scoredStudentIds.isEmpty() && excusedStudentIds.isEmpty()) || scoreChangeListeners.isEmpty()) {
+            return;
+        }
+        final Set<String> scored = Set.copyOf(scoredStudentIds);
+        final Set<String> excused = Set.copyOf(excusedStudentIds);
+        final Runnable notify = () -> scoreChangeListeners.forEach(listener -> {
+            try {
+                if (!scored.isEmpty()) {
+                    listener.onScoresUpdated(gradebookUid, siteId, itemId, scored, graderId);
+                }
+            } catch (Exception e) {
+                log.warn("Score change listener {} failed for item {} in gradebook {}: {}", listener.getClass().getName(), itemId, gradebookUid, e.toString());
+            }
+            try {
+                if (!excused.isEmpty()) {
+                    listener.onExcusesUpdated(gradebookUid, siteId, itemId, excused, graderId);
+                }
+            } catch (Exception e) {
+                log.warn("Score change listener {} failed on excuses for item {} in gradebook {}: {}", listener.getClass().getName(), itemId, gradebookUid, e.toString());
+            }
+        });
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    notify.run();
+                }
+            });
+        } else {
+            notify.run();
+        }
+    }
+
+    @Override
     @Transactional
     public void saveGradesAndComments(final String gradebookUid, final String siteId, final Long gradableObjectId, final List<GradeDefinition> gradeDefList) {
 
@@ -2261,6 +2318,9 @@ public class GradingServiceImpl implements GradingService {
         final Set<GradingEvent> eventsToAdd = new HashSet<>();
         final Set<AssignmentGradeRecord> gradeRecordsToUpdate = new HashSet<>();
         final List<String> gradedStudentIds = new ArrayList<>();
+        // for the score change listeners: students whose score changed, and students whose excused status alone changed
+        final Set<String> scoreChangedStudentIds = new HashSet<>();
+        final Set<String> excuseOnlyStudentIds = new HashSet<>();
         for (final GradeDefinition gradeDef : gradeDefList) {
             final String studentId = gradeDef.getStudentUid();
 
@@ -2296,10 +2356,11 @@ public class GradingServiceImpl implements GradingService {
                 if (isNewScore(pointsEarned, convertedGrade)) {
                     gradedStudentIds.add(studentId);
                 }
-                if ((convertedGrade == null && pointsEarned != null)
+                final boolean scoreChanged = (convertedGrade == null && pointsEarned != null)
                         || (convertedGrade != null && pointsEarned == null)
-                        || (convertedGrade != null && pointsEarned != null && !convertedGrade.equals(pointsEarned))
-                        || (excuse != currentExcuse)) {
+                        || (convertedGrade != null && pointsEarned != null && !convertedGrade.equals(pointsEarned));
+                if (scoreChanged || (excuse != currentExcuse)) {
+                    (scoreChanged ? scoreChangedStudentIds : excuseOnlyStudentIds).add(studentId);
 
                     gradeRec.setPointsEarned(convertedGrade);
                     gradeRec.setGraderId(graderUid);
@@ -2322,6 +2383,8 @@ public class GradingServiceImpl implements GradingService {
                     if (isNewScore(null, convertedGrade)) {
                         gradedStudentIds.add(studentId);
                     }
+                    // without an earlier record there was no score: excusing alone leaves it that way
+                    (convertedGrade != null ? scoreChangedStudentIds : excuseOnlyStudentIds).add(studentId);
                     gradeRec = new AssignmentGradeRecord(assignment, studentId, convertedGrade);
                     gradeRec.setGraderId(graderUid);
                     gradeRec.setDateRecorded(gradedDate);
@@ -2371,6 +2434,7 @@ public class GradingServiceImpl implements GradingService {
             eventsToAdd.forEach(gradingPersistenceManager::saveGradingEvent);
             eventsToAdd.forEach(this::sendGradingEvent);
             gradedStudentIds.forEach(studentId -> postGradePostedEvent(siteId, assignment, studentId));
+            notifyScoreChangeListeners(gradebookUid, siteId, gradableObjectId, scoreChangedStudentIds, excuseOnlyStudentIds, graderId);
         } catch (final HibernateOptimisticLockingFailureException | StaleObjectStateException holfe) {
             // TODO: Adrian How janky is this?
             log.info("An optimistic locking failure occurred while attempting to save scores and comments for gb Item {}", gradableObjectId);

@@ -28,6 +28,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.StringReader;
 import java.io.UnsupportedEncodingException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URLDecoder;
 import java.text.DateFormat;
 import java.text.DecimalFormat;
@@ -58,6 +60,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.Stack;
 import java.util.StringTokenizer;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -156,6 +162,9 @@ import org.sakaiproject.grading.api.AssessmentNotFoundException;
 import org.sakaiproject.grading.api.CategoryDefinition;
 import org.sakaiproject.grading.api.GradebookInformation;
 import org.sakaiproject.grading.api.GradingService;
+import org.sakaiproject.grading.api.GradingSecurityException;
+import org.sakaiproject.grading.api.GradebookScoreChangeListener;
+import org.sakaiproject.grading.api.GradeDefinition;
 import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.message.api.MessageHeader;
 import org.sakaiproject.messaging.api.Message;
@@ -178,6 +187,7 @@ import org.sakaiproject.time.api.TimeService;
 import org.sakaiproject.time.api.UserTimeService;
 import org.sakaiproject.timesheet.api.TimeSheetEntry;
 import org.sakaiproject.timesheet.api.TimeSheetService;
+import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.tool.api.ToolManager;
 import org.sakaiproject.user.api.CandidateDetailProvider;
@@ -219,7 +229,8 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @Transactional(readOnly = true)
-public class AssignmentServiceImpl implements AssignmentService, EntityTransferrer, ContentExistsAware, ApplicationContextAware {
+public class AssignmentServiceImpl implements AssignmentService, EntityTransferrer, ContentExistsAware, ApplicationContextAware,
+        GradebookScoreChangeListener {
 
     @Setter private AnnouncementService announcementService;
     @Setter private CalendarService additionalCalendarService;
@@ -245,6 +256,12 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
     @Setter private LinkMigrationHelper linkMigrationHelper;
     @Setter private LocaleService localeService;
     @Setter private TransactionTemplate transactionTemplate;
+    /** Runs Gradebook score syncs; REQUIRES_NEW because they're called after Gradebook's transaction commits. */
+    @Setter private TransactionTemplate scoreSyncTransactionTemplate;
+    /** Runs retries of Gradebook score copies that failed; replaceable for tests. */
+    @Setter private ScheduledExecutorService scoreSyncRetryExecutor;
+    /** Delays before each retry of a failed Gradebook score copy; after the last one the copy is given up. */
+    private static final long[] SCORE_SYNC_RETRY_DELAYS_SECONDS = {30, 120, 600};
     @Setter private ResourceLoader resourceLoader;
     @Setter private RubricsService rubricsService;
     @Setter private SecurityService securityService;
@@ -273,6 +290,20 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
     private static ResourceLoader rb = new ResourceLoader("assignment");
 
     public void init() {
+        if (scoreSyncTransactionTemplate == null) {
+            scoreSyncTransactionTemplate = new TransactionTemplate(transactionTemplate.getTransactionManager());
+            scoreSyncTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        }
+        if (scoreSyncRetryExecutor == null) {
+            scoreSyncRetryExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread thread = new Thread(r, "assignment-gradebook-score-retry");
+                thread.setDaemon(true);
+                return thread;
+            });
+        }
+        // copy scores saved in Gradebook into linked assignments' submissions
+        gradingService.registerScoreChangeListener(this);
+
         allowSubmitByInstructor = serverConfigurationService.getBoolean("assignments.instructor.submit.for.student", true);
         if (!allowSubmitByInstructor) {
             log.info("Instructor submission of assignments is disabled - add assignments.instructor.submit.for.student=true to sakai config to enable");
@@ -2506,6 +2537,14 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
     @Override
     @Transactional(rollbackFor = PermissionException.class)
     public void updateSubmission(AssignmentSubmission submission, boolean notifySubmission) throws PermissionException {
+        updateSubmission(submission, notifySubmission, true);
+    }
+
+    /**
+     * Saves a submission. notifyGradeRelease false skips the grade-release events and emails, for saves that release
+     * nothing, such as copying a score from Gradebook.
+     */
+    private void updateSubmission(AssignmentSubmission submission, boolean notifySubmission, boolean notifyGradeRelease) throws PermissionException {
         Assert.notNull(submission, "Submission cannot be null");
         Assert.notNull(submission.getId(), "Submission doesn't appear to have been persisted yet");
 
@@ -2557,27 +2596,30 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                 }
             }
         } else if (dateReturned != null && submission.getReturned() && (dateSubmitted == null || !dateReturned.isBefore(dateSubmitted) || dateSubmitted.isAfter(dateReturned) && submission.getDateModified().isAfter(dateSubmitted))) {
-            // Send a non LRS event for other listeners to handle, user notifications for instance.
-            Event event = eventTrackingService.newEvent(AssignmentConstants.EVENT_GRADE_ASSIGNMENT_SUBMISSION, reference, null, true, NotificationService.NOTI_NONE, true);
-            eventTrackingService.post(event);
+            // A save that only syncs a score (notifyGradeRelease false) must not repeat release events and emails
+            if (notifyGradeRelease) {
+                // Send a non LRS event for other listeners to handle, user notifications for instance.
+                Event event = eventTrackingService.newEvent(AssignmentConstants.EVENT_GRADE_ASSIGNMENT_SUBMISSION, reference, null, true, NotificationService.NOTI_NONE, true);
+                eventTrackingService.post(event);
 
-            if (submission.getGraded()) {
-            	//TODO: This should use an LRS_Group when that exists rather than firing off individual events for each LRS_Actor KNL-1560
-                for (AssignmentSubmissionSubmitter submitter : submission.getSubmitters()) {
-                    try {
-                        User user = userDirectoryService.getUser(submitter.getSubmitter());
-                        LRS_Statement statement = getStatementForAssignmentGraded(reference, submission.getAssignment(), submission, user);
-                        // releasing a submitted assignment or releasing grade to an unsubmitted assignment
-                        Event lrsEvent = eventTrackingService.newEvent(AssignmentConstants.EVENT_GRADE_ASSIGNMENT_SUBMISSION, reference, null, true, NotificationService.NOTI_OPTIONAL, statement);
-                        eventTrackingService.post(lrsEvent);
-                    } catch (UserNotDefinedException e) {
-                        log.warn("Assignments could not find user ({}) while registering Event for LRSS", submitter.getSubmitter());
+                if (submission.getGraded()) {
+                	//TODO: This should use an LRS_Group when that exists rather than firing off individual events for each LRS_Actor KNL-1560
+                    for (AssignmentSubmissionSubmitter submitter : submission.getSubmitters()) {
+                        try {
+                            User user = userDirectoryService.getUser(submitter.getSubmitter());
+                            LRS_Statement statement = getStatementForAssignmentGraded(reference, submission.getAssignment(), submission, user);
+                            // releasing a submitted assignment or releasing grade to an unsubmitted assignment
+                            Event lrsEvent = eventTrackingService.newEvent(AssignmentConstants.EVENT_GRADE_ASSIGNMENT_SUBMISSION, reference, null, true, NotificationService.NOTI_OPTIONAL, statement);
+                            eventTrackingService.post(lrsEvent);
+                        } catch (UserNotDefinedException e) {
+                            log.warn("Assignments could not find user ({}) while registering Event for LRSS", submitter.getSubmitter());
+                        }
                     }
                 }
-            }
 
-            // if this is releasing grade, depending on the release grade notification setting, send email notification to student
-            sendGradeReleaseNotification(submission);
+                // if this is releasing grade, depending on the release grade notification setting, send email notification to student
+                sendGradeReleaseNotification(submission);
+            }
         } else if (dateSubmitted == null) {
            	//TODO: This should use an LRS_Group when that exists rather than firing off individual events for each LRS_Actor KNL-1560
             for (AssignmentSubmissionSubmitter submitter : submission.getSubmitters()) {
@@ -3247,7 +3289,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                         }
                     }
                 } else if (submission.getGraded()) {
-                    if (StringUtils.isNotBlank(submission.getGrade())) {
+                    if (hasGrade(submission)) {
                         return SubmissionStatus.GRADED;
                     } else if (doesSubmissionHaveInstructorFeedback(submission)) {
                         return SubmissionStatus.COMMENTED;
@@ -3259,7 +3301,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                 if (submission.getReturned()) {
                     return SubmissionStatus.RETURNED;
                 } else if (submission.getGraded()) {
-                    if (StringUtils.isNotBlank(submission.getGrade())) {
+                    if (hasGrade(submission)) {
                         return SubmissionStatus.GRADED;
                     } else if (doesSubmissionHaveInstructorFeedback(submission)) {
                         return SubmissionStatus.COMMENTED;
@@ -3277,7 +3319,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
                     return SubmissionStatus.RETURNED;
                 } else {
                     // grade saved but not release yet, show this to graders
-                    if (StringUtils.isNotBlank(submission.getGrade())) {
+                    if (hasGrade(submission)) {
                         return SubmissionStatus.GRADED;
                     } else if (doesSubmissionHaveInstructorFeedback(submission)) {
                         return SubmissionStatus.COMMENTED;
@@ -3288,6 +3330,23 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
             }
         }
         return SubmissionStatus.UNGRADED;
+    }
+
+    /**
+     * True when the submission holds a grade for the current attempt. For a group assignment that is the shared grade
+     * while at least one member still inherits it, or, once the submission is graded, any member's own grade. Members'
+     * own grades only count while the submission is graded, because a resubmission clears the shared grade and the
+     * graded flag but leaves members' grades from the previous attempt in place.
+     */
+    private boolean hasGrade(AssignmentSubmission submission) {
+        Assignment assignment = submission.getAssignment();
+        boolean group = assignment != null && Boolean.TRUE.equals(assignment.getIsGroup());
+        if (StringUtils.isNotBlank(submission.getGrade())) {
+            return !group || submission.getSubmitters().isEmpty()
+                    || submission.getSubmitters().stream().anyMatch(s -> !isSubmitterGradeCleared(submission, s.getSubmitter()));
+        }
+        return group && Boolean.TRUE.equals(submission.getGraded())
+                && submission.getSubmitters().stream().anyMatch(s -> StringUtils.isNotBlank(s.getGrade()));
     }
 
     public boolean doesSubmissionHaveInstructorFeedback(AssignmentSubmission submission) {
@@ -3307,7 +3366,7 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
         }
         Assignment assignment = submission.getAssignment();
         if (doesSubmissionHaveInstructorFeedback(submission)
-                || (assignment.getTypeOfGrade() != Assignment.GradeType.UNGRADED_GRADE_TYPE && StringUtils.isNotBlank(submission.getGrade()))) {
+                || (assignment.getTypeOfGrade() != Assignment.GradeType.UNGRADED_GRADE_TYPE && hasGrade(submission))) {
             return true;
         }
         SubmissionStatus status = getGradersCanonicalSubmissionStatus(submission);
@@ -4210,10 +4269,37 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
             if (submissionSubmitter.isPresent()) {
                 grade = StringUtils.defaultIfBlank(submissionSubmitter.get().getGrade(), grade); // if there is a grade override use that
             }
+            if (isSubmitterGradeCleared(submission, submitter)) {
+                grade = null; // this member's grade was removed: they don't inherit the shared grade
+            }
         }
 
         Integer scale = assignment.getScaleFactor() != null ? assignment.getScaleFactor() : getScaleFactor();
         return getGradeDisplay(grade, assignment.getTypeOfGrade(), scale);
+    }
+
+    @Override
+    public boolean isSubmitterGradeCleared(AssignmentSubmission submission, String submitter) {
+        if (submission == null || StringUtils.isBlank(submitter) || !Boolean.TRUE.equals(submission.getAssignment().getIsGroup())) {
+            return false;
+        }
+        boolean hasOwnGrade = submission.getSubmitters().stream()
+                .anyMatch(s -> submitter.equals(s.getSubmitter()) && StringUtils.isNotBlank(s.getGrade()));
+        return !hasOwnGrade && submission.getProperties().containsKey(AssignmentConstants.PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED + submitter);
+    }
+
+    @Override
+    public void resetGradesForNewAttempt(AssignmentSubmission submission) {
+        if (submission == null) {
+            return;
+        }
+        submission.setGraded(false);
+        submission.setGradedBy(null);
+        submission.setGrade(null);
+        submission.setGradeReleased(false);
+        // members' own grades and cleared markers belong to the previous attempt
+        submission.getSubmitters().forEach(s -> s.setGrade(null));
+        submission.getProperties().keySet().removeIf(key -> key.startsWith(AssignmentConstants.PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED));
     }
 
     public boolean isGradeOverridden(AssignmentSubmission submission, String submitter) {
@@ -6719,6 +6805,321 @@ public class AssignmentServiceImpl implements AssignmentService, EntityTransferr
         } else {
             return Optional.empty();
         }
+    }
+
+    public void destroy() {
+        gradingService.unregisterScoreChangeListener(this);
+        if (scoreSyncRetryExecutor != null) {
+            scoreSyncRetryExecutor.shutdownNow();
+        }
+    }
+
+    /**
+     * Copies scores saved in Gradebook into the submissions of the assignments linked to that Gradebook item.
+     * Gradebook calls this after its transaction commits, so all work here runs in new transactions.
+     */
+    @Override
+    public void onScoresUpdated(String gradebookUid, String siteId, Long itemId, Set<String> studentIds, String graderId) {
+        if (itemId == null || StringUtils.isAnyBlank(gradebookUid, siteId) || studentIds == null || studentIds.isEmpty()) {
+            return;
+        }
+        syncGradebookScores(gradebookUid, siteId, itemId, Set.copyOf(studentIds), graderId, 0);
+    }
+
+    /**
+     * Copies the students' Gradebook scores and schedules a retry for the students whose copy failed. Gradebook has
+     * already committed and won't tell us about these scores again until they change, so a failed copy (a deadlock, a
+     * lost database connection) would otherwise leave Assignments out of step. Copying reads the score Gradebook holds
+     * at that moment, so a retry never writes an older score over a newer one.
+     */
+    private void syncGradebookScores(String gradebookUid, String siteId, Long itemId, Set<String> studentIds, String graderId, int attempt) {
+        Set<String> failed;
+        try {
+            failed = copyGradebookScores(gradebookUid, siteId, itemId, studentIds, graderId);
+        } catch (Exception e) {
+            log.warn("Can't find the assignments linked to gradebook item {} in site {}, {}", itemId, siteId, e.toString());
+            failed = studentIds;
+        }
+        if (!failed.isEmpty()) {
+            scheduleScoreSyncRetry(gradebookUid, siteId, itemId, failed, graderId, attempt);
+        }
+    }
+
+    private void scheduleScoreSyncRetry(String gradebookUid, String siteId, Long itemId, Set<String> studentIds, String graderId, int attempt) {
+        if (attempt < SCORE_SYNC_RETRY_DELAYS_SECONDS.length && scoreSyncRetryExecutor != null) {
+            final Set<String> students = Set.copyOf(studentIds);
+            final long delay = SCORE_SYNC_RETRY_DELAYS_SECONDS[attempt];
+            try {
+                scoreSyncRetryExecutor.schedule(() -> retryGradebookScoreSync(gradebookUid, siteId, itemId, students, graderId, attempt + 1),
+                        delay, TimeUnit.SECONDS);
+                log.info("Will retry copying gradebook item {} scores in site {} for {} student(s) in {} seconds", itemId, siteId, students.size(), delay);
+                return;
+            } catch (RejectedExecutionException e) {
+                log.debug("Can't schedule a retry, {}", e.toString());
+            }
+        }
+        log.error("Gave up copying gradebook item {} scores in site {} to Assignments for students {}; saving those scores in Gradebook again will copy them",
+                itemId, siteId, studentIds);
+    }
+
+    /** Runs a retry as the grader who saved the scores, so it passes the same permission checks as the first try. */
+    private void retryGradebookScoreSync(String gradebookUid, String siteId, Long itemId, Set<String> studentIds, String graderId, int attempt) {
+        final Session session = sessionManager.getCurrentSession();
+        final String previousUserId = session != null ? session.getUserId() : null;
+        final String previousUserEid = session != null ? session.getUserEid() : null;
+        try {
+            if (session != null && StringUtils.isNotBlank(graderId)) {
+                session.setUserId(graderId);
+                try {
+                    session.setUserEid(userDirectoryService.getUserEid(graderId));
+                } catch (UserNotDefinedException e) {
+                    session.setUserEid(null);
+                }
+            }
+            syncGradebookScores(gradebookUid, siteId, itemId, studentIds, graderId, attempt);
+        } catch (Exception e) {
+            log.warn("Retry of gradebook item {} score copy in site {} failed, {}", itemId, siteId, e.toString());
+        } finally {
+            if (session != null) {
+                session.setUserId(previousUserId);
+                session.setUserEid(previousUserEid);
+            }
+        }
+    }
+
+    /** Copies the students' scores into every assignment linked to the item; returns the students whose copy failed. */
+    private Set<String> copyGradebookScores(String gradebookUid, String siteId, Long itemId, Set<String> studentIds, String graderId) {
+
+        // find the item and the assignments linked to it
+        final org.sakaiproject.grading.api.Assignment[] item = new org.sakaiproject.grading.api.Assignment[1];
+        final String[] linkTitle = new String[1];
+        final Set<String> assignmentIds = new LinkedHashSet<>();
+        scoreSyncTransactionTemplate.executeWithoutResult(status -> {
+            try {
+                item[0] = gradingService.getAssignmentById(siteId, itemId);
+            } catch (AssessmentNotFoundException | GradingSecurityException e) {
+                log.debug("Can't retrieve gradebook item {} in site {}, {}", itemId, siteId, e.toString());
+                return;
+            }
+            assignmentRepository.findAssignmentsForGradebookLink(siteId, itemId.toString()).forEach(a -> assignmentIds.add(a.getId()));
+            // Legacy links hold the item's title. A purely numeric title can't be told apart from another item's id, and
+            // with gradebookng.multipleGroupInstances each group's gradebook may have an item with the same title, so a
+            // title link can't say which group's item it means. Titles are only matched for a single site gradebook.
+            String title = item[0].getName();
+            if (StringUtils.isNotBlank(title) && !NumberUtils.isDigits(title) && !gradingService.isGradebookGroupEnabled(siteId)) {
+                linkTitle[0] = title;
+                assignmentRepository.findAssignmentsForGradebookLink(siteId, title).forEach(a -> assignmentIds.add(a.getId()));
+            }
+        });
+        if (item[0] == null || assignmentIds.isEmpty()) {
+            return Set.of();
+        }
+
+        // One short transaction per student. Each locks only what its write needs (see copyGradebookScore), then reads
+        // the score Gradebook holds and writes it, so a slower, earlier sync can't write an older score over a newer one,
+        // while syncs for other students and other saves in Assignments carry on.
+        final Set<String> failed = new HashSet<>();
+        for (String assignmentId : assignmentIds) {
+            for (String studentId : studentIds) {
+                try {
+                    // a failure, including one at commit, rolls back only this student's copy
+                    scoreSyncTransactionTemplate.executeWithoutResult(status -> {
+                        try {
+                            copyGradebookScore(assignmentId, item[0], gradebookUid, siteId, studentId, graderId, linkTitle[0]);
+                        } catch (IdUnusedException | PermissionException e) {
+                            throw new IllegalStateException(e);
+                        }
+                    });
+                } catch (Exception e) {
+                    failed.add(studentId);
+                    log.warn("Can't copy gradebook score for assignment {} and student {}, {}", assignmentId, studentId, e.toString());
+                }
+            }
+        }
+        return failed;
+    }
+
+    /**
+     * Whether the assignment's stored Gradebook link still names this item: its id in the (possibly comma-separated)
+     * link, or, when legacy title links are allowed, its title. Reads the database, not the loaded assignment, so a
+     * link changed since the assignment was loaded is seen.
+     */
+    private boolean isLinkedToGradebookItem(String siteId, String assignmentId, long itemId, String allowedTitle) {
+        if (assignmentRepository.findAssignmentsForGradebookLink(siteId, Long.toString(itemId)).stream()
+                .anyMatch(a -> assignmentId.equals(a.getId()))) {
+            return true;
+        }
+        return allowedTitle != null && assignmentRepository.findAssignmentsForGradebookLink(siteId, allowedTitle).stream()
+                .anyMatch(a -> assignmentId.equals(a.getId()));
+    }
+
+    /**
+     * Copies one student's current Gradebook score into the assignment's submission, in the caller's transaction.
+     *
+     * <p>Locking: an individual student's existing submission is locked on its own, so syncs for other students and
+     * other saves in Assignments aren't held up. A group submission is saved under the assignment lock, which
+     * updateSubmission takes for group assignments anyway; taking it first keeps the lock order the same as
+     * Assignments' own group saves. A submission that doesn't exist yet is created under the assignment lock, so two
+     * syncs can't both create one. The score is read from Gradebook only once the lock is held.</p>
+     */
+    private void copyGradebookScore(String assignmentId, org.sakaiproject.grading.api.Assignment gradebookItem, String gradebookUid,
+            String siteId, String studentId, String graderId, String linkTitle) throws IdUnusedException, PermissionException {
+        Assignment assignment = assignmentRepository.findAssignment(assignmentId);
+        if (assignment == null || Boolean.TRUE.equals(assignment.getDeleted())) {
+            log.debug("Assignment {} is gone, not copying the gradebook score", assignmentId);
+            return;
+        }
+        if (!Assignment.GradeType.SCORE_GRADE_TYPE.equals(assignment.getTypeOfGrade())) {
+            log.debug("Assignment {} is not points-graded, not copying the gradebook score", assignmentId);
+            return;
+        }
+
+        // With gradebookng.multipleGroupInstances a group's gradebook has the group's id as its uid. For a group assignment
+        // that group owns the submission; looking it up by student could pick another group's submission for a student
+        // who is in several groups. A site gradebook (uid == site id) has no group, so the student decides.
+        final boolean groupGradebook = !gradebookUid.equals(siteId);
+        final String submitterId;
+        if (assignment.getIsGroup() && groupGradebook) {
+            if (assignment.getGroups().stream().noneMatch(ref -> ref.endsWith(Entity.SEPARATOR + gradebookUid))) {
+                log.debug("Gradebook group {} is not one of assignment {}'s groups, not copying the score", gradebookUid, assignmentId);
+                return;
+            }
+            submitterId = gradebookUid;
+        } else {
+            submitterId = studentId;
+        }
+
+        AssignmentSubmission submission = getSubmission(assignmentId, submitterId);
+        if (assignment.getIsGroup() || submission == null) {
+            if (assignmentRepository.lockAssignmentAndCheckDeleted(assignmentId)) {
+                log.debug("Assignment {} is deleted, not copying the gradebook score", assignmentId);
+                return;
+            }
+            if (submission == null) {
+                // another sync may have created it while this one waited for the lock
+                submission = getSubmission(assignmentId, submitterId);
+            }
+        }
+        if (submission != null) {
+            submission = assignmentRepository.findSubmissionForUpdate(submission.getId());
+        }
+
+        // the link may have changed since the assignment was found
+        if (!isLinkedToGradebookItem(siteId, assignmentId, gradebookItem.getId(), linkTitle)) {
+            log.debug("Assignment {} is no longer linked to gradebook item {}, not copying the score", assignmentId, gradebookItem.getId());
+            return;
+        }
+
+        // read the score now that the lock is held, so it's the latest Gradebook has
+        GradeDefinition definition = gradingService.getGradeDefinitionForStudentForItem(gradebookUid, siteId, gradebookItem.getId(), studentId);
+        final Optional<BigDecimal> points;
+        try {
+            points = getGradebookPoints(definition, gradebookItem);
+        } catch (IllegalStateException | NumberFormatException e) {
+            log.debug("Not copying gradebook score for item {} and student {}: {}", gradebookItem.getId(), studentId, e.getMessage());
+            return;
+        }
+        // credit whoever recorded the score being copied, which may be a later edit than the save that triggered this
+        final String grader = StringUtils.defaultIfBlank(definition != null ? definition.getGraderUid() : null, graderId);
+
+        // Assignments stores point grades as integers scaled by the assignment's scale factor, e.g. 8.5 with factor 100 is
+        // "850". Gradebook allows scores above an item's maximum, so a score can scale past what that integer holds.
+        final String grade;
+        if (points.isPresent()) {
+            BigDecimal scaled = points.get().multiply(BigDecimal.valueOf(assignment.getScaleFactor())).setScale(0, RoundingMode.HALF_UP);
+            try {
+                grade = Integer.toString(scaled.intValueExact());
+            } catch (ArithmeticException e) {
+                log.warn("Gradebook score {} for student {} is too large for assignment {}, not copying it",
+                        points.get().toPlainString(), studentId, assignmentId);
+                return;
+            }
+        } else {
+            grade = null;
+        }
+
+        if (submission == null) {
+            if (grade == null) {
+                return; // nothing to clear
+            }
+            String newSubmitter = assignment.getIsGroup() && groupGradebook ? submitterId : getSubmitterIdForAssignment(assignment, studentId);
+            // a grading placeholder, as the grading list creates: the student hasn't submitted anything
+            submission = addSubmission(assignmentId, newSubmitter, true);
+            if (submission == null) {
+                log.warn("Submission not found for assignment {} and student {}", assignmentId, studentId);
+                return;
+            }
+        }
+
+        if (assignment.getIsGroup()) {
+            Optional<AssignmentSubmissionSubmitter> member = submission.getSubmitters().stream()
+                    .filter(s -> studentId.equals(s.getSubmitter()))
+                    .findAny();
+            if (member.isEmpty()) {
+                log.debug("Student {} is not a submitter on group submission {}, not copying the score", studentId, submission.getId());
+                return;
+            }
+            final String clearedKey = AssignmentConstants.PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED + studentId;
+            if (grade != null) {
+                // grades show up as overrides for group assignments
+                member.get().setGrade(grade);
+                submission.getProperties().remove(clearedKey);
+            } else {
+                // Clear only this member. Members without an override keep inheriting the shared grade; this member is
+                // marked so they don't inherit it either.
+                member.get().setGrade(null);
+                if (StringUtils.isNotBlank(submission.getGrade())) {
+                    // the marker names the Gradebook item whose score was removed: only that item's score may be cleared
+                    // when Assignments sends grades to Gradebook
+                    submission.getProperties().put(clearedKey, gradebookItem.getId().toString());
+                } else {
+                    submission.getProperties().remove(clearedKey);
+                }
+            }
+            // the submission stays graded while any member still has a grade
+            final AssignmentSubmission groupSubmission = submission;
+            boolean stillGraded = groupSubmission.getSubmitters().stream()
+                    .anyMatch(s -> StringUtils.isNotBlank(s.getGrade())
+                            || (StringUtils.isNotBlank(groupSubmission.getGrade())
+                                && !groupSubmission.getProperties().containsKey(AssignmentConstants.PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED + s.getSubmitter())));
+            submission.setGraded(stillGraded);
+            if (grade != null) {
+                submission.setGradedBy(grader);
+            } else if (!stillGraded) {
+                submission.setGradedBy(null);
+            }
+        } else {
+            submission.setGrade(grade);
+            submission.setGraded(grade != null);
+            submission.setGradedBy(grade != null ? grader : null);
+        }
+        if (!submission.getGraded() && !Boolean.TRUE.equals(submission.getUserSubmission()) && submission.getDateSubmitted() == null) {
+            // The student never worked on this submission, so with its score removed it is a grading placeholder again
+            // ("No Submission - Not Started"), not an unsubmitted draft ("Ungraded - In progress").
+            submission.setSubmitted(true);
+        }
+        // A score copied from Gradebook is neither a student's submission nor a grade release: send no notifications
+        updateSubmission(submission, false, false);
+        log.debug("Copied gradebook score for student {} to submission {}: {}", studentId, submission.getId(), grade);
+    }
+
+    /**
+     * Returns the points in a Gradebook score, or empty if the score was removed.
+     * Throws IllegalStateException when the score can't be expressed as points (letter-grade gradebooks).
+     */
+    private Optional<BigDecimal> getGradebookPoints(GradeDefinition definition, org.sakaiproject.grading.api.Assignment gradebookItem) {
+        if (definition == null || StringUtils.isBlank(definition.getGrade())) {
+            return Optional.empty();
+        }
+        Integer entryType = definition.getGradeEntryType();
+        BigDecimal value = new BigDecimal(definition.getGrade().trim());
+        if (entryType == null || GradingConstants.GRADE_TYPE_POINTS.equals(entryType)) {
+            return Optional.of(value);
+        }
+        if (GradingConstants.GRADE_TYPE_PERCENTAGE.equals(entryType) && gradebookItem.getPoints() != null) {
+            return Optional.of(value.multiply(BigDecimal.valueOf(gradebookItem.getPoints())).divide(BigDecimal.valueOf(100)));
+        }
+        throw new IllegalStateException("gradebook grade type " + entryType + " has no point value");
     }
 
     @Override

@@ -40,6 +40,14 @@ public interface AssignmentRepository extends SerializableRepository<Assignment,
     /** Lock the assignment and read its deleted flag without flushing pending submission edits. */
     boolean lockAssignmentAndCheckDeleted(String assignmentId);
 
+    /**
+     * Lock the submission until transaction completion and reload its current state. Pending changes in the
+     * session are flushed first so the reload doesn't discard them.
+     *
+     * @return the locked submission, or null if there is none with this id
+     */
+    AssignmentSubmission findSubmissionForUpdate(String submissionId);
+
     List<Assignment> findAssignmentsBySite(String siteId);
 
     List<Assignment> findDeletedAssignmentsBySite(String siteId);

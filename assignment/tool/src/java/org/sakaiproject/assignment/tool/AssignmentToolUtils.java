@@ -355,6 +355,10 @@ public class AssignmentToolUtils {
                     if (!StringUtils.equals(submitterGradeOverride, current)) {
                         submitter.setGrade(submitterGradeOverride);
                     }
+                    if (submitterGradeOverride != null) {
+                        // a grade given here replaces a score removed in Gradebook; saving only feedback keeps the removal
+                        submission.getProperties().remove(PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED + submitter.getSubmitter());
+                    }
                 }
             }
 
@@ -626,6 +630,8 @@ public class AssignmentToolUtils {
                             Map<String, String> sm = new HashMap<>();
                             //Assignment comments map, though doesn't look like there's any way to update comments in bulk in the UI yet
                             Map<String, String> cm = new HashMap<>();
+                            // group members whose score was removed in Gradebook, with the id of the item it was removed from
+                            Map<String, String> clearedMembers = new HashMap<>();
 
                             // bulk add all grades for assignment into gradebook
                             for (AssignmentSubmission submission : assignmentService.getSubmissions(a)) {
@@ -638,6 +644,11 @@ public class AssignmentToolUtils {
                                         String submitterId = submitter.getSubmitter();
                                         String submitterGrade = submitter.getGrade() != null ? displayGrade(submitter.getGrade(), a.getScaleFactor()) : null;
                                         String gradeStringToUse = (a.getIsGroup() && submitterGrade != null) ? submitterGrade : grade;
+                                        if (a.getIsGroup() && assignmentService.isSubmitterGradeCleared(submission, submitterId)) {
+                                            gradeStringToUse = null; // this member's score was removed; don't send them the shared grade
+                                            clearedMembers.put(submitterId, submission.getProperties()
+                                                    .get(PROP_SUBMISSION_SUBMITTER_GRADE_CLEARED + submitterId));
+                                        }
                                         sm.put(submitterId, gradeStringToUse);
                                         cm.put(submitterId, commentString);
                                     }
@@ -657,7 +668,13 @@ public class AssignmentToolUtils {
                                         for (Map.Entry<String, String> entry : sm.entrySet()) {
                                             String submitterId = (String) entry.getKey();
                                             String grade = StringUtils.trimToNull(displayGrade((String) sm.get(submitterId), a.getScaleFactor()));
-                                            if (grade != null) {
+                                            if (grade == null && clearedMembers.containsKey(submitterId)) {
+                                                // Unlike an ordinary blank, a removed score is cleared in Gradebook too, but only
+                                                // in the item it was removed from: a removal from another item clears nothing here.
+                                                if (associateGradebookAssignmentId.toString().equals(clearedMembers.get(submitterId))) {
+                                                    gradingService.setAssignmentScoreString(gradebookUid, siteId, associateGradebookAssignmentId, submitterId, null, "", null);
+                                                }
+                                            } else if (grade != null) {
                                                 gradingService.setAssignmentScoreString(gradebookUid, siteId, associateGradebookAssignmentId, submitterId, grade, "", null);
                                                 String comment = StringUtils.isNotEmpty(cm.get(submitterId)) ? cm.get(submitterId) : "";
                                                 if (StringUtils.isNotBlank(comment)) {

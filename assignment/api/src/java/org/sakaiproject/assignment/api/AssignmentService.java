@@ -453,6 +453,7 @@ public interface AssignmentService extends EntityProducer {
      */
     void updateSubmission(AssignmentSubmission submission, boolean notifySubmission) throws PermissionException;
 
+
     /**
      * Archives the current feedback text and visible submitted attachments in the existing HTML history.
      * Call before changing the submission's submitted flag, date, feedback, or attachments, including
@@ -855,6 +856,25 @@ public interface AssignmentService extends EntityProducer {
      * @return true if overridden, false if not a group assignment or not overridden.
      */
     boolean isGradeOverridden(AssignmentSubmission submission, String submitter);
+
+    /**
+     * Whether a group member's grade was removed while the group keeps its shared grade for other members.
+     * Such a member has no grade: they don't inherit the shared grade until they are given a grade again.
+     *
+     * @param submission the group submission
+     * @param submitter the member's user id
+     * @return true when the member has no grade of their own and is marked as cleared
+     */
+    boolean isSubmitterGradeCleared(AssignmentSubmission submission, String submitter);
+
+    /**
+     * Reset a submission's grading for a new attempt: the shared grade, graded and released state, every group
+     * member's own grade and any cleared-grade markers. Grades from the previous attempt then can't be released
+     * or shown as the new attempt's grades. The caller saves the submission.
+     *
+     * @param submission the submission being resubmitted
+     */
+    void resetGradesForNewAttempt(AssignmentSubmission submission);
 
     /**
      * @param grade
