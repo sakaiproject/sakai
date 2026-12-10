@@ -48,9 +48,8 @@
                         type="button"
                         data-user-id="{{userId}}"
                         onclick="portal.displayProfile(event);"
-                        title="{{tr 'profile_link_text'}} : {{tr 'profile_link_tooltip'}} {{displayName}}"
-                        aria-label="{{tr 'profile_link_tooltip'}} {{displayName}}">
-                      {{tr 'profile_link_text'}}
+                        aria-label="{{tr 'profile_view_for' displayName}}">
+                      {{tr 'profile_view'}}
                     </button>
                 </div>
             {{/if}}

@@ -975,7 +975,7 @@ var loadRoster = function () {
     roster.i18n = i18n;
     roster.helpers.tr =  (key, ...insertions) => {
       let translation = roster.i18n[key];
-      insertions?.forEach((insertion, index) => translation = translation?.replace(`{${index}}`, insertion));
+      insertions?.forEach((insertion, index) => translation = translation?.replace(`{${index}}`, () => insertion));
       return translation;
     };
 
