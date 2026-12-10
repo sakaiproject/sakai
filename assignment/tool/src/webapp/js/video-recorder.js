@@ -32,7 +32,6 @@ const sakaiVideoRecorder = {
     }).catch( function(error) {
       alert('Unable to capture your camera. Please check console logs.');
       console.error(error);
-      sakaiVideoRecorder.setProceedEnabled(true);
     });
   },
 
@@ -48,7 +47,7 @@ const sakaiVideoRecorder = {
     sakaiVideoRecorder.getBase64(fileObject).then(
       (data) => sakaiVideoRecorder.recordingHiddenInput.value = data
     ).catch(
-      (error) => console.error(error)
+      (error) => alert('Unable to process your recording. Please record it again.')
     ).finally(
       () => sakaiVideoRecorder.setProceedEnabled(true)
     );
@@ -66,7 +65,6 @@ const sakaiVideoRecorder = {
         submissionPlayers.forEach( (submissionPlayer) => submissionPlayer.style.display = 'none');
       }
       this.disabled = true;
-      sakaiVideoRecorder.setProceedEnabled(false);
       sakaiVideoRecorder.captureCamera(async function(camera) {
         sakaiVideoRecorder.player.muted = true;
         sakaiVideoRecorder.player.volume = 0;
@@ -76,6 +74,7 @@ const sakaiVideoRecorder = {
           type: 'video',
           mimeType: sakaiVideoRecorder.mimeType
         });
+        sakaiVideoRecorder.setProceedEnabled(false);
         sakaiVideoRecorder.recorder.startRecording();
         // release camera on stopRecording
         sakaiVideoRecorder.recorder.camera = camera;
