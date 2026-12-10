@@ -51,6 +51,36 @@ class LessonsLayoutTest extends SakaiUiTestBase {
     }
 
     @Test
+    void sectionLayoutAdditionalOptionsReflectDisabledState() {
+        page.locator("button[data-bs-target='#layout-dialog']").click();
+        assertThat(page.locator("#layout-dialog")).isFocused();
+        Locator form = page.locator("#sectionlayout form");
+        Locator collapsible = form.locator("#layout-section-collapsible");
+        Locator startCollapsed = form.locator("#layout-section-start-collapsed");
+        Locator collapsibleLabel = collapsible.locator("xpath=..");
+        Locator startCollapsedLabel = startCollapsed.locator("xpath=..");
+
+        assertThat(collapsible).isDisabled();
+        assertThat(startCollapsed).isDisabled();
+        assertThat(collapsibleLabel).containsClass("disabled");
+        assertThat(startCollapsedLabel).containsClass("disabled");
+
+        lessons.typeTitle(form.locator("#layout-section-title"), "Section title");
+
+        assertThat(collapsible).isEnabled();
+        assertThat(startCollapsed).isEnabled();
+        assertThat(collapsibleLabel).not().containsClass("disabled");
+        assertThat(startCollapsedLabel).not().containsClass("disabled");
+
+        lessons.typeTitle(form.locator("#layout-section-title"), "");
+
+        assertThat(collapsible).isDisabled();
+        assertThat(startCollapsed).isDisabled();
+        assertThat(collapsibleLabel).containsClass("disabled");
+        assertThat(startCollapsedLabel).containsClass("disabled");
+    }
+
+    @Test
     void sectionLayoutShowsTitleAndColor() {
         newPage("Section");
 
