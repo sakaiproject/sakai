@@ -184,6 +184,14 @@ public interface AssessmentGradingFacadeQueriesAPI
 
   public boolean saveOrUpdateAssessmentGrading(AssessmentGradingData assessment);
 
+  AssessmentGradingData lockAttempt(Long assessmentGradingId);
+
+  Set<ItemGradingData> findItemGradings(Long assessmentGradingId);
+
+  void removeAttemptItems(Long assessmentGradingId, Collection<ItemGradingData> items);
+
+  void mergeItemGradings(Collection<ItemGradingData> items);
+
     //public void setIsLate(AssessmentGradingData assessment);
 
   public List<Long> getAssessmentGradingIds(Long publishedItemId);
@@ -202,7 +210,7 @@ public interface AssessmentGradingFacadeQueriesAPI
   
   public List getHighestSubmittedOrGradedAssessmentGradingList(Long publishedAssessmentId);
   
-  public Set getItemGradingSet(Long assessmentGradingId);
+  public Set<ItemGradingData> getItemGradingSet(Long assessmentGradingId);
 
   public Map<Long, Set<ItemGradingData>> getItemGradingSets(Collection<Long> assessmentGradingIds);
 

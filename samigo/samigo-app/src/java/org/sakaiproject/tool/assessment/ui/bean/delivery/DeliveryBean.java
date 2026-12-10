@@ -86,6 +86,7 @@ import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.sakaiproject.tool.assessment.services.DataException;
 import org.sakaiproject.tool.assessment.services.FinFormatException;
 import org.sakaiproject.tool.assessment.services.GradingService;
+import org.sakaiproject.tool.assessment.services.GradingService.TimedAttemptClosedException;
 import org.sakaiproject.tool.assessment.services.SaLengthException;
 import org.sakaiproject.tool.assessment.services.assessment.EventLogService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
@@ -829,6 +830,9 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 		  eventTrackingService.post(eventTrackingService.newEvent(SamigoConstants.EVENT_ASSESSMENT_SUBMITTED_CHECKED, "siteId=" + AgentFacade.getCurrentSiteId() + ", submissionId=" + adata.getAssessmentGradingId(), siteId, true, NotificationService.NOTI_REQUIRED));
 
 		  if (!("safeToProceed").equals(nextAction)){
+			  if (isFromTimer && "assessmentHasBeenSubmitted".equals(nextAction)) {
+				  return showTimedSubmissionReceipt();
+			  }
 			  return nextAction;
 		  }
 	  }
@@ -842,10 +846,12 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 	  
 	  SessionUtil.setSessionTimeout(FacesContext.getCurrentInstance(), this, false);
 
-	  // Sync time and write it to the DB
+	  // Timed submission persists the elapsed time with the answers and score.
 	  syncTimeElapsedWithServer();
 	  GradingService gradingService = new GradingService();
-	  gradingService.saveOrUpdateAssessmentGradingOnly(adata);
+	  if (!isHasTimeLimit()) {
+		  gradingService.saveOrUpdateAssessmentGradingOnly(adata);
+	  }
 	  log.debug("submitForGrade: aid={}, timeElapsed={}, forGrade={}", adata.getAssessmentGradingId(), adata.getTimeElapsed(), adata.getForGrade());
 	  
 	  SubmitToGradingActionListener listener = new SubmitToGradingActionListener();
@@ -856,14 +862,15 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
     } catch (FinFormatException | SaLengthException e) {
       log.debug(e.getMessage());
       return "takeAssessment";
+    } catch (TimedAttemptClosedException e) {
+      return isFromTimer || submitFromTimeoutPopup ? showTimedSubmissionReceipt() : handleGradingDataException(e);
     } catch (DataException e) {
-      log.error(e.getMessage());
-      return "discrepancyInData";
+      return handleGradingDataException(e);
     }
 	  
 	  // We don't need to call completeItemGradingData to create new ItemGradingData for linear access
 	  // because each ItemGradingData is created when it is viewed/answered 
-	  if (!"1".equals(navigation)) {
+	  if (!"1".equals(navigation) && !isHasTimeLimit()) {
 		  gradingService.completeItemGradingData(adata);
 	  }
 
@@ -1016,8 +1023,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
 	  }
 
@@ -1055,8 +1061,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
 	  }
 	  
@@ -1096,8 +1101,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
     }
     
@@ -1154,8 +1158,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
     }
 
@@ -1216,8 +1219,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
     }
 
@@ -1234,9 +1236,13 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
   }
   
   public String saveWork() {
+      boolean fromTimer = isHasTimeLimit() && "true".equals(ContextUtil.lookupParam("timerExpirySave"));
       String nextAction = checkBeforeProceed();
       log.debug("***** next Action={}", nextAction);
       if (!("safeToProceed").equals(nextAction)) {
+          if (fromTimer && "assessmentHasBeenSubmitted".equals(nextAction)) {
+              return showTimedSubmissionReceipt();
+          }
           return nextAction;
       }
       forGrade = false;
@@ -1247,33 +1253,25 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
               new SubmitToGradingActionListener();
           TimedAssessmentQueue queue = TimedAssessmentQueue.getInstance();
           TimedAssessmentGradingModel timedAG = queue.get(adata.getAssessmentGradingId());
-          long effectiveTimeLimit = getEffectiveTimeLimit(timedAG);
-          if (timedAG != null && Integer.parseInt(timeElapse) >= effectiveTimeLimit) {
-			  // This is a final save after thread timer expiration
-			  // remove the buffers to speed up the submit.
-			  // setup the confirmation for AJAX request
-			  timedAG.setLatencyBuffer(0);
-			  timedAG.setTransactionBuffer(0);
-			  timedAG.setBufferedExpirationDate(timedAG.getExpirationDate());
-			  String confirmation =
-				  adata.getAssessmentGradingId() +
-				  "-" +
-				  publishedAssessment.getPublishedAssessmentId() +
-				  "-" +
-				  adata.getAgentId() +
-				  "-" +
-				  timedAG.getExpirationDate().getTime();
-			  setConfirmation(confirmation);
-			  lastSave = true;
-          }
+          boolean finalSave = timedAG != null && Integer.parseInt(timeElapse) >= getEffectiveTimeLimit(timedAG);
         try {
           listener.processAction(null);
         } catch (FinFormatException | SaLengthException e) {
           log.debug(e.getMessage());
           return "takeAssessment";
+        } catch (TimedAttemptClosedException e) {
+          return fromTimer ? showTimedSubmissionReceipt() : handleGradingDataException(e);
         } catch (DataException e) {
-          log.error(e.getMessage());
-          return "discrepancyInData";
+          return handleGradingDataException(e);
+        }
+        if (finalSave) {
+            // Give the browser its full grace period until its last answers are committed.
+            timedAG.setLatencyBuffer(0);
+            timedAG.setTransactionBuffer(0);
+            timedAG.setBufferedExpirationDate(timedAG.getExpirationDate());
+            setConfirmation(adata.getAssessmentGradingId() + "-" + publishedAssessment.getPublishedAssessmentId()
+                    + "-" + adata.getAgentId() + "-" + timedAG.getExpirationDate().getTime());
+            lastSave = true;
         }
       }
       DeliveryActionListener l2 = new DeliveryActionListener();
@@ -1282,28 +1280,44 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
       return "takeAssessment";
   }
 
+  private String showTimedSubmissionReceipt() {
+      AssessmentGradingData submitted = loadTimedSubmission();
+      if (submitted == null) {
+          return "assessmentHasBeenSubmitted";
+      }
+
+      setAssessmentGrading(submitted);
+      setSubmissionDate(submitted.getSubmittedDate());
+      new SubmitToGradingActionListener().prepareSubmissionReceipt(submitted, publishedAssessment, this);
+      setAssessmentSubmitted(true);
+      forGrade = false;
+      return actionMode == TAKE_ASSESSMENT_VIA_URL ? "anonymousThankYou" : "submitAssessment";
+  }
+
+  private AssessmentGradingData loadTimedSubmission() {
+      if (adata == null || adata.getAssessmentGradingId() == null) {
+          return null;
+      }
+      AssessmentGradingData attempt = new GradingService().load(adata.getAssessmentGradingId().toString(), false);
+      return attempt != null && Boolean.TRUE.equals(attempt.getForGrade()) && attempt.getSubmittedDate() != null
+          ? attempt : null;
+  }
+
   /**
    * For a timed assessment returns the smaller of these two:
    * -The duration from the attempt's start time until the retract date
    * -The time limit
-   * @param timedAG the TimedAssessmentGradingModel - accepts null if assessment isn't timed
-   * @return the duration in seconds, or 0 if a retract date / time limit is not set
+   * @param timedAG the timer for the attempt
+   * @return the duration in seconds
    */
   private long getEffectiveTimeLimit(TimedAssessmentGradingModel timedAG)
   {
-    long startToRetract = 0;
-    if (adata != null)
-    {
-      long attemptStart = adata.getAttemptDate().getTime();
-      Date retractDate = getRetractOrExtendedDate();
-      if (retractDate != null)
-      {
-        long retractTime = retractDate.getTime();
-        startToRetract = (retractTime - attemptStart)/1000;
-      }
-      return timedAG == null ? startToRetract : Math.min(startToRetract, timedAG.getTimeLimit());
+    Date retractDate = getRetractOrExtendedDate();
+    if (retractDate == null) {
+      return timedAG.getTimeLimit();
     }
-    return startToRetract;
+    long secondsToRetract = (retractDate.getTime() - adata.getAttemptDate().getTime()) / 1000;
+    return Math.min(secondsToRetract, timedAG.getTimeLimit());
   }
 
   public String previous() {
@@ -1334,8 +1348,7 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         log.debug(e.getMessage());
         return "takeAssessment";
       } catch (DataException e) {
-        log.error(e.getMessage());
-        return "discrepancyInData";
+        return handleGradingDataException(e);
       }
     }
     
@@ -1546,16 +1559,10 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         } else {
           return 3;
         }
-      } else {
-        if (lastSave) {
-          return 1;
-        } else {
-          return 0;
-        }
       }
-    } else {
-      return 0;
+      return isHasTimeLimit() && loadTimedSubmission() != null ? 1 : 0;
     }
+    return 0;
   }
 
   /**
@@ -2040,7 +2047,11 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 		    	int timeElapsed  = Math.round((new Date().getTime() - adata.getAttemptDate().getTime())/1000.0f);
 		        adata.setTimeElapsed(timeElapsed);
 		        GradingService gradingService = new GradingService();
-		        gradingService.saveOrUpdateAssessmentGradingOnly(adata);
+		        if (isHasTimeLimit()) {
+		          gradingService.updateTimedAttemptElapsedTime(adata.getAssessmentGradingId(), timeElapsed);
+		        } else {
+		          gradingService.saveOrUpdateAssessmentGradingOnly(adata);
+		        }
 		        setTimeElapse(adata.getTimeElapsed().toString());
 		    }
 	  }
@@ -2655,7 +2666,15 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 		  return !this.getPublishedAssessment().getAssessmentAccessControl().getTimeLimit().equals(0);
 	  }
 	  
-	  public String cleanRadioButton() {
+  public String handleGradingDataException(DataException exception) {
+    if (exception instanceof TimedAttemptClosedException) {
+      return "assessmentHasBeenSubmitted";
+    }
+    log.error(exception.getMessage());
+    return "discrepancyInData";
+  }
+
+  public String cleanRadioButton() {
 
 		  // We get the id of the question
 		  String radioId = (String) FacesContext.getCurrentInstance().getExternalContext().getRequestParameterMap().get("radioId");
@@ -2724,7 +2743,17 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         }
 
         if (!toDelete.isEmpty()) {
-            gradingService.deleteAll(toDelete);
+            if (isHasTimeLimit() && adata != null) {
+                try {
+                    AssessmentGradingData updated = gradingService.clearTimedAttemptItems(adata.getAssessmentGradingId(), toDelete);
+                    adata.setTotalAutoScore(updated.getTotalAutoScore());
+                    adata.setFinalScore(updated.getFinalScore());
+                } catch (DataException e) {
+                    return handleGradingDataException(e);
+                }
+            } else {
+                gradingService.deleteAll(toDelete);
+            }
             if (adata != null) {
                 Set<ItemGradingData> itemGradingSet = adata.getItemGradingSet();
                 if (itemGradingSet != null) {
@@ -2742,8 +2771,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
 	  }
 	  
 	  public String cleanAndSaveRadioButton(){
-		  cleanRadioButton();
-		  return saveWork();
+		  String outcome = cleanRadioButton();
+		  return "takeAssessment".equals(outcome) ? saveWork() : outcome;
 	  }
 
 	  public int getAutoSaveRepeatMilliseconds() {

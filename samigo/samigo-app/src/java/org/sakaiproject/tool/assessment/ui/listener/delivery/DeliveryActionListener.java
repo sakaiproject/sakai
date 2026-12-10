@@ -605,7 +605,7 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
       // reset the partIndex and questionIndex (the last part of SAK-5750)
       if (this.resetPageContents){
         if (ae != null && ae.getComponent().getId().equals("showFeedback")) {
-      	  delivery.setPageContents(getShowFeedbackPageContents(publishedAssessment, delivery, itemGradingHash, publishedAnswerHash));
+          delivery.setPageContents(getShowFeedbackPageContents(publishedAssessment, delivery, itemGradingHash, publishedAnswerHash));
         } else {
     	  delivery.setPageContents(getPageContents(publishedAssessment, delivery, itemGradingHash, publishedAnswerHash));
         }
@@ -838,15 +838,15 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 
   }
 
+  void showFeedbackOnCurrentPage(DeliveryBean delivery, Map<Long, List<ItemGradingData>> answers) {
+    PublishedAssessmentFacade assessment = delivery.getPublishedAssessment();
+    Map itemGrading = new HashMap(answers);
+    overloadItemData(delivery, itemGrading, assessment);
+    delivery.setPageContents(getPageContents(assessment, delivery, itemGrading, delivery.getPublishedAnswerHash()));
+  }
+
   /**
-   * When user clicks on Show Feedback, this method gets a contents bean for the current page.
-   * The difference of the above one is we reset partIndex/questionIndex to make the first
-   * question to be seen on the top (the last part of SAK-5750).
-   *
-   * @todo these should actually take a copy of contents and filter it
-   * for the page unstead of doing a recompute, which is less efficient
-   * @param publishedAssessment the published assessment
-   * @return
+   * Rebuild the feedback page from the first question in the current part or assessment.
    */
   public ContentsDeliveryBean getShowFeedbackPageContents(
     PublishedAssessmentFacade publishedAssessment,
@@ -2844,7 +2844,7 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 	    // not sure why isLate lost its value, so setting it again here
 	    ag.setIsLate(Boolean.FALSE);
 	    GradingService gradingService = new GradingService();
-	    gradingService.saveOrUpdateAssessmentGradingOnly(ag);
+	    gradingService.updateTimedAttemptElapsedTime(ag.getAssessmentGradingId(), timeElapsed);
 	    delivery.setTimeElapse(ag.getTimeElapsed().toString());
 	  }
 

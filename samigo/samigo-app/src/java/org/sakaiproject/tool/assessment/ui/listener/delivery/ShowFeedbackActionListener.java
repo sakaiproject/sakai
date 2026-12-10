@@ -34,6 +34,7 @@ import jakarta.faces.event.ActionListener;
 import lombok.extern.slf4j.Slf4j;
 
 import org.sakaiproject.tool.assessment.services.FinFormatException;
+import org.sakaiproject.tool.assessment.services.GradingService.TimedAttemptClosedException;
 import org.sakaiproject.tool.assessment.services.SaLengthException;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
 import org.sakaiproject.tool.assessment.ui.listener.delivery.SubmitToGradingActionListener;
@@ -68,29 +69,33 @@ public class ShowFeedbackActionListener implements ActionListener
     String nextAction = delivery.checkBeforeProceed();
     if (!("safeToProceed").equals(nextAction)) {
 	  delivery.setOutcome(nextAction);
+      return;
     }
-    else{
-   	  UpdateTimerListener u = new UpdateTimerListener();
-      u.processAction(ae);	
-      
-      SubmitToGradingActionListener s = new SubmitToGradingActionListener();
-      try {
-		  s.processAction(ae);
-	  }
-	  catch (FinFormatException e) {
-		  log.debug(e.getMessage());
-		  delivery.setOutcome("takeAssessment");
-		  return;
-	  }
-	  catch (SaLengthException sae) {
-		  log.debug(sae.getMessage());
-		  delivery.setOutcome("takeAssessment");
-		  return;
-	  }
-      
-      DeliveryActionListener d = new DeliveryActionListener();
-      d.processAction(ae);
+
+    boolean timedLinearFeedback = delivery.isHasTimeLimit() && "1".equals(delivery.getNavigation());
+    SubmitToGradingActionListener grading = new SubmitToGradingActionListener();
+    DeliveryActionListener view = new DeliveryActionListener();
+    try {
+      if (timedLinearFeedback) {
+        delivery.syncTimeElapsedWithServer();
+        view.setFeedbackMode(delivery);
+        if ("true".equals(delivery.getFeedback())) {
+          view.showFeedbackOnCurrentPage(delivery, grading.gradeFeedback(ae, delivery));
+        }
+      } else {
+        new UpdateTimerListener().processAction(ae);
+        grading.processAction(ae);
+        view.processAction(ae);
+      }
       delivery.setOutcome("takeAssessment");
+    } catch (FinFormatException | SaLengthException e) {
+      log.debug(e.getMessage());
+      if (timedLinearFeedback) {
+        delivery.setFeedback("false");
+      }
+      delivery.setOutcome("takeAssessment");
+    } catch (TimedAttemptClosedException e) {
+      delivery.setOutcome(delivery.handleGradingDataException(e));
     }
   }
 
