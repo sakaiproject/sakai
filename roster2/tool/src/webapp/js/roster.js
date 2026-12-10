@@ -972,10 +972,18 @@ var loadRoster = function () {
 
   loadProperties({
     bundle: "roster",
-    requiredKeys: ["profile_view", "profile_view_for"],
+    refreshIfMissing: ["profile_view", "profile_view_for"],
   }).then(i18n => {
 
     roster.i18n = i18n;
+    if (i18n?.facet_profile_link && (!i18n.profile_view || !i18n.profile_view_for)) {
+      roster.i18n = {
+        ...i18n,
+        profile_view: i18n.facet_profile_link,
+        profile_view_for: `${i18n.facet_profile_link} {0}`,
+      };
+    }
+
     roster.helpers.tr =  (key, ...insertions) => {
       let translation = roster.i18n[key];
       insertions?.forEach((insertion, index) => translation = translation?.replace(`{${index}}`, () => insertion));

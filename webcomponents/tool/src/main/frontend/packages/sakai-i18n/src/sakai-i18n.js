@@ -8,9 +8,9 @@
  *                    bundle: org.sakaiproject.roster.bundle.Messages,
  *                    namespace: "roster",
  *                    cache: true,
- *                    requiredKeys: ["key"]}
+ *                    refreshIfMissing: ["key"]}
  *
- * Required keys let callers refresh cached bundles that predate new translations.
+ * With refreshIfMissing, cached translations remain available if the refresh fails.
  *
  * For a real world example of how to use this, see sakai-permissions.js.
  */
@@ -66,13 +66,12 @@ function loadProperties(suppliedOptions) {
 
   const storageKey = options.lang + options.bundle;
   const cachedBundle = options.cache ? window.sessionStorage.getItem(storageKey) : null;
-  if (cachedBundle !== null) {
-    const translations = JSON.parse(cachedBundle);
-    if (!options.requiredKeys || options.requiredKeys.every(key => Object.hasOwn(translations, key))) {
-      options.debug && console.debug(`Returning ${ storageKey } from sessions storage ...`);
-      window.sakai.translations[options.bundle] = translations;
-      return Promise.resolve(translations);
-    }
+  const cachedTranslations = cachedBundle === null ? null : JSON.parse(cachedBundle);
+  const missingRefreshKeys = translations => options.refreshIfMissing?.some(key => !Object.hasOwn(translations, key));
+  if (cachedTranslations && !missingRefreshKeys(cachedTranslations)) {
+    options.debug && console.debug(`Returning ${ storageKey } from sessions storage ...`);
+    window.sakai.translations[options.bundle] = cachedTranslations;
+    return Promise.resolve(cachedTranslations);
   }
   if (options.debug) {
     console.debug(`${storageKey} cache missing, incomplete, or disabled. Pulling from webservice ...`);
@@ -114,6 +113,10 @@ function loadProperties(suppliedOptions) {
           }
         });
 
+        if (cachedTranslations && missingRefreshKeys(window.sakai.translations[options.bundle])) {
+          throw new Error(`Translation refresh did not return the requested keys for ${options.bundle}`);
+        }
+
         if (options.debug) {
           console.debug("Updated translations: ");
           console.debug(window.sakai.translations[options.bundle]);
@@ -127,7 +130,13 @@ function loadProperties(suppliedOptions) {
           window.sessionStorage[storageKey] = JSON.stringify(window.sakai.translations[options.bundle]);
         }
         resolve(window.sakai.translations[options.bundle]);
-      }).catch(error => { console.error(error); resolve(false); } );
+      }).catch(error => {
+        console.error(error);
+        if (cachedTranslations) {
+          window.sakai.translations[options.bundle] = cachedTranslations;
+        }
+        resolve(cachedTranslations ?? false);
+      });
   });
 
 
