@@ -1281,8 +1281,8 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
   }
 
   private String showTimedSubmissionReceipt() {
-      AssessmentGradingData submitted = new GradingService().load(adata.getAssessmentGradingId().toString(), false);
-      if (submitted == null || !Boolean.TRUE.equals(submitted.getForGrade()) || submitted.getSubmittedDate() == null) {
+      AssessmentGradingData submitted = loadTimedSubmission();
+      if (submitted == null) {
           return "assessmentHasBeenSubmitted";
       }
 
@@ -1292,6 +1292,15 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
       setAssessmentSubmitted(true);
       forGrade = false;
       return actionMode == TAKE_ASSESSMENT_VIA_URL ? "anonymousThankYou" : "submitAssessment";
+  }
+
+  private AssessmentGradingData loadTimedSubmission() {
+      if (adata == null || adata.getAssessmentGradingId() == null) {
+          return null;
+      }
+      AssessmentGradingData attempt = new GradingService().load(adata.getAssessmentGradingId().toString(), false);
+      return attempt != null && Boolean.TRUE.equals(attempt.getForGrade()) && attempt.getSubmittedDate() != null
+          ? attempt : null;
   }
 
   /**
@@ -1550,16 +1559,10 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
         } else {
           return 3;
         }
-      } else {
-        if (lastSave) {
-          return 1;
-        } else {
-          return 0;
-        }
       }
-    } else {
-      return 0;
+      return isHasTimeLimit() && loadTimedSubmission() != null ? 1 : 0;
     }
+    return 0;
   }
 
   /**

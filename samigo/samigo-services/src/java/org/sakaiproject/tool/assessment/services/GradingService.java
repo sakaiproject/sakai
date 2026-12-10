@@ -4146,7 +4146,6 @@ Here are the definition and 12 cases I came up with (lydia, 01/2006):
     // Match the detached result of a delivery save. The changed answers are already persisted.
     saved.setItemGradingSet(new HashSet<>());
     if (forGrade) {
-      notifyGradebookByScoringType(saved, publishedAssessment);
       removeUnsubmittedAssessmentGradingData(saved);
     }
     return saved;

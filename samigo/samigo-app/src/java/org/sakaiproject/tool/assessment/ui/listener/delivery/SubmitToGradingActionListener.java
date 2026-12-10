@@ -163,9 +163,16 @@ public class SubmitToGradingActionListener implements ActionListener {
 			}
 
 			checkInputValidation(delivery, invalidFINMap, invalidSALengthList);
+			if (isForGrade(adata) && delivery.isHasTimeLimit()
+					&& delivery.getActionMode() != DeliveryBean.PREVIEW_ASSESSMENT) {
+				// A Gradebook failure should leave the committed submission and its receipt available.
+				new GradingService().notifyGradebookByScoringType(adata, publishedAssessment);
+			}
 
 		} catch (GradebookServiceException ge) {
-			log.warn(ge.getMessage(), ge);
+			DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
+			log.warn("Could not sync Samigo assessment {} attempt {} to Gradebook",
+					delivery.getAssessmentId(), delivery.getAssessmentGradingId(), ge);
 			FacesContext context = FacesContext.getCurrentInstance();
 			String err = (String) ContextUtil.getLocalizedString(
 					"org.sakaiproject.tool.assessment.bundle.AuthorMessages",
@@ -207,6 +214,19 @@ public class SubmitToGradingActionListener implements ActionListener {
 				copies.addAll(answers);
 			}
 		}
+		AssessmentGradingData attempt = delivery.getAssessmentGrading();
+		Map<Long, List<Long>> invalidFINMap = new HashMap<>();
+		List<Long> invalidSALengthList = new ArrayList<>();
+		GradingService grading = new GradingService();
+		if (delivery.getActionMode() != DeliveryBean.PREVIEW_ASSESSMENT) {
+			AssessmentGradingData saved = grading.saveTimedDelivery(attempt, publishedAssessment, adds, removes,
+					false, false, false, invalidFINMap, invalidSALengthList);
+			updateInputValidation(delivery, invalidFINMap, invalidSALengthList);
+			checkInputValidation(delivery, invalidFINMap, invalidSALengthList);
+			delivery.setAssessmentGrading(saved);
+			return grading.getStudentGradingData(saved.getAssessmentGradingId().toString());
+		}
+
 		Set<Long> removedIds = removes.stream().map(ItemGradingData::getItemGradingId).collect(Collectors.toSet());
 		// Include unchanged saved answers in the feedback for this page.
 		for (ItemGradingData copy : copies) {
@@ -215,15 +235,12 @@ public class SubmitToGradingActionListener implements ActionListener {
 				adds.add(copy);
 			}
 		}
-		AssessmentGradingData attempt = delivery.getAssessmentGrading();
 		AssessmentGradingData snapshot = new AssessmentGradingData();
 		snapshot.setAssessmentGradingId(attempt.getAssessmentGradingId());
 		snapshot.setAgentId(attempt.getAgentId());
 		snapshot.setForGrade(false);
 		snapshot.setItemGradingSet(adds);
-		Map<Long, List<Long>> invalidFINMap = new HashMap<>();
-		List<Long> invalidSALengthList = new ArrayList<>();
-		new GradingService().storeGrades(snapshot, publishedAssessment, delivery.getPublishedItemHash(),
+		grading.storeGrades(snapshot, publishedAssessment, delivery.getPublishedItemHash(),
 				delivery.getPublishedItemTextHash(), delivery.getPublishedAnswerHash(), false, invalidFINMap, invalidSALengthList);
 		updateInputValidation(delivery, invalidFINMap, invalidSALengthList);
 		checkInputValidation(delivery, invalidFINMap, invalidSALengthList);
