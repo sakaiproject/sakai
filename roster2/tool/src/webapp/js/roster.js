@@ -970,7 +970,10 @@ var loadRoster = function () {
 
   $('#roster-header-loading-image').show();
 
-  loadProperties("roster").then(i18n => {
+  loadProperties({
+    bundle: "roster",
+    requiredKeys: ["profile_view", "profile_view_for"],
+  }).then(i18n => {
 
     roster.i18n = i18n;
     roster.helpers.tr =  (key, ...insertions) => {

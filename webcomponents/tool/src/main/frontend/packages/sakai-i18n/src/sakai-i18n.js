@@ -7,7 +7,10 @@
  *                    resourceClass: CLASSLOADERCLASS,
  *                    bundle: org.sakaiproject.roster.bundle.Messages,
  *                    namespace: "roster",
- *                    cache: true}
+ *                    cache: true,
+ *                    requiredKeys: ["key"]}
+ *
+ * Required keys let callers refresh cached bundles that predate new translations.
  *
  * For a real world example of how to use this, see sakai-permissions.js.
  */
@@ -62,13 +65,17 @@ function loadProperties(suppliedOptions) {
   window.sakai.translations[options.bundle] = window.sakai.translations[options.bundle] || {};
 
   const storageKey = options.lang + options.bundle;
-  if (options.cache && window.sessionStorage.getItem(storageKey) !== null) {
-    options.debug && console.debug(`Returning ${ storageKey } from sessions storage ...`);
-    window.sakai.translations[options.bundle] = JSON.parse(window.sessionStorage[storageKey]);
-    return Promise.resolve(window.sakai.translations[options.bundle]);
+  const cachedBundle = options.cache ? window.sessionStorage.getItem(storageKey) : null;
+  if (cachedBundle !== null) {
+    const translations = JSON.parse(cachedBundle);
+    if (!options.requiredKeys || options.requiredKeys.every(key => Object.hasOwn(translations, key))) {
+      options.debug && console.debug(`Returning ${ storageKey } from sessions storage ...`);
+      window.sakai.translations[options.bundle] = translations;
+      return Promise.resolve(translations);
+    }
   }
   if (options.debug) {
-    console.debug(`${storageKey } not in sessions storage or cache is false. Pulling from webservice ...`);
+    console.debug(`${storageKey} cache missing, incomplete, or disabled. Pulling from webservice ...`);
   }
 
   const params = new URLSearchParams();
