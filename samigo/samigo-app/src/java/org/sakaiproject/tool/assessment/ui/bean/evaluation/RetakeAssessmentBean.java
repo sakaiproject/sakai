@@ -26,10 +26,7 @@ import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
 import org.sakaiproject.tool.assessment.data.dao.grading.StudentGradingSummaryData;
-import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
-import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
-import org.sakaiproject.tool.assessment.ui.listener.util.ContextUtil;
 
 import jakarta.faces.bean.SessionScoped;
 import jakarta.faces.bean.ManagedBean;
@@ -100,10 +97,6 @@ public class RetakeAssessmentBean implements Serializable {
 	}
 
 	public boolean isAvailable() {
-		PublishedAssessmentService pubAssessmentService = new PublishedAssessmentService();
-		PublishedAssessmentFacade pubAssessment = pubAssessmentService.getPublishedAssessment(publishedAssessmentId.toString());
-		DeliveryBean deliveryBean = (DeliveryBean) ContextUtil.lookupBean("delivery");
-		deliveryBean.setPublishedAssessment(pubAssessment);
-		return deliveryBean.isAvailable() && !deliveryBean.pastDueDate();
+		return new PublishedAssessmentService().isRetakeWindowOpen(publishedAssessmentId, agentId);
 	}
 }

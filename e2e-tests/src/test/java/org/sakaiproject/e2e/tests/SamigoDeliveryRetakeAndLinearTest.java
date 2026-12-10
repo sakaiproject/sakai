@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
@@ -121,7 +120,6 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
     }
 
     @Test
-    @Disabled("A retake inside the late submission window offers to go to Settings, although nothing has to be changed there")
     void retakeInTheLateWindowReturnsToSubmissionStatus() {
         try (TestUser student = newStudent()) {
             quizInItsLateWindow(student);
