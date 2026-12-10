@@ -1120,7 +1120,10 @@ GbGradeTable.renderTable = function (elementId, tableData) {
     queueMicrotask(() => pressedCell = null);
   });
 
-   GbGradeTable.instance.on("rangeChanged", function (range) {
+  GbGradeTable.instance.on("rangeChanged", function (range) {
+    // Tabulator can finish initializing a range after it has been replaced.
+    if (!GbGradeTable.instance.getRanges().includes(range)) return;
+
     const { end } = range.getBounds();
     if (!end) return;
 
