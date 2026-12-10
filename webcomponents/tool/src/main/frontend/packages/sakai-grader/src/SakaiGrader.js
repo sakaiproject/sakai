@@ -866,7 +866,7 @@ export class SakaiGrader extends graderRenderingMixin(gradableDataMixin(SakaiEle
       const ref = e.currentTarget.dataset.ref;
       const submission = this._submission;
       const params = new URLSearchParams({ submissionId: submission.id, ref });
-      fetch(`/direct/assignment/removeFeedbackAttachment?${params}`, { method: "DELETE" })
+      fetch(`/direct/assignment/${encodeURIComponent(submission.id)}/removeFeedbackAttachment?${params}`, { method: "DELETE" })
       .then(r => {
 
         if (r.ok) {

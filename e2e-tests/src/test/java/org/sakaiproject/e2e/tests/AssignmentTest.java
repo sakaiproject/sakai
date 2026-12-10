@@ -263,7 +263,7 @@ class AssignmentTest extends SakaiUiTestBase {
             Locator attachment = page.locator(".feedback-attachments-row").filter(new Locator.FilterOptions().setHasText("feedback.txt"));
             assertThat(attachment).isVisible();
             page.onceDialog(dialog -> dialog.accept());
-            Response removal = page.waitForResponse(response -> response.url().contains("/direct/assignment/removeFeedbackAttachment"),
+            Response removal = page.waitForResponse(Pattern.compile("/direct/assignment/[^/?]+/removeFeedbackAttachment\\?"),
                 () -> attachment.locator("button[data-ref]").click());
             assertEquals("DELETE", removal.request().method());
             assertTrue(removal.ok());
