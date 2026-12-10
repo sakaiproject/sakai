@@ -257,12 +257,20 @@ function toggleShortUrlOutput(defaultUrl, checkbox, textbox) {
 	
 	if($PBJQ(checkbox).is(':checked')) {
 		
-		$PBJQ.ajax({
-			url:'/direct/url/shorten?path='+encodeURI(defaultUrl),
-			success: function(shortUrl) {
-				$PBJQ('.'+textbox).val(shortUrl);
-			}
-		}); 
+		fetch("/direct/url/shorten", {
+		  method: "POST",
+		  body: new URLSearchParams({ path: defaultUrl }),
+		})
+		.then(response => {
+		  if (!response.ok) {
+		    throw new Error("Unable to shorten URL (HTTP " + response.status + ")");
+		  }
+		  return response.text();
+		})
+		.then(shortUrl => {
+		  $PBJQ('.'+textbox).val(shortUrl);
+		})
+		.catch(error => console.error(error));
 	} else {
 		$PBJQ('.'+textbox).val(defaultUrl);
 	}

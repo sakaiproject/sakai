@@ -16,9 +16,7 @@
 package org.sakaiproject.shortenedurl.entityprovider;
 
 import java.io.OutputStream;
-import java.io.UnsupportedEncodingException;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,7 +36,7 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Implementation of the EntityProvider for the ShortenedUrlService to allow URL shortening via GET requests.
+ * Implementation of the EntityProvider for the ShortenedUrlService to allow URL shortening via POST requests.
  *
  * @author Steve Swinsburg (steve.swinsburg@gmail.com)
  *
@@ -51,9 +49,12 @@ public class ShortenedUrlServiceEntityProviderImpl implements ShortenedUrlServic
 		return ENTITY_PREFIX;
 	}
 
-	@EntityCustomAction(action="shorten",viewKey=EntityView.VIEW_LIST)
+	@EntityCustomAction(action="shorten",viewKey=EntityView.VIEW_NEW)
 	public Object shorten(OutputStream out, EntityView view, Map<String, Object> params) {
-		
+		if (!EntityView.Method.POST.name().equals(view.getMethod())) {
+			throw new EntityException("URLs must be shortened with POST", "", HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+		}
+
 		String path = (String)params.get("path");
 		if(StringUtils.isBlank(path)){
 			throw new EntityException("Invalid path.", path);
@@ -65,20 +66,7 @@ public class ShortenedUrlServiceEntityProviderImpl implements ShortenedUrlServic
 		if(!externalAllowed) {
 			String serverUrl = serverConfigurationService.getServerUrl();
 			
-			//decode path
-			String pathDecoded;
-			try {
-				pathDecoded = URLDecoder.decode(path, "UTF-8");
-			} catch (UnsupportedEncodingException e) {
-				throw new EntityException("Unable to decode path.", path);
-			}
-			
-			//path could be a relative fragment (ie /portal/site/abc), if so, create full url and check
-			String fullUrl = pathDecoded;
-			if(StringUtils.startsWith(pathDecoded, "/")) {
-				fullUrl = serverUrl + pathDecoded;
-				log.debug("Path: " + pathDecoded + ", full URL: " + fullUrl);
-			}
+			String fullUrl = StringUtils.startsWith(path, "/") ? serverUrl + path : path;
 
 			try {
 				String pathDomain = new URL(fullUrl).getHost();
@@ -88,23 +76,18 @@ public class ShortenedUrlServiceEntityProviderImpl implements ShortenedUrlServic
 					throw new Exception();
 				}
 			} catch(Exception e) {
-				log.error("Attempted to shorten:" + pathDecoded + ", but this does not have the same prefix as the current server: " + serverUrl);
+				log.error("Attempted to shorten:" + path + ", but this does not have the same prefix as the current server: " + serverUrl);
 				throw new EntityException("Couldn't shorten URL as external URLs are not permitted. The path parameter must contain either a relative path or a full URL that is for the same host.", path, HttpServletResponse.SC_FORBIDDEN);
 			}
 		}
 		
 		boolean secure = Boolean.parseBoolean((String)params.get("secure"));
 		
-		try {
-			String shortenedUrl = shortenedUrlService.shorten(URLDecoder.decode(path, "UTF-8"), secure);
-			if(StringUtils.isBlank(shortenedUrl)){
-				throw new EntityException("Couldn't shorten URL.", path);
-			}
-			return shortenedUrl;
-		} catch (UnsupportedEncodingException e) {
-			throw new EntityException("Unable to decode path.", path);
+		String shortenedUrl = shortenedUrlService.shorten(path, secure);
+		if (StringUtils.isBlank(shortenedUrl)) {
+			throw new EntityException("Couldn't shorten URL.", path);
 		}
-	
+		return shortenedUrl;
 	}
 	
 	@Setter

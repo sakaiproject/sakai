@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import com.microsoft.playwright.FileChooser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
@@ -222,7 +223,7 @@ class AssignmentTest extends SakaiUiTestBase {
 
     @Test
     @Order(7)
-    void canAllowStudentToResubmit() {
+    void canRemoveFeedbackAttachmentAndAllowStudentToResubmit() {
         sakai.login("instructor1");
         String siteUrl = sakai.createProject("instructor1", List.of("sakai\\.assignment\\.grades"));
         try (TestUser grader = sakai.createUser("resubmission-grader")) {
@@ -255,6 +256,19 @@ class AssignmentTest extends SakaiUiTestBase {
             assertEquals(200, gradable.status(), "The grader must accept an API-created assignment with a missing scale factor");
             assertThat(page.locator("sakai-grader #grader")).isVisible(
                 new LocatorAssertions.IsVisibleOptions().setTimeout(15_000));
+            FileChooser picker = page.waitForFileChooser(() -> page.locator("sakai-grader-file-picker button").click());
+            picker.setFiles(new FilePayload("feedback.txt", "text/plain", "Feedback".getBytes(StandardCharsets.UTF_8)));
+            page.locator("#grader-save-button").click();
+
+            Locator attachment = page.locator(".feedback-attachments-row").filter(new Locator.FilterOptions().setHasText("feedback.txt"));
+            assertThat(attachment).isVisible();
+            page.onceDialog(dialog -> dialog.accept());
+            Response removal = page.waitForResponse(response -> response.url().contains("/direct/assignment/removeFeedbackAttachment"),
+                () -> attachment.locator("button[data-ref]").click());
+            assertEquals("DELETE", removal.request().method());
+            assertTrue(removal.ok());
+            assertThat(attachment).hasCount(0);
+
             Locator resubmit = page.locator(".resubmission-checkbox input").first();
             assertThat(resubmit).isVisible();
             resubmit.check();

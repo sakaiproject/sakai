@@ -3698,12 +3698,20 @@ function mm_test_reset() {
 
 function toggleShortUrlOutput(defaultUrl, checkbox, textbox) {
     if ($(checkbox).is(':checked')) {
-  $.ajax({
-    url:'/direct/url/shorten?path='+encodeURI(defaultUrl),
-        success: function (shortUrl) {
-        $('.'+textbox).val(shortUrl);
+  fetch("/direct/url/shorten", {
+    method: "POST",
+    body: new URLSearchParams({ path: defaultUrl }),
+  })
+  .then(response => {
+    if (!response.ok) {
+      throw new Error("Unable to shorten URL (HTTP " + response.status + ")");
     }
-      });
+    return response.text();
+  })
+  .then(shortUrl => {
+    $('.'+textbox).val(shortUrl);
+  })
+  .catch(error => console.error(error));
     } else {
   $('.'+textbox).val(defaultUrl);
     }
