@@ -93,6 +93,7 @@ import org.sakaiproject.tool.assessment.data.ifc.assessment.PublishedAssessmentI
 import org.sakaiproject.tool.assessment.data.ifc.grading.StudentGradingSummaryIfc;
 import org.sakaiproject.tool.assessment.data.ifc.shared.TypeIfc;
 import org.sakaiproject.tool.assessment.facade.AgentFacade;
+import org.sakaiproject.tool.assessment.facade.AssessmentGradingFacadeQueriesAPI;
 import org.sakaiproject.tool.assessment.facade.CellValue;
 import org.sakaiproject.tool.assessment.facade.EventLogFacade;
 import org.sakaiproject.tool.assessment.facade.ExportSection;
@@ -109,7 +110,10 @@ import org.sakaiproject.tool.assessment.util.ExtendedTimeDeliveryService;
 import org.sakaiproject.tool.assessment.util.ImageMapCoordinates;
 import org.sakaiproject.tool.assessment.util.SamigoExpressionError;
 import org.sakaiproject.tool.assessment.util.SamigoExpressionParser;
+import org.sakaiproject.tool.assessment.util.TextFormat;
 import org.sakaiproject.tool.assessment.util.comparator.ImageMapGradingItemComparator;
+
+import org.springframework.transaction.support.TransactionTemplate;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -914,6 +918,25 @@ public class GradingService
                           Map publishedItemHash, Map publishedItemTextHash,
                           Map publishedAnswerHash, boolean persistToDB, Map invalidFINMap, List invalidSALengthList)
          throws GradebookServiceException, FinFormatException {
+    if (!storeItemScores(data, data.getItemGradingSet(), regrade, pub, publishedItemHash, publishedItemTextHash,
+        publishedAnswerHash, persistToDB, false, invalidFINMap, invalidSALengthList)) {
+      return;
+    }
+    if (persistToDB) {
+      data.setItemGradingSet(new HashSet<>());
+      saveOrUpdateAssessmentGrading(data);
+      if (!regrade) {
+        notifyGradebookByScoringType(data, pub);
+      }
+    }
+    if (!regrade && Boolean.TRUE.equals(data.getForGrade())) {
+      removeUnsubmittedAssessmentGradingData(data);
+    }
+  }
+
+  private boolean storeItemScores(AssessmentGradingData data, Set<ItemGradingData> itemGradingSet, boolean regrade,
+      PublishedAssessmentIfc pub, Map publishedItemHash, Map publishedItemTextHash, Map publishedAnswerHash,
+      boolean persistToDB, boolean timedDelivery, Map invalidFINMap, List invalidSALengthList) {
     log.debug("****x1. regrade ="+regrade+" "+(new Date()).getTime());
     try {
       String agent = data.getAgentId();
@@ -921,7 +944,6 @@ public class GradingService
       // note that this itemGradingSet is a partial set of answer submitted. it contains only 
       // newly submitted answers, updated answers and MCMR/FIB/FIN answers ('cos we need the old ones to
       // calculate scores for new ones)
-      Set<ItemGradingData> itemGradingSet = data.getItemGradingSet();
       if (itemGradingSet == null)
         itemGradingSet = new HashSet<>();
       log.debug("****itemGrading size="+itemGradingSet.size());
@@ -1087,7 +1109,7 @@ public class GradingService
       }
 
       if ((invalidFINMap != null && invalidFINMap.size() > 0) || (invalidSALengthList != null && invalidSALengthList.size() > 0)) {
-    	  return;
+        return false;
       }
       // Added persistToDB because if we don't save data to DB later, we shouldn't update the assessment
       // submittedDate either. The date should be sync in delivery bean and DB
@@ -1285,8 +1307,11 @@ public class GradingService
       // ones). we need to be cheap, we don't want to update record that hasn't been
       // changed. Yes, assessmentGrading's total score will be out of sync at this point, I am afraid. It
       // would be in sync again once the whole method is completed sucessfully. 
-      if (persistToDB) {
-    	  saveOrUpdateAll(itemGradingSet);
+      AssessmentGradingFacadeQueriesAPI queries = PersistenceService.getInstance().getAssessmentGradingFacadeQueries();
+      if (timedDelivery) {
+        queries.mergeItemGradings(itemGradingSet);
+      } else if (persistToDB) {
+        saveOrUpdateAll(itemGradingSet);
       }
       log.debug("****x5. "+(new Date()).getTime());
 
@@ -1294,15 +1319,10 @@ public class GradingService
 
       // save#2: now, we need to get the full set so we can calculate the total score accumulate for the
       // whole assessment.
-      Set fullItemGradingSet = getItemGradingSet(data.getAssessmentGradingId().toString());
-      double totalAutoScore = getTotalAutoScore(fullItemGradingSet);
-      data.setTotalAutoScore(totalAutoScore);
-     
-      if (Double.compare((totalAutoScore + data.getTotalOverrideScore()), Double.valueOf("0"))<0){
-    	  data.setFinalScore( Double.valueOf("0"));
-      }else{
-    	  data.setFinalScore(totalAutoScore + data.getTotalOverrideScore());
-      }
+      Set<ItemGradingData> fullItemGradingSet = timedDelivery
+          ? queries.findItemGradings(data.getAssessmentGradingId())
+          : getItemGradingSet(data.getAssessmentGradingId().toString());
+      updateAttemptTotals(data, fullItemGradingSet);
       log.debug("****x6. "+(new Date()).getTime());
     } catch (GradebookServiceException ge) {
       log.error(ge.getMessage(), ge);
@@ -1313,33 +1333,19 @@ public class GradingService
       throw new RuntimeException(e);
     }
 
-    // save#3: itemGradingSet has been saved above so just need to update assessmentGrading
-    // therefore setItemGradingSet as empty first - daisyf
-    // however, if we do not persit to DB, we want to keep itemGradingSet with data for later use
-    // Because if itemGradingSet is not saved to DB, we cannot go to DB to get it. We have to 
-    // get it through data.
-    if (persistToDB) {
-        data.setItemGradingSet(new HashSet());
-    	saveOrUpdateAssessmentGrading(data);
-    	log.debug("****x7. {}", (new Date()).getTime());	
-    	if (!regrade) {
-    		notifyGradebookByScoringType(data, pub);
-    	}
-    }
-    log.debug("****x8. {}", (new Date()).getTime());
-
-    // I am not quite sure what the following code is doing... I modified this based on my assumption:
-    // If this happens dring regrade, we don't want to clean these data up
-    // We only want to clean them out in delivery
-    if (!regrade && Boolean.TRUE.equals(data.getForGrade())) {
-    	// remove the assessmentGradingData created during gradiing (by updatding total score page)
-    	removeUnsubmittedAssessmentGradingData(data);
-    }
+    return true;
   }
 
-  private double getTotalAutoScore(Set itemGradingSet){
+  private void updateAttemptTotals(AssessmentGradingData attempt, Set<ItemGradingData> items) {
+    double totalAutoScore = getTotalAutoScore(items);
+    double totalOverrideScore = Optional.ofNullable(attempt.getTotalOverrideScore()).orElse(0d);
+    attempt.setTotalAutoScore(totalAutoScore);
+    attempt.setFinalScore(Math.max(0d, totalAutoScore + totalOverrideScore));
+  }
+
+  private double getTotalAutoScore(Set<ItemGradingData> itemGradingSet){
     BigDecimal totalAutoScore = BigDecimal.ZERO;
-    for(ItemGradingData itemGradingData : (Set<ItemGradingData>) itemGradingSet){
+    for(ItemGradingData itemGradingData : itemGradingSet){
         if (itemGradingData.getAutoScore()!=null){
             totalAutoScore = totalAutoScore.add(new BigDecimal(itemGradingData.getAutoScore()));
         }
@@ -4089,6 +4095,171 @@ Here are the definition and 12 cases I came up with (lydia, 01/2006):
       completeItemGradingData(assessmentGradingData);
   }
   
+  public AssessmentGradingData saveTimedDelivery(AssessmentGradingData delivery, PublishedAssessmentIfc publishedAssessment,
+      Set<ItemGradingData> adds, Set<ItemGradingData> removes, boolean forGrade, boolean fromTimeoutPopup,
+      boolean completeItems, Map invalidFINMap, List invalidSALengthList) {
+    PublishedAssessmentService publishedService = new PublishedAssessmentService();
+    Map<Long, ItemDataIfc> items = publishedService.preparePublishedItemHash(publishedAssessment);
+    Map<Long, ItemTextIfc> itemTexts = publishedService.preparePublishedItemTextHash(publishedAssessment);
+    Map<Long, AnswerIfc> answers = publishedService.preparePublishedAnswerHash(publishedAssessment);
+    Long attemptId = delivery.getAssessmentGradingId();
+    AssessmentGradingFacadeQueriesAPI queries = PersistenceService.getInstance().getAssessmentGradingFacadeQueries();
+
+    AssessmentGradingData saved = attemptTransaction().execute(transaction -> {
+      // Hold the attempt lock through the answer changes and the total calculation.
+      AssessmentGradingData attempt = lockOpenAttempt(attemptId);
+      if (attempt == null) {
+        throw new TimedAttemptClosedException(attemptId);
+      }
+      queries.removeAttemptItems(attemptId, removes);
+      Set<ItemGradingData> existingItems = queries.findItemGradings(attemptId);
+      adds.forEach(item -> item.setAssessmentGradingId(attemptId));
+      Set<ItemGradingData> changedItems = getUpdateItemGradingSet(existingItems, adds,
+          publishedService.prepareCalcQuestionItemHash(publishedAssessment),
+          publishedService.prepareImagQuestionItemHash(publishedAssessment),
+          publishedService.prepareEMIItemHash(publishedAssessment), attempt.getAgentId());
+
+      attempt.setForGrade(forGrade);
+      attempt.setSubmitFromTimeoutPopup(fromTimeoutPopup);
+      attempt.setTimeElapsed(delivery.getTimeElapsed());
+      if (AssessmentGradingData.ASSESSMENT_UPDATED_NEED_RESUBMIT.equals(attempt.getStatus())
+          || AssessmentGradingData.ASSESSMENT_UPDATED.equals(attempt.getStatus())) {
+        attempt.setStatus(AssessmentGradingData.IN_PROGRESS);
+        attempt.setGradedBy(null);
+        attempt.setGradedDate(null);
+        attempt.setComments(null);
+        attempt.setTotalOverrideScore(0d);
+      }
+      if (!storeItemScores(attempt, changedItems, false, publishedAssessment, items, itemTexts, answers,
+          true, true, invalidFINMap, invalidSALengthList)) {
+        transaction.setRollbackOnly();
+        return null;
+      }
+      if (forGrade && completeItems) {
+        queries.completeItemGradingData(attempt);
+      }
+      return attempt;
+    });
+    if (saved == null) {
+      return delivery;
+    }
+    // Match the detached result of a delivery save. The changed answers are already persisted.
+    saved.setItemGradingSet(new HashSet<>());
+    if (forGrade) {
+      removeUnsubmittedAssessmentGradingData(saved);
+    }
+    return saved;
+  }
+
+  public AssessmentGradingData clearTimedAttemptItems(Long attemptId, Set<ItemGradingData> items) {
+    AssessmentGradingFacadeQueriesAPI queries = PersistenceService.getInstance().getAssessmentGradingFacadeQueries();
+    return attemptTransaction().execute(transaction -> {
+      AssessmentGradingData attempt = lockOpenAttempt(attemptId);
+      if (attempt == null) {
+        throw new TimedAttemptClosedException(attemptId);
+      }
+      queries.removeAttemptItems(attemptId, items);
+      updateAttemptTotals(attempt, queries.findItemGradings(attemptId));
+      return attempt;
+    });
+  }
+
+  public Optional<AssessmentGradingData> submitTimedAssessment(
+      Long attemptId, Instant submittedAt, int timeElapsed, boolean late) {
+    AssessmentGradingData submitted = attemptTransaction().execute(transaction -> {
+      AssessmentGradingData attempt = lockOpenAttempt(attemptId);
+      if (attempt == null) {
+        return null;
+      }
+      PersistenceService.getInstance().getAssessmentGradingFacadeQueries().completeItemGradingData(attempt);
+      attempt.setForGrade(true);
+      attempt.setStatus(AssessmentGradingData.SUBMITTED);
+      attempt.setSubmittedDate(Date.from(submittedAt));
+      attempt.setTimeElapsed(timeElapsed);
+      attempt.setIsLate(late);
+      if (attempt.getTotalAutoScore() == null) {
+        attempt.setTotalAutoScore(0d);
+      }
+      if (attempt.getFinalScore() == null) {
+        attempt.setFinalScore(0d);
+      }
+      return attempt;
+    });
+    return Optional.ofNullable(submitted);
+  }
+
+  public void updateTimedAttemptElapsedTime(Long attemptId, int elapsedTime) {
+    attemptTransaction().executeWithoutResult(transaction -> {
+      AssessmentGradingData attempt = lockOpenAttempt(attemptId);
+      if (attempt != null) {
+        attempt.setTimeElapsed(elapsedTime);
+      }
+    });
+  }
+
+  public void updateTimedAttemptPosition(Long attemptId, int part, int question) {
+    attemptTransaction().executeWithoutResult(transaction -> {
+      AssessmentGradingData attempt = lockOpenAttempt(attemptId);
+      if (attempt != null) {
+        attempt.setLastVisitedPart(part);
+        attempt.setLastVisitedQuestion(question);
+      }
+    });
+  }
+
+  private TransactionTemplate attemptTransaction() {
+    return new TransactionTemplate(PersistenceService.getInstance().getTransactionManager());
+  }
+
+  private AssessmentGradingData lockOpenAttempt(Long attemptId) {
+    AssessmentGradingData attempt = PersistenceService.getInstance().getAssessmentGradingFacadeQueries().lockAttempt(attemptId);
+    if (attempt == null || Boolean.TRUE.equals(attempt.getForGrade())
+        || AssessmentGradingData.REMOVED.equals(attempt.getStatus())
+        || AssessmentGradingData.NO_SUBMISSION.equals(attempt.getStatus())) {
+      return null;
+    }
+    return attempt;
+  }
+
+  public static class TimedAttemptClosedException extends DataException {
+    public TimedAttemptClosedException(Long attemptId) {
+      super("Timed attempt " + attemptId + " is closed");
+    }
+  }
+
+  public Set<ItemGradingData> getUpdateItemGradingSet(Set<ItemGradingData> oldItems, Set<ItemGradingData> newItems,
+      Map<Long, ItemDataIfc> calcQuestions, Map<Long, ItemDataIfc> imageQuestions,
+      Map<Long, ItemDataIfc> emiQuestions, String agentId) {
+    Map<Long, ItemGradingData> oldItemsById = new HashMap<>();
+    for (ItemGradingData item : oldItems) {
+      oldItemsById.put(item.getItemGradingId(), item);
+    }
+
+    Set<ItemGradingData> changedItems = new HashSet<>();
+    for (ItemGradingData newItem : newItems) {
+      ItemGradingData oldItem = oldItemsById.get(newItem.getItemGradingId());
+      // EMI, calculated questions and images may need rescoring even for a matching item (SAK-39928).
+      if (oldItem == null) {
+        newItem.setItemGradingId(null);
+        newItem.setAgentId(agentId);
+        changedItems.add(newItem);
+      } else if (!oldItem.equals(newItem) || emiQuestions.containsKey(oldItem.getPublishedItemId())
+          || calcQuestions.containsKey(oldItem.getPublishedItemId())
+          || imageQuestions.containsKey(oldItem.getPublishedItemId())) {
+        oldItem.setReview(newItem.getReview());
+        oldItem.setPublishedAnswerId(newItem.getPublishedAnswerId());
+        oldItem.setRationale(TextFormat.convertPlaintextToFormattedTextNoHighUnicode(newItem.getRationale()));
+        oldItem.setAnswerText(newItem.getAnswerText());
+        oldItem.setSubmittedDate(Date.from(Instant.now()));
+        oldItem.setAutoScore(newItem.getAutoScore());
+        oldItem.setOverrideScore(newItem.getOverrideScore());
+        oldItem.setAttemptDate(newItem.getAttemptDate());
+        changedItems.add(oldItem);
+      }
+    }
+    return changedItems;
+  }
+
   /**
    * This grades multiple choice and true false questions.  Since
    * multiple choice/multiple select has a separate ItemGradingData for

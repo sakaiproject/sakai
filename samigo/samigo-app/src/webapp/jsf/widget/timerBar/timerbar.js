@@ -221,9 +221,18 @@
                           indicator.html("<img style=\"vertical-align:middle\" src=\"/samigo-app/images/ajaxReq.gif\"><span style=\"margin-left: 70px;\"> " + savedMessage + "</span>");
                           timeoutDialog.siblings(".ui-dialog-buttonpane").find("button").eq(0).hide();
                       } else if (data[0] === 4) {
-                          timerSave = true;
-                          $("[id$=\\:save]")[0].click();
-                          clearInterval(submitStatus);
+                          const save = document.querySelector('[id$=":save"]');
+                          if (save?.form && !save.disabled) {
+                              const expiry = document.createElement("input");
+                              expiry.type = "hidden";
+                              expiry.name = "timerExpirySave";
+                              expiry.value = "true";
+                              save.form.append(expiry);
+                              timerSave = true;
+                              clearInterval(submitStatus);
+                              save.click();
+                              expiry.remove();
+                          }
                       }
                   }
               );

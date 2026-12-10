@@ -45,6 +45,8 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.comparators.NullComparator;
 import org.apache.commons.lang3.StringUtils;
+import jakarta.persistence.LockModeType;
+
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.query.Query;
@@ -104,6 +106,7 @@ import org.sakaiproject.user.api.UserNotDefinedException;
 import org.sakaiproject.util.api.LocaleService;
 import org.sakaiproject.util.comparator.SakaiCollators;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -1375,6 +1378,13 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
         return success;
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AssessmentGradingData lockAttempt(Long assessmentGradingId) {
+        return sessionFactory.getCurrentSession().find(AssessmentGradingData.class, assessmentGradingId,
+                LockModeType.PESSIMISTIC_WRITE);
+    }
+
     public List<Long> getAssessmentGradingIds(final Long publishedItemId) {
     	try {
             Session session = sessionFactory.getCurrentSession();
@@ -1811,23 +1821,22 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
     }
 
     public Set<ItemGradingData> getItemGradingSet(final Long assessmentGradingId) {
-
         try {
-            Session session = sessionFactory.getCurrentSession();
-            CriteriaBuilder cb = session.getCriteriaBuilder();
-            CriteriaQuery<ItemGradingData> cq = cb.createQuery(ItemGradingData.class);
-            Root<ItemGradingData> root = cq.from(ItemGradingData.class);
-
-            cq.select(root)
-              .where(cb.equal(root.get("assessmentGradingId"), assessmentGradingId));
-
-            List<ItemGradingData> itemGradings = session.createQuery(cq).getResultList();
-
-            return new HashSet<>(itemGradings);
+            return findItemGradings(assessmentGradingId);
         } catch (Exception e) {
             log.warn("Error getting item grading set for assessment {}: {}", assessmentGradingId, e.toString());
             return new HashSet<>();
         }
+    }
+
+    @Override
+    public Set<ItemGradingData> findItemGradings(Long assessmentGradingId) {
+        Session session = sessionFactory.getCurrentSession();
+        CriteriaBuilder cb = session.getCriteriaBuilder();
+        CriteriaQuery<ItemGradingData> query = cb.createQuery(ItemGradingData.class);
+        Root<ItemGradingData> item = query.from(ItemGradingData.class);
+        query.select(item).where(cb.equal(item.get("assessmentGradingId"), assessmentGradingId));
+        return new HashSet<>(session.createQuery(query).getResultList());
     }
 
     public Map<Long, Set<ItemGradingData>> getItemGradingSets(final Collection<Long> assessmentGradingIds) {
@@ -1945,21 +1954,36 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
             return;
         }
 
-        Session session = sessionFactory.getCurrentSession();
         int retryCount = persistenceHelper.getRetryCount();
         while (retryCount > 0) {
             try {
-                for (ItemGradingData itemGradingData : c) {
-                    if (itemGradingData != null) {
-                        session.merge(itemGradingData);
-                    }
-                }
+                mergeItemGradings(c);
                 retryCount = 0;
             } catch (Exception e) {
                 log.warn("problem inserting assessmentGrading: " + e.toString());
                 retryCount = persistenceHelper.retryDeadlock(e, retryCount);
             }
         }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeAttemptItems(Long assessmentGradingId, Collection<ItemGradingData> items) {
+        Session session = sessionFactory.getCurrentSession();
+        for (ItemGradingData item : items) {
+            if (item.getItemGradingId() != null) {
+                ItemGradingData stored = session.find(ItemGradingData.class, item.getItemGradingId());
+                if (stored != null && assessmentGradingId.equals(stored.getAssessmentGradingId())) {
+                    session.remove(stored);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void mergeItemGradings(Collection<ItemGradingData> items) {
+        Session session = sessionFactory.getCurrentSession();
+        items.stream().filter(Objects::nonNull).forEach(session::merge);
     }
 
     public PublishedAssessmentIfc getPublishedAssessmentByAssessmentGradingId(final Long assessmentGradingId) {

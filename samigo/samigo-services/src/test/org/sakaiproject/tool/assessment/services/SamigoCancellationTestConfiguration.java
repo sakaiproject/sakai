@@ -202,6 +202,7 @@ public class SamigoCancellationTestConfiguration extends SakaiTestConfiguration 
         grades.setPersistenceHelper(persistenceHelper());
         grades.setLocaleService(localeService());
         PersistenceService service = new PersistenceService();
+        service.setTransactionManager(applicationContext.getBean("transactionManager", PlatformTransactionManager.class));
         service.setTypeFacadeQueries(typeFacadeQueries());
         service.setExtendedTimeFacade(extendedTimeFacade());
         service.setItemFacadeQueries(items);
