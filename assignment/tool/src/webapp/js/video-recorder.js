@@ -11,6 +11,12 @@ const sakaiVideoRecorder = {
   recorderStartButton: document.getElementById('btn-start-recording'),
   recorderStopButton: document.getElementById('btn-stop-recording'),
 
+
+  setProceedEnabled (enabled) {
+    const proceedButton = document.getElementById('confirm');
+    if (proceedButton) proceedButton.disabled = !enabled;
+  },
+
   getBase64 (file) {
     return new Promise( (resolve, reject) => {
       const reader = new FileReader();
@@ -26,6 +32,7 @@ const sakaiVideoRecorder = {
     }).catch( function(error) {
       alert('Unable to capture your camera. Please check console logs.');
       console.error(error);
+      sakaiVideoRecorder.setProceedEnabled(true);
     });
   },
 
@@ -40,6 +47,10 @@ const sakaiVideoRecorder = {
     let fileObject = new File([sakaiVideoRecorder.recorder.getBlob()], "video.webm", {type: sakaiVideoRecorder.mimeType});
     sakaiVideoRecorder.getBase64(fileObject).then(
       (data) => sakaiVideoRecorder.recordingHiddenInput.value = data
+    ).catch(
+      (error) => console.error(error)
+    ).finally(
+      () => sakaiVideoRecorder.setProceedEnabled(true)
     );
 
     sakaiVideoRecorder.recorder.camera.stop();
@@ -55,6 +66,7 @@ const sakaiVideoRecorder = {
         submissionPlayers.forEach( (submissionPlayer) => submissionPlayer.style.display = 'none');
       }
       this.disabled = true;
+      sakaiVideoRecorder.setProceedEnabled(false);
       sakaiVideoRecorder.captureCamera(async function(camera) {
         sakaiVideoRecorder.player.muted = true;
         sakaiVideoRecorder.player.volume = 0;
