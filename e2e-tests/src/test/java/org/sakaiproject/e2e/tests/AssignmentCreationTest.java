@@ -259,7 +259,8 @@ class AssignmentCreationTest extends SakaiUiTestBase {
             assignments.option("new_assignment_send_to_gradebook", false);
             assignments.post();
 
-            assertThat(assignments.cell(title, "lastModifiedUser")).hasText("Instructor 1");
+            // The display name of instructor1 differs between servers, such as "Instructor 1" or "Sakai Instructor1".
+            assertThat(assignments.cell(title, "lastModifiedUser")).containsText(Pattern.compile("Instructor ?1"));
             String instructorDue = assignments.cell(title, "dueDate").innerText().trim();
             assertNotEquals("", instructorDue, "Instructors still see the hidden due date");
 

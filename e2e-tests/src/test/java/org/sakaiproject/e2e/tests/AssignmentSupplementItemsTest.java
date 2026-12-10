@@ -138,10 +138,10 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
              SakaiHelper.TestUser other = assignments.newMember(siteUrl, "asn-ap-other", "Student", "Other")) {
             assignments.open(siteUrl);
             startAssignment(shown);
-            addAllPurpose(shown, false, null, List.of("Instructor", "Colleague", "Assistant", "Chosen"));
+            addAllPurpose(shown, false, null, List.of("instructor1", colleague.username(), assistant.username(), chosen.username()));
             assignments.post();
             startAssignment(hidden);
-            addAllPurpose(hidden, true, null, List.of("Instructor", "Chosen"));
+            addAllPurpose(hidden, true, null, List.of("instructor1", chosen.username()));
             assignments.post();
 
             view(shown);
@@ -178,7 +178,7 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
             Instant fromAt = assignments.instant(from);
             Instant untilAt = assignments.instant(from.plusMinutes(2));
             startAssignment(title);
-            addAllPurpose(title, false, from, List.of("Dated"));
+            addAllPurpose(title, false, from, List.of(student.username()));
             assignments.post();
 
             sakai.login(student.username());
@@ -235,10 +235,11 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
     }
 
     /**
-     * Adds an all purpose item titled as the assignment for the users whose display names contain
-     * the given texts; when a From date is given, the item is shown for two minutes from it.
+     * Adds an all purpose item titled as the assignment for the given users, chosen by their ids
+     * because display names differ between servers; when a From date is given, the item is shown
+     * for two minutes from it.
      */
-    private void addAllPurpose(String title, boolean hide, LocalDateTime from, List<String> users) {
+    private void addAllPurpose(String title, boolean hide, LocalDateTime from, List<String> usernames) {
         page.locator("#allPurpose_add").click();
         page.locator("#allPurpose_title").fill(title);
         page.locator("#allPurpose_text").fill("Information about " + title + ".");
@@ -254,9 +255,8 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
         for (int i = 0; i < expanders.count(); i++) {
             expanders.nth(i).click();
         }
-        for (String user : users) {
-            page.locator("#allPurposeGroupLists ul.userList label").filter(new Locator.FilterOptions().setHasText(user))
-                .first().locator("input").check();
+        for (String username : usernames) {
+            page.locator("#allPurposeGroupLists ul.userList input[value='" + sakai.getUserId(username) + "']").first().check();
         }
         page.locator("#allPurpose_save").click();
         assertThat(page.locator("#allPurpose_edit")).isVisible();
