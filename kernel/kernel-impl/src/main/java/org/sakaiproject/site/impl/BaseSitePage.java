@@ -23,7 +23,6 @@ package org.sakaiproject.site.impl;
 
 import java.io.Serializable;
 import java.util.*;
-import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -53,6 +52,8 @@ public class BaseSitePage implements SitePage, Identifiable, Serializable
 {
 	/** A fixed class serian number. */
 	private static final long serialVersionUID = 1L;
+
+	private static final String GRADEBOOK_GROUP_PROPERTY = "gb-group";
 
 	/** The title. */
 	protected String m_title = null;
@@ -223,6 +224,11 @@ public class BaseSitePage implements SitePage, Identifiable, Serializable
 	 */
 	protected BaseSitePage(BaseSiteService siteService, SitePage other, Site site, boolean exact)
 	{
+		this(siteService, other, site, exact, null);
+	}
+
+	BaseSitePage(BaseSiteService siteService, SitePage other, Site site, boolean exact, Map<String, String> copiedGroupIds)
+	{
 		this(siteService);
 
 		BaseSitePage bOther = (BaseSitePage) other;
@@ -263,13 +269,25 @@ public class BaseSitePage implements SitePage, Identifiable, Serializable
 		((BaseResourcePropertiesEdit) m_properties)
 				.setLazy(((BaseResourceProperties) other.getProperties()).isLazy());
 
-		// deep copy the tools
-		List<ToolConfiguration> otherTools = new ArrayList<>(bOther.getTools());
-		final List<ToolConfiguration> copiedTools = otherTools.stream()
-				.map(tool -> new BaseToolConfiguration(siteService, tool, this, exact))
-				.collect(Collectors.toList());
-
-        m_tools = new ArrayList<>(copiedTools);
+		// Deep copy the tools. A group Gradebook without a mapped group cannot be copied.
+		m_tools = new ArrayList<>();
+		for (ToolConfiguration tool : bOther.getTools()) {
+			String copiedGroupId = null;
+			if (copiedGroupIds != null && "sakai.gradebookng".equals(tool.getToolId())) {
+				String sourceGroupId = tool.getPlacementConfig().getProperty(GRADEBOOK_GROUP_PROPERTY);
+				if (sourceGroupId != null) {
+					copiedGroupId = copiedGroupIds.get(sourceGroupId);
+					if (copiedGroupId == null) {
+						continue;
+					}
+				}
+			}
+			ToolConfiguration copy = new BaseToolConfiguration(siteService, tool, this, exact);
+			if (copiedGroupId != null) {
+				copy.getPlacementConfig().setProperty(GRADEBOOK_GROUP_PROPERTY, copiedGroupId);
+			}
+			m_tools.add(copy);
+		}
 		m_toolsLazy = ((BaseSitePage) other).m_toolsLazy;
 
 		m_siteId = bOther.m_siteId;
