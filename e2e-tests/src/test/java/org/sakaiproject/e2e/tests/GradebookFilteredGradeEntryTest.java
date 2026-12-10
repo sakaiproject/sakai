@@ -23,6 +23,7 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.KeyboardModifier;
+import com.microsoft.playwright.options.LoadState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -338,7 +339,6 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
         page.navigate(siteUrl);
         sakai.toolClick("Gradebook");
         assertThat(page.locator(".gb-view-grade-summary").nth(1)).isVisible();
-        sakai.waitForPortalFocus();
 
         String title = titlePrefix + " " + UUID.randomUUID();
         page.locator("button.gb-add-gradebook-item-button").click();
@@ -358,6 +358,10 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
 
         // A new item selects its first cell after the editor closes.
         assertThat(assignmentCells(assignmentId).first()).hasClass(RANGE_SELECTED);
+        // Creating the item navigates to a new page. Let the portal's 50 ms
+        // post-load focus reset finish before sending keyboard input to the grid.
+        page.waitForLoadState(LoadState.LOAD);
+        page.waitForTimeout(100);
         return assignmentId;
     }
 
