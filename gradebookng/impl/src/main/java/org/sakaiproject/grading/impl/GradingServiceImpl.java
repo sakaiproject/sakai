@@ -1495,8 +1495,9 @@ public class GradingServiceImpl implements GradingService {
             final String currentUserId = sessionManager.getCurrentSessionUserId();
 
             // Pre-filter external assignments for visibility in batch
+            // Providers look items up by the site that owns them, and a group gradebook uid is a group id
             final Map<String, Boolean> externalVisibilityMap = getBatchExternalAssignmentVisibility(
-                gradebook.getUid(), allAssignments, currentUserId);
+                siteId, allAssignments, currentUserId);
 
             for (GradebookAssignment assign : allAssignments) {
                 if (assign.isExternallyMaintained()) {
@@ -1528,7 +1529,7 @@ public class GradingServiceImpl implements GradingService {
      * Batch check external assignment visibility to avoid N+1 queries.
      * Uses the provider's getAllExternalAssignments method when available for better performance.
      */
-    private Map<String, Boolean> getBatchExternalAssignmentVisibility(String gradebookUid, 
+    private Map<String, Boolean> getBatchExternalAssignmentVisibility(String siteId, 
             List<GradebookAssignment> assignments, String userId) {
 
         Map<String, Boolean> visibilityMap = new HashMap<>();
@@ -1557,7 +1558,7 @@ public class GradingServiceImpl implements GradingService {
             // Try to use batch method if available
             try {
                 Map<String, List<String>> allExternalAssignments = 
-                    provider.getAllExternalAssignments(gradebookUid, Collections.singleton(userId));
+                    provider.getAllExternalAssignments(siteId, Collections.singleton(userId));
 
                 List<String> visibleAssignmentIds = allExternalAssignments.get(userId);
                 if (visibleAssignmentIds != null) {

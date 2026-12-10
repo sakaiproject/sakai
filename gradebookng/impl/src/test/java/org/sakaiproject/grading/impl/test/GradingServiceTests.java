@@ -1058,6 +1058,37 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
         List<Assignment> assignments = gradingService.getViewableAssignmentsForCurrentUser(gradebook.getUid(), siteId, SortType.SORT_BY_SORTING);
         assertEquals(1, assignments.size());
     }
+
+    @Test
+    public void groupGradebookQuizIsViewableOnlyByStudentsInItsReleaseGroup() {
+
+        Gradebook gradebook = createGroupGradebook();
+        String quizId = "42";
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, quizId, null, "Quiz", 10D, null, "sakai.samigo", null, false, null, null);
+
+        // like Samigo, the provider finds the quiz through the site that owns it, and the quiz is released to the group of user1
+        org.sakaiproject.grading.api.ExternalAssignmentProvider samigo = mock(org.sakaiproject.grading.api.ExternalAssignmentProvider.class);
+        when(samigo.getAppKey()).thenReturn("sakai.samigo");
+        when(samigo.getAllExternalAssignments(anyString(), anyCollection())).thenAnswer(invocation -> {
+            Map<String, List<String>> visible = new HashMap<>();
+            for (String studentId : invocation.<Iterable<String>>getArgument(1)) {
+                visible.put(studentId, siteId.equals(invocation.getArgument(0)) && user1.equals(studentId) ? List.of(quizId) : List.<String>of());
+            }
+            return visible;
+        });
+        gradingService.registerExternalAssignmentProvider(samigo);
+        try {
+            switchToUser1();
+            List<Assignment> assignments = gradingService.getViewableAssignmentsForCurrentUser(gradebook.getUid(), siteId, SortType.SORT_BY_NONE);
+            assertEquals(1, assignments.size());
+            assertEquals(quizId, assignments.get(0).getExternalId());
+
+            switchToUser2();
+            assertTrue(gradingService.getViewableAssignmentsForCurrentUser(gradebook.getUid(), siteId, SortType.SORT_BY_NONE).isEmpty());
+        } finally {
+            gradingService.unregisterExternalAssignmentProvider(samigo.getAppKey());
+        }
+    }
 /*
     @Test
     public void isUserAbleToGradeItemForStudent() {
