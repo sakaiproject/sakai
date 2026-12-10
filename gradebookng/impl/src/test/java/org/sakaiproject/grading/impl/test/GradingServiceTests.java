@@ -1295,6 +1295,26 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     }
 
     @Test
+    public void getGradesForStudentsForItemsReturnsLetterGrades() {
+
+        Gradebook gradebook = createGradebook();
+        Long assId = createAssignment1(gradebook);
+        gradingService.saveGradeAndCommentForStudent(gradebook.getUid(), siteId, assId, user1, "8.5", "Feedback");
+
+        GradebookInformation gbInfo = gradingService.getGradebookInformation(gradebook.getUid(), siteId);
+        gbInfo.setGradeType(GradingConstants.GRADE_TYPE_LETTER);
+        when(securityService.isSuperUser()).thenReturn(true);
+        gradingService.updateGradebookSettings(gradebook.getUid(), siteId, gbInfo);
+        when(securityService.isSuperUser()).thenReturn(false);
+
+        // 8.5 out of 15 points is 56.7%, an F in the default letter grade mapping
+        assertEquals("F", gradingService.getGradesWithoutCommentsForStudentsForItems(gradebook.getUid(), siteId,
+                List.of(assId), List.of(user1)).get(assId).get(0).getGrade());
+        assertEquals("F", gradingService.getGradesWithCommentsForStudentsForItems(gradebook.getUid(), siteId,
+                List.of(assId), List.of(user1)).get(assId).get(0).getGrade());
+    }
+
+    @Test
     public void getGradesWithoutCommentsForStudentsForItems() {
 
         Gradebook gradebook = createGradebook();

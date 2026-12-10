@@ -1803,6 +1803,7 @@ public class GradingServiceImpl implements GradingService {
 
         // Get all the grades for the gradableObjectIds
         final List<AssignmentGradeRecord> gradeRecords = getAllAssignmentGradeRecordsForGbItems(gradableObjectIds, studentIds);
+        convertPointsToLetterGradeIfLetterGradebook(gradeRecords);
         // AssignmentGradeRecord is not in the API. So we need to convert grade records into GradeDefinition objects.
         // GradeDefinitions are not tied to their gbos, so we need to return a map associating them back to their gbos
         final List<GradeDefinition> gradeDefinitions = new ArrayList<>();
@@ -1851,6 +1852,7 @@ public class GradingServiceImpl implements GradingService {
 
         // Get all the grades for the gradableObjectIds
         final List<AssignmentGradeRecord> gradeRecords = getAllAssignmentGradeRecordsForGbItems(gradableObjectIds, studentIds);
+        convertPointsToLetterGradeIfLetterGradebook(gradeRecords);
 
         // Group grade records by assignment ID to organize comment retrieval
         final Map<Long, List<AssignmentGradeRecord>> recordsByAssignment = gradeRecords.stream()
@@ -5733,6 +5735,17 @@ public class GradingServiceImpl implements GradingService {
         }
 
         return gradingPersistenceManager.getCommentsForStudents(assignment, studentIds);
+    }
+
+    private void convertPointsToLetterGradeIfLetterGradebook(List<AssignmentGradeRecord> gradeRecords) {
+
+        if (gradeRecords.isEmpty()) {
+            return;
+        }
+        Gradebook gradebook = gradeRecords.get(0).getGradableObject().getGradebook();
+        if (Objects.equals(GradingConstants.GRADE_TYPE_LETTER, gradebook.getGradeType())) {
+            convertPointsToLetterGrade(gradebook, gradeRecords);
+        }
     }
 
     /**
