@@ -7673,6 +7673,9 @@ public class AssignmentAction extends PagedResourceActionII {
             } else if (submissionType == Assignment.SubmissionType.VIDEO_SUBMISSION) {
                 // get the video from the form post
                 List<Reference> v = post ? (List<Reference>) state.getAttribute(ATTACHMENTS) : this.getVideoAttachments(data, state, assignment);
+                if (!post && StringUtils.isBlank(data.getParameters().get(VIDEO_SUBMISSION_PARAM))) {
+                    v = (List<Reference>) state.getAttribute(ATTACHMENTS);
+                }
                 if ((v == null) || (v.size() != 1)) {
                     addAlert(state, rb.getString("youmust9"));
                 }
