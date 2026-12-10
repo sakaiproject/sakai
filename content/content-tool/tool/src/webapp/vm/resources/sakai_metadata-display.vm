@@ -22,7 +22,7 @@
 
 #macro( displayMetadata $metadataType )
   #set($template = $metadataType.renderer.metadataValueDisplayTemplate)
-  #parse($request.session.servletContext.getInitParameter($template))
+  #parse($metadataTemplates.get($template))
 
   #if($metadataType.translated)
     $metaLang.getString($metadataType.description)
@@ -33,6 +33,7 @@
 
 ######################## ================ Optional Properties of Item ================ ########################
 #if(!$item && $model)#set($item = $model)#end
+#set($suffix = "")
 #set($multipleMetadataType = [])
 #set($groupMetadataLevel = 0)
 #set($groupMetadataValue = [])

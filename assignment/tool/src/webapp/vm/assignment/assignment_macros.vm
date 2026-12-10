@@ -358,7 +358,7 @@
     #if (!$forSubmission)
         <h4>$tlang.getString("gen.addres2")</h4>
     #end
-    #if ($attachmentsSet)
+    #if ($attachmentsSet != $null)
         #set ($size = $attachmentsSet.size())
         #if ($size < 1)
             <p class="instruction">

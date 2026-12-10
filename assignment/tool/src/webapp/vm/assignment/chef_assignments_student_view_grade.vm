@@ -233,7 +233,7 @@
 
         ## Submission Attachments
         #set ($attachments = $submission.Attachments)
-        #if ($attachments)
+        #if ($attachments != $null)
             #set ($size = $submissionAttachmentReferences.size())
             #if ($size < 1)
                 $tlang.getString("gen.noattsubmitted")

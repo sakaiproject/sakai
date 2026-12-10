@@ -30,7 +30,7 @@ $groupMetadataValue.add($groupMetadataLevel, $metadataValue)
             #set($metadataValue = $groupMetadataValue.get($groupMetadataLevel).get($metadataType.uniqueName))
             #set($groupMetadataLevel = $groupMetadataLevel + 1)
               <p class="form-group">
-                #editMetadata($metadataType)
+                #displayMetadata($metadataType)
               </p>
             #set($groupMetadataLevel = $groupMetadataLevel - 1)
           #end

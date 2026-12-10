@@ -55,6 +55,7 @@ import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -450,6 +451,17 @@ public class ResourcesAction
     private static final ResourceLoader rrb = new ResourceLoader("right");
     /** Resource bundle using current language locale */
     private static final ResourceLoader metaLang = new ResourceLoader("metadata");
+
+    static void putMetadataContext(Context context, ServletContext servletContext) {
+        Map<String, String> metadataTemplates = new HashMap<>();
+        for (String name : Collections.list(servletContext.getInitParameterNames())) {
+            if (name.startsWith("meta_edit_") || name.startsWith("meta_display_")) {
+                metadataTemplates.put(name, servletContext.getInitParameter(name));
+            }
+        }
+        context.put("metadataTemplates", metadataTemplates);
+        context.put("metaLang", metaLang);
+    }
 
 	/** Shared messages */
 	private static final String DEFAULT_RESOURCECLASS = "org.sakaiproject.sharedI18n.SharedProperties";
@@ -958,6 +970,8 @@ protected static final String PARAM_PAGESIZE = "collections_per_page";
 									SessionState state)
 	{
 		log.debug("ResourcesAction.buildMoreContext()");
+		putMetadataContext(context, data.getRequest().getServletContext());
+		context.put("site_id", toolManager.getCurrentPlacement().getContext());
 		
 		// find the ContentTypeImage service
 		context.put ("contentTypeImageService", state.getAttribute (STATE_CONTENT_TYPE_IMAGE_SERVICE));
@@ -974,6 +988,7 @@ protected static final String PARAM_PAGESIZE = "collections_per_page";
 		context.put("navRoot", navRoot);
 		
 		ListItem item = new ListItem(entityId);
+		item.initMetadataGroups();
 		context.put("item", item);
 
 
@@ -3836,7 +3851,7 @@ protected static final String PARAM_PAGESIZE = "collections_per_page";
 	public String buildCreateWizardContext(VelocityPortlet portlet, Context context, RunData data, SessionState state) 
 	{
 		log.debug("{}.buildCreateWizardContext()", this);
-		context.put("metaLang", metaLang);
+		putMetadataContext(context, data.getRequest().getServletContext());
 		context.put("site_id", toolManager.getCurrentPlacement().getContext());
 
 		context.put("DETAILS_FORM_NAME", "detailsForm");
@@ -5432,7 +5447,7 @@ protected static final String PARAM_PAGESIZE = "collections_per_page";
 	public String buildReviseMetadataContext(VelocityPortlet portlet, Context context, RunData data, SessionState state)
 	{
 		log.debug("{}.buildReviseMetadataContext()", this);
-		context.put("metaLang", metaLang);
+		putMetadataContext(context, data.getRequest().getServletContext());
 
 		context.put("DETAILS_FORM_NAME", "detailsForm");
 		

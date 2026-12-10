@@ -176,7 +176,7 @@
 
             ## Submission attachments
             #set ($attachments = $submission.Attachments)
-            #if ($attachments)
+            #if ($attachments != $null)
                 #set ($size = $submissionAttachmentReferences.size())
                 #if ($size < 1)
                     #if ($!assignment.SubmissionType.ordinal() == 5)

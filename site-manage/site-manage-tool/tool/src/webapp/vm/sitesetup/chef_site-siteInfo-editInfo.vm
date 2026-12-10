@@ -47,7 +47,7 @@
 				</td>
 			</tr>
 		#end
-		#if ($!cmAuthorizerSections || $!cmRequestedSections || $!manualAddNumber)
+		#if ($!cmAuthorizerSections || $!cmRequestedSections || $!manualAddNumber >= 0)
 			<tr class="exclude"><td colspan="2" style="padding:.4em 0">
 			<h4><span >$tlang.getString("sinfo.requestedSections")</span></h4>
 			#foreach ($sect in $!cmRequestedSections)
@@ -74,7 +74,7 @@
 				#end
 				#else
 					## for new site
-					#if ($!manualAddNumber)
+					#if ($!manualAddNumber >= 0)
 						#foreach ($k in [0..$manualAddNumber])
 							#set($courseFieldValues = $!fieldValues.get($k))
 							#set($bound = $!form_requiredFields.size())

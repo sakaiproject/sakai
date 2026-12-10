@@ -236,6 +236,7 @@ class AssignmentTest extends SakaiUiTestBase {
             page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
             sakai.typeCkEditor("Assignment.view_submission_text", "<p>Work to resubmit.</p>");
             page.locator("#confirm").click();
+            assertThat(page.getByText("No attachments yet", new Page.GetByTextOptions().setExact(true))).isVisible();
             page.locator("#post").click();
             assertThat(page.locator("body")).containsText("Submission Confirmation");
             sakai.login(grader.username());

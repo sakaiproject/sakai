@@ -14,17 +14,17 @@
 #if($multipleMetadataType.contains($metadataType.uniqueName))
   #foreach($value in $metadataValue)
     #if($metadataType.longText)
-    <textarea class="form-control" name="${metadataType.uniqueName}${suffix}" id="${metadataType.uniqueName}${suffix}">$value</textarea>
+    <textarea class="form-control" name="${metadataType.uniqueName}${suffix}" id="${metadataType.uniqueName}${suffix}">$formattedText.escapeHtml($value, false)</textarea>
     #else
     <input class="form-control" type="text" size="40" name="${metadataType.uniqueName}${suffix}" id="${metadataType.uniqueName}${suffix}"
-           value="$value"/>
+           value="$formattedText.escapeHtml($value, false)"/>
     #end
   #end
 #else
   #if($metadataType.longText)
-  <textarea class="form-control" name="${metadataType.uniqueName}${suffix}" id="${metadataType.uniqueName}${suffix}">$metadataValue</textarea>
+  <textarea class="form-control" name="${metadataType.uniqueName}${suffix}" id="${metadataType.uniqueName}${suffix}">$formattedText.escapeHtml($metadataValue, false)</textarea>
   #else
   <input class="form-control" type="text" size="40" name="${metadataType.uniqueName}${suffix}" id="${metadataType.uniqueName}${suffix}"
-         value="$metadataValue"/>
+         value="$formattedText.escapeHtml($metadataValue, false)"/>
   #end
 #end

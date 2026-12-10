@@ -147,7 +147,7 @@
 			 #if ($submissionType!=1 && $submissionType!=4) ## do not show attach messages if no attach are allowed...
 					<h3>$tlang.getString("gen.stuatt")</h3>
 					#set ($attachments = $submission.Attachments)
-					#if ($attachments)
+					#if ($attachments != $null)
 						#set ($size = $submissionAttachmentReferences.size())
 						#if ($size == 0)
 							<p class="instruction">$tlang.getString("gen.noattsubmitted")</p>
