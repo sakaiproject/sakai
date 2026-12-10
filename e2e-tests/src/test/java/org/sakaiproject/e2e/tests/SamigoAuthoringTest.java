@@ -274,6 +274,22 @@ class SamigoAuthoringTest extends SakaiUiTestBase {
     }
 
     @Test
+    void honorPledgeIsOptionalByDefault() {
+        samigo.open(siteUrl);
+        samigo.createAssessment("Honor pledge " + sakai.randomId());
+        samigo.openSettings();
+
+        Locator honorPledge = page.locator("[id='assessmentSettingsAction:honor_pledge']");
+        assertThat(honorPledge).isVisible();
+        assertThat(honorPledge).not().isChecked();
+
+        honorPledge.check();
+        samigo.saveSettings();
+        samigo.openSettings();
+        assertThat(honorPledge).isChecked();
+    }
+
+    @Test
     void previewShowsTheQuestionsAfterTheHonorPledge() {
         baseQuiz();
         requireHonorPledge();
