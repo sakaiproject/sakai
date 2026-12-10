@@ -1399,7 +1399,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		}
 
 		// make this site a copy of other, but with new ids (not an exact copy)
-		((BaseSite) site).set((BaseSite) other, false);
+		((BaseSite) site).copyForDuplication((BaseSite) other);
 
 		// copy the realm from the other site (to get permissions settings)
 		// however, some sites are created without a realm assiciated with it, so we can take
