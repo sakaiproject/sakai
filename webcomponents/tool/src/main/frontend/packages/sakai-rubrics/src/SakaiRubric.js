@@ -166,7 +166,7 @@ export class SakaiRubric extends RubricsElement {
             </div>
             <div class="action-container">
               <button type="button"
-                  class="btn btn-sm weighted"
+                  class="btn btn-sm weighted ${this._savingWeighted ? "text-muted" : ""}"
                   aria-disabled="${Boolean(this._savingWeighted)}"
                   title="${this.weightLabel}"
                   aria-label="${this.weightLabel}"
