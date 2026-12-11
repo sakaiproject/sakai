@@ -283,11 +283,18 @@ public class LineItemUtil {
 		return null;
 	}
 
-	public static Long getGradebookScoreToolId(String externalAppName, String externalId, String externalData) {
-		if (!GB_EXTERNAL_APP_NAME.equals(externalAppName)) {
-			return null;
+	public static Long getGradebookScoreToolId(String siteId, String externalAppName, String externalId, String externalData) {
+		String key = GB_EXTERNAL_APP_NAME.equals(externalAppName)
+				? getPreferredToolContentKey(externalId, externalData) : null;
+		String assignmentRef = StringUtils.trimToNull(externalId);
+		if (key == null && isAssignmentColumn(assignmentRef)) {
+			pushAdvisor();
+			try {
+				key = getAssignmentReferenceToolKey(siteId, assignmentRef, null);
+			} finally {
+				popAdvisor();
+			}
 		}
-		String key = getPreferredToolContentKey(externalId, externalData);
 		return key == null ? null : LTIUtil.toLongNull(StringUtils.substringBefore(key, ID_SEPARATOR));
 	}
 
@@ -703,6 +710,11 @@ public class LineItemUtil {
 		return retval;
 	}
 
+	private static String getAssignmentReferenceToolKey(String siteId, String assignmentRef, Map<String, String> knownKeys) {
+		Map<String, String> keys = knownKeys == null ? getExternalIdsForToolAssignments(siteId) : knownKeys;
+		return keys.get(assignmentRef);
+	}
+
 	private static boolean toolIdMatchesKey(Long toolId, String toolContentKey) {
 		if (toolId == null || StringUtils.isBlank(toolContentKey)) {
 			return false;
@@ -783,10 +795,7 @@ public class LineItemUtil {
 		if (GB_EXTERNAL_APP_NAME.equals(appName)) {
 			String key = getPreferredToolContentKey(gbColumn);
 			if (StringUtils.isBlank(key) && isAssignmentColumn(assignmentExternalId)) {
-				if (refMap == null) {
-					refMap = getExternalIdsForToolAssignments(contextId);
-				}
-				key = refMap != null ? refMap.get(assignmentExternalId) : null;
+				key = getAssignmentReferenceToolKey(contextId, assignmentExternalId, refMap);
 			}
 			boolean owned = toolId == null || toolIdMatchesKey(toolId, key);
 			// Pass to the constructor an assignment object if it is associated with this gradebook item; otherwise, the value is null.
@@ -836,10 +845,7 @@ public class LineItemUtil {
 		}
 
 		if (isAssignmentColumn(assignmentExternalId)) {
-			if (refMap == null) {
-				refMap = getExternalIdsForToolAssignments(contextId);
-			}
-			String key = refMap != null ? refMap.get(assignmentExternalId) : null;
+			String key = getAssignmentReferenceToolKey(contextId, assignmentExternalId, refMap);
 			if (StringUtils.isBlank(key)) {
 				return LtiLineItemRowResolution.none();
 			}

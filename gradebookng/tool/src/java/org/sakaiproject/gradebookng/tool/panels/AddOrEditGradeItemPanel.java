@@ -48,6 +48,7 @@ import org.sakaiproject.grading.api.GradingConstants;
 import org.sakaiproject.grading.api.InvalidGradeItemNameException;
 import org.sakaiproject.grading.api.model.Gradebook;
 import org.sakaiproject.rubrics.api.RubricsConstants;
+import org.sakaiproject.rubrics.api.beans.AssociationTransferBean;
 
 /**
  * The panel for the add and edit grade item window
@@ -197,9 +198,12 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 		final Assignment assignment = (Assignment) form.getModelObject();
 
 		Map<String, String> rubricParams = getRubricParameters("");
-		if (NumberUtils.toLong(rubricParams.get(RubricsConstants.RBCS_LIST)) > 0) {
+		long requestedRubricId = NumberUtils.toLong(rubricParams.get(RubricsConstants.RBCS_LIST));
+		if (requestedRubricId > 0 && assignment.getId() != null) {
 			Optional<String> scoreTool = businessService.getGradebookScoreToolTitle(currentSiteId, assignment);
-			if (scoreTool.isPresent()) {
+			if (scoreTool.isPresent() && rubricsService.getAssociationForToolAndItem(
+					RubricsConstants.RBCS_TOOL_GRADEBOOKNG, assignment.getId().toString(), currentSiteId)
+					.map(AssociationTransferBean::getRubricId).filter(id -> id == requestedRubricId).isEmpty()) {
 				error(MessageFormat.format(getString("info.rubric_lti_item"), scoreTool.get()));
 				target.addChildren(form, FeedbackPanel.class);
 				return;
