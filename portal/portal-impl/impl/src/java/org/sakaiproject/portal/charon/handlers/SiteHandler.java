@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -132,6 +133,9 @@ public class SiteHandler extends WorksiteHandler
 	private static final String BYPASS_QUERY_PROP = "portal.bypass.query";
 	private static final String LEGACY_BYPASS_QUERY_PROP = "portal.pda.bypass.query";
 	private static final String DEFAULT_BYPASS_QUERY = "wicket:interface=.*iresourcelistener:|wicket:ajax=true|ajax=true";
+	private static final Pattern SAMIGO_DOWNLOAD_QUERY = Pattern.compile("(?:^|&)samigoDownload=1(?:&|$)");
+	private static final Pattern SAMIGO_EXPORT_PATH = Pattern.compile(
+			"/(?:jsf/evaluation/exportResponses\\.(?:faces|jsf|xml)|faces/jsf/evaluation/exportResponses\\.jsp)");
 
 	private static final String BYPASS_TYPE_PROP = "portal.bypass.type";
 	private static final String LEGACY_BYPASS_TYPE_PROP = "portal.pda.bypass.type";
@@ -484,6 +488,7 @@ public class SiteHandler extends WorksiteHandler
 		String TCP = null;
 		String toolPathInfo = null;
 		boolean allowBuffer = false;
+		boolean streamSamigoDownload = false;
 		Object BC = null;
 
 
@@ -501,10 +506,13 @@ public class SiteHandler extends WorksiteHandler
 					TCP = req.getContextPath() + req.getServletPath() + Web.makePath(parts, 1, 5);
 					toolPathInfo = Web.makePath(parts, 5, parts.length);
 
-					// Should we bypass buffering based on the request?
-					boolean matched = checkBufferBypass(req, siteTool);
+					streamSamigoDownload = isSamigoDownload(req, commonToolId, toolPathInfo);
+					if (streamSamigoDownload && !site.getId().equals(siteTool.getSiteId())) {
+						res.sendError(HttpServletResponse.SC_FORBIDDEN);
+						return;
+					}
 
-					if ( matched ) {
+					if (!streamSamigoDownload && checkBufferBypass(req, siteTool)) {
 						log.debug("Bypassing buffer to forwardTool per configuration");
 						ActiveTool tool = activeToolManager.getActiveTool(commonToolId);
 						portal.forwardTool(tool, req, res, siteTool,
@@ -528,7 +536,10 @@ public class SiteHandler extends WorksiteHandler
 			log.debug("Starting the buffer process...");
 
 			BC = bufferContent(req, res, session, toolId,
-					TCP, toolPathInfo, siteTool);
+					TCP, toolPathInfo, siteTool, streamSamigoDownload);
+			if (BC == Boolean.TRUE) {
+				return;
+			}
 
 			// If the buffered response was not parseable
 			if ( BC instanceof ByteArrayServletResponse ) {
@@ -1012,7 +1023,18 @@ public class SiteHandler extends WorksiteHandler
 		if (Boolean.valueOf(req.getHeader("wicket-ajax"))) {
 			matched = true;
 		}
+
 		return matched;
+	}
+
+	static boolean isSamigoDownload(HttpServletRequest req, String toolId, String toolPath)
+	{
+		if (!"sakai.samigo".equals(toolId) || !"POST".equals(req.getMethod())
+				|| toolPath == null || !SAMIGO_EXPORT_PATH.matcher(toolPath).matches()) {
+			return false;
+		}
+		String query = req.getQueryString();
+		return query != null && SAMIGO_DOWNLOAD_QUERY.matcher(query).find();
 	}
 
 	/*
@@ -1053,6 +1075,7 @@ public class SiteHandler extends WorksiteHandler
 	/*
 	 * Optionally actually grab the tool's output and include it in the same
 	 * frame.  Return value is a bit complex. 
+	 * Boolean.TRUE - The attachment was streamed directly
 	 * Boolean.FALSE - Some kind of failure
 	 * ByteArrayServletResponse - Something that needs to be simply sent out (i.e. not bufferable)
 	 * Map - Buffering is a success and map contains buffer pieces
@@ -1061,9 +1084,16 @@ public class SiteHandler extends WorksiteHandler
 			Session session, String placementId, String toolContextPath, String toolPathInfo, 
 			ToolConfiguration siteTool)
 	{
+		return bufferContent(req, res, session, placementId, toolContextPath, toolPathInfo, siteTool, false);
+	}
+
+	private Object bufferContent(HttpServletRequest req, HttpServletResponse res,
+			Session session, String placementId, String toolContextPath, String toolPathInfo,
+			ToolConfiguration siteTool, boolean streamSamigoDownload)
+	{
 		log.debug("bufferContent starting");
-		// Produce the buffered response
-		ByteArrayServletResponse bufferedResponse = new ByteArrayServletResponse(res);
+		SamigoExportResponse exportResponse = streamSamigoDownload ? new SamigoExportResponse(res) : null;
+		ByteArrayServletResponse bufferedResponse = exportResponse != null ? exportResponse : new ByteArrayServletResponse(res);
 
 		try {
 			// Prepare the session for the tools.  Handles session reset, reseturl
@@ -1074,7 +1104,9 @@ public class SiteHandler extends WorksiteHandler
 					toolContextPath, toolPathInfo);
 			log.debug("bufferContent retval="+retval);
 
-			if ( ! retval ) return Boolean.FALSE;
+			if (exportResponse != null && exportResponse.streaming) return Boolean.TRUE;
+
+			if (!retval && (exportResponse == null || bufferedResponse.getRedirect() == null)) return Boolean.FALSE;
 
 			// If the tool did a redirect - tell our caller to just complete the response
 			if ( bufferedResponse.getRedirect() != null ) return bufferedResponse;
@@ -1094,7 +1126,7 @@ public class SiteHandler extends WorksiteHandler
 			}
 		} catch (ToolException | IOException e) {
 			log.warn("Failed to buffer content.", e);
-			return Boolean.FALSE;
+			return exportResponse != null && exportResponse.streaming;
 		}
 		String tidAllow = serverConfigurationService.getString(LEGACY_IFRAME_SUPPRESS_PROP, IFRAME_SUPPRESS_DEFAULT);
 		tidAllow = serverConfigurationService.getString(IFRAME_SUPPRESS_PROP, tidAllow);
@@ -1122,6 +1154,25 @@ public class SiteHandler extends WorksiteHandler
 		}
 		log.debug("bufferContent could not find head/body content");
 		return bufferedResponse;
+	}
+
+	static class SamigoExportResponse extends ByteArrayServletResponse {
+		private boolean streaming;
+
+		SamigoExportResponse(HttpServletResponse response) {
+			super(response);
+		}
+
+		@Override
+		public ServletOutputStream getOutputStream() throws IOException {
+			if (streaming || ("application/x-zip-compressed".equals(getContentType())
+					&& StringUtils.startsWithIgnoreCase(getHeader("Content-Disposition"), "attachment;"))) {
+				ServletOutputStream output = getResponse().getOutputStream();
+				streaming = true;
+				return output;
+			}
+			return super.getOutputStream();
+		}
 	}
 
 	/**

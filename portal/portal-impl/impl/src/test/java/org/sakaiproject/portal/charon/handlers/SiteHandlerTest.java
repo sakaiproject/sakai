@@ -15,8 +15,17 @@
  */
 package org.sakaiproject.portal.charon.handlers;
 
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 import static org.sakaiproject.portal.charon.handlers.SiteHandler.PageParts;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -47,6 +56,63 @@ public class SiteHandlerTest {
             cm.when(() -> ComponentManager.get(ServerConfigurationService.class)).thenReturn(Mockito.mock(ServerConfigurationService.class));
             siteHandler = new SiteHandler();
         }
+    }
+
+    @Test
+    public void testStreamingIsLimitedToSamigoExportPosts() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getQueryString()).thenReturn("mode=export&samigoDownload=1");
+        String exportPath = "/jsf/evaluation/exportResponses.faces";
+
+        Assert.assertTrue(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.resources", exportPath));
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", "/jsf/evaluation/totalScores.faces"));
+
+        when(request.getMethod()).thenReturn("GET");
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
+    }
+
+    @Test
+    public void testStreamingRequiresAnExactQueryParameter() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn("POST");
+        String exportPath = "/jsf/evaluation/exportResponses.faces";
+
+        when(request.getQueryString()).thenReturn(null);
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
+        when(request.getQueryString()).thenReturn("other=samigoDownload=1");
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
+        when(request.getQueryString()).thenReturn("samigoDownload=10");
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
+    }
+
+    @Test
+    public void testSamigoExportHtmlCanBeRenderedWithThePortal() {
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        SiteHandler.SamigoExportResponse exportResponse = new SiteHandler.SamigoExportResponse(response);
+        exportResponse.setContentType("text/html;charset=UTF-8");
+        try (PrintWriter writer = exportResponse.getWriter()) {
+            writer.write("<html><head></head><body><p>Select a question.</p></body></html>");
+        }
+
+        PageParts page = siteHandler.parseHtmlParts(exportResponse.getInternalBuffer(), debug);
+        Assert.assertNotNull(page);
+        Assert.assertEquals("<p>Select a question.</p>", page.body);
+    }
+
+    @Test
+    public void testSamigoZipAttachmentUsesTheOriginalOutputStream() throws IOException {
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        ServletOutputStream stream = mock(ServletOutputStream.class);
+        when(response.getOutputStream()).thenReturn(stream);
+        when(response.getHeader("Content-Disposition")).thenReturn("attachment;filename=export.zip");
+
+        SiteHandler.SamigoExportResponse exportResponse = new SiteHandler.SamigoExportResponse(response);
+        exportResponse.setContentType("application/x-zip-compressed");
+
+        Assert.assertSame(stream, exportResponse.getOutputStream());
+        Assert.assertEquals("", exportResponse.getInternalBuffer());
     }
 
     @Test
