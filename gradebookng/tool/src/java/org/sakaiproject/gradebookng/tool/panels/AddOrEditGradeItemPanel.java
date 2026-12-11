@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.wicket.Component;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.markup.html.basic.Label;
@@ -196,7 +197,7 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 		final Assignment assignment = (Assignment) form.getModelObject();
 
 		Map<String, String> rubricParams = getRubricParameters("");
-		if (!rubricParams.isEmpty()) {
+		if (NumberUtils.toLong(rubricParams.get(RubricsConstants.RBCS_LIST)) > 0) {
 			Optional<String> scoreTool = businessService.getGradebookScoreToolTitle(currentSiteId, assignment);
 			if (scoreTool.isPresent()) {
 				error(MessageFormat.format(getString("info.rubric_lti_item"), scoreTool.get()));

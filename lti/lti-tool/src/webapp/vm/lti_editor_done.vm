@@ -9,12 +9,21 @@
 <p>$tlang.getString("contentitem.failures")</p>
 <ul>
 #foreach($failure in $failures)
-<li>$failure</li>
+<li>$formattedText.escapeHtml($failure)</li>
 #end
 </ul>
+#if ( $goodcount > 0 )
+<button id="lti-editor-continue" class="btn btn-primary" type="button">$tlang.getString("gen.continue")</button>
+#end
 #end
 <script>
 var returned_content_item = $new_content;
+#if ( !$failures )
 window.parent.$('.cke_dialog_ui_button:visible').trigger('click');
+#else
+document.getElementById('lti-editor-continue')?.addEventListener('click', () => {
+    window.parent.$('.cke_dialog_ui_button:visible').trigger('click');
+});
+#end
 </script>
 </div>
