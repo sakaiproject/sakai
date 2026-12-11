@@ -1180,7 +1180,8 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
                 String userId = StringUtils.substringAfterLast(event.getResource(), Entity.SEPARATOR);
                 if (StringUtils.isNotBlank(userId)) {
                     log.debug("Profile updated for user {}, clearing roster caches for their sites", userId);
-                    siteService.getUserSites(false, userId, true).forEach(site -> removeSiteRosterCache(site.getId()));
+                    siteService.getSiteIds(SiteService.SelectionType.MEMBER, null, null, null, null,
+                            SiteService.SortType.NONE, null, userId).forEach(this::removeSiteRosterCache);
                 }
                 return;
             }
