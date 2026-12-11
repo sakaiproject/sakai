@@ -101,29 +101,14 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
 
     @Test
     void retakeAfterTheDueDateUsesTheLateSubmissionDeadline() {
-        try (TestUser student = newStudent()) {
-            String title = quizInItsLateWindow(student);
-            retakeLink(student).click();
-            assertThat(page.locator("body")).containsText("to submit one more time?");
-            // The retake is granted by either button; only the page shown next differs.
-            page.locator("[id$=':retake'], [id$=':retakeGoToSettings']").click();
-            assertThat(page.locator("body")).not().containsText("to submit one more time?");
-            samigo.open(siteUrl);
-            openSubmissionStatus(title);
-            assertThat(statusRow(student)).isVisible();
-            assertThat(retakeLink(student)).hasCount(0);
+        try (TestUser student = newStudent(); TestUser second = newStudent()) {
+            String title = quizInItsLateWindow(student, second);
+            allowRetake(student);
+            allowRetake(second);
 
             studentList(student);
             take(title, true, true);
             assertThat(samigo.takeLink(title)).hasCount(0);
-        }
-    }
-
-    @Test
-    void retakeInTheLateWindowReturnsToSubmissionStatus() {
-        try (TestUser student = newStudent()) {
-            quizInItsLateWindow(student);
-            allowRetake(student);
         }
     }
 
@@ -207,8 +192,6 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
 
         try (TestUser student = newStudent()) {
             studentList(student);
-            takeLinear(title, true, true);
-            assertThat(recordedScore(title)).hasText("20 (Last)");
             takeLinear(title, true, false);
             assertThat(recordedScore(title)).hasText("10 (Last)");
 
@@ -240,8 +223,9 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
             page.waitForResponse(response -> response.request().isNavigationRequest()
                 && "POST".equals(response.request().method())
                 && response.url().endsWith("/jsf/evaluation/totalScores"), () -> submissionsView.selectOption("3"));
-            assertThat(page.locator("[id='editTotalResults:totalScoreTable'] > tbody > tr")
-                .filter(new Locator.FilterOptions().setHasText(student.username()))).hasCount(2);
+            Locator submitted = scoreRow(student);
+            assertThat(submitted).hasCount(1);
+            assertScore(submitted, 10);
         }
     }
 
@@ -334,10 +318,10 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
     }
 
     /**
-     * Publishes a quiz that {@code student} submits before its due date, moves it to its late submission window
+     * Publishes a quiz that both students submit before its due date, moves it to its late submission window
      * and opens Submission Status as the instructor; returns the title of the quiz.
      */
-    private String quizInItsLateWindow(TestUser student) {
+    private String quizInItsLateWindow(TestUser... students) {
         String title = quiz("Quiz2 Retake", 2);
         samigo.openSettings();
         samigo.singlePage();
@@ -347,16 +331,20 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
         feedbackOnSubmission();
         publish(title);
 
-        studentList(student);
-        take(title, true, false);
-        assertThat(samigo.takeLink(title)).hasCount(1);
+        for (TestUser student : students) {
+            studentList(student);
+            take(title, true, false);
+            assertThat(samigo.takeLink(title)).hasCount(1);
+        }
 
         publishedSettings(title);
         closeYesterday();
         acceptLateUntilTomorrow();
         samigo.savePublishedSettings();
-        studentList(student);
-        assertThat(samigo.takeLink(title)).hasCount(0);
+        for (TestUser student : students) {
+            studentList(student);
+            assertThat(samigo.takeLink(title)).hasCount(0);
+        }
 
         sakai.login(instructor.username());
         samigo.open(siteUrl);

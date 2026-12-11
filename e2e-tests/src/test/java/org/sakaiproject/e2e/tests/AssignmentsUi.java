@@ -233,6 +233,10 @@ final class AssignmentsUi {
         page.locator("#subType").selectOption(new SelectOption().setLabel(label));
     }
 
+    void assignToSite() {
+        page.locator("#site").check();
+    }
+
     /** Sets a checkbox of the form, by its id, to the given state. */
     void option(String id, boolean checked) {
         page.locator("#" + id).setChecked(checked);
@@ -258,6 +262,7 @@ final class AssignmentsUi {
         title(title);
         instructions("<p>Instructions for " + title + ".</p>");
         maxPoints("10");
+        assignToSite();
         post();
         assertThat(assignmentRow(title)).hasCount(1);
     }
@@ -270,6 +275,7 @@ final class AssignmentsUi {
         submissionType(submissionType);
         maxPoints("10");
         option("new_assignment_send_to_gradebook", false);
+        assignToSite();
         post();
         assertThat(assignmentRow(title)).hasCount(1);
     }
