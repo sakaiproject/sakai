@@ -545,7 +545,7 @@ public class RosterPOIEntityProvider extends AbstractEntityProvider implements
 	/**
 	 * Rows will be filled with Sections and regular Groups spread over different cells, taking into account that:
 	 * a Section is a group with special properties, there can be multiple Sections of the same category,
-	 * and a user can be part of various Sections, but only one from each category.
+	 * and a user can belong to multiple Sections in the same category.
 	 *
 	 * @param dataInRows list of rows
 	 * @param rosterMembers site users selection
@@ -564,7 +564,7 @@ public class RosterPOIEntityProvider extends AbstractEntityProvider implements
 				final List<String> rowGroupsPart = new ArrayList<String>();
 				// Get all groups the current member is associated to.
 				final Map<String, String> memberGroupsMap = member.getGroups();
-				final Map<String, String> memberSectionsMap = new HashMap<>();
+				final Map<String, List<String>> memberSectionsMap = new HashMap<>();
 
 				for (final RosterGroup group : site.getSiteGroups()) {
 					// Look for the site groups the user isn't part of, to account for them on the spreadsheet structure.
@@ -574,7 +574,7 @@ public class RosterPOIEntityProvider extends AbstractEntityProvider implements
 					if (groupTitle.isPresent()) {
 						// Check if the current group is a Section or a standard Group.
 						if (sectionCategoryId.isPresent()) {
-							memberSectionsMap.put(sectionCategoryId.get(), groupTitle.get());
+							memberSectionsMap.computeIfAbsent(sectionCategoryId.get(), id -> new ArrayList<>()).add(groupTitle.get());
 						} else {
 							rowGroupsPart.add(groupTitle.get());
 						}
@@ -585,11 +585,7 @@ public class RosterPOIEntityProvider extends AbstractEntityProvider implements
 				}
 				// Add the user Sections based on their categories, following the header order.
 				for (String category : usedCategoryIds) {
-					if (memberSectionsMap.containsKey(category)) {
-						row.add(memberSectionsMap.get(category));
-					} else {
-						row.add("");
-					}
+					row.add(String.join(",", memberSectionsMap.getOrDefault(category, List.of())));
 				}
 			// Final row will be composed by: user data + sections + groups.
 			row.addAll(rowGroupsPart);
