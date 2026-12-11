@@ -126,6 +126,16 @@ public class ResourceLoader extends DummyMap implements InternationalizedMessage
         return threadLocalManager;
     }
 
+    /** Release services from a component manager that a test harness has shut down. */
+    public static void clearCachedServices() {
+        synchronized (LOCK) {
+            sessionManager = null;
+            preferencesService = null;
+            messageBundleService = null;
+            threadLocalManager = null;
+        }
+    }
+
 	/**
 	 * Default constructor (may be used to find user's default locale 
 	 *                      without specifying a bundle)

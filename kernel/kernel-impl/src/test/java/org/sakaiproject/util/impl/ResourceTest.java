@@ -17,6 +17,7 @@ package org.sakaiproject.util.impl;
 
 import static org.junit.Assert.*;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.sakaiproject.component.cover.ComponentManager;
@@ -34,13 +35,26 @@ import org.sakaiproject.util.ResourceLoader;
  */
 public class ResourceTest {
 
+	private boolean previousTestingMode;
+
 	@Before
 	public void setUp() throws Exception {
 	    
+		previousTestingMode = ComponentManager.testingMode;
 		ComponentManager.testingMode = true;
 		ComponentManager.loadComponent(ContentHostingService.class, new Object());
 		ComponentManager.loadComponent(ThreadLocalManager.class, new ThreadLocalComponent());
 
+	}
+
+	@After
+	public void tearDown() {
+		try {
+			ComponentManager.shutdown();
+		} finally {
+			ResourceLoader.clearCachedServices();
+			ComponentManager.testingMode = previousTestingMode;
+		}
 	}
 
 	@Test

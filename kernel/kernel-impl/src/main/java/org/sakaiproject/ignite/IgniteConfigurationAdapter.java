@@ -63,8 +63,8 @@ public class IgniteConfigurationAdapter extends AbstractFactoryBean<IgniteConfig
     public static final String IGNITE_TCP_SLOW_CLIENT_MESSAGE_QUEUE_LIMIT = "ignite.tcpSlowClientMessageQueueLimit";
     public static final String IGNITE_STOP_ON_FAILURE = "ignite.stopOnFailure";
 
-    private static final IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
-    private static Boolean configured = Boolean.FALSE;
+    private final IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
+    private boolean configured;
 
     @Setter private ServerConfigurationService serverConfigurationService;
     @Setter private List<CacheConfiguration> hibernateCacheConfiguration;
@@ -90,7 +90,8 @@ public class IgniteConfigurationAdapter extends AbstractFactoryBean<IgniteConfig
     protected IgniteConfiguration createInstance() {
         if (!configured) {
             address = serverConfigurationService.getString(IGNITE_ADDRESS);
-            home = serverConfigurationService.getString(IGNITE_HOME);
+            String explicitHome = serverConfigurationService.getString(IGNITE_HOME);
+            home = explicitHome;
             remoteAddresses = serverConfigurationService.getStrings(IGNITE_ADDRESSES);
             port = serverConfigurationService.getInt(IGNITE_PORT, 0);
             range = serverConfigurationService.getInt(IGNITE_RANGE, 10);
@@ -111,7 +112,10 @@ public class IgniteConfigurationAdapter extends AbstractFactoryBean<IgniteConfig
             configureHome();
             configurePort();
 
-            igniteConfiguration.setIgniteHome(home);
+            // A Sakai-derived path belongs to this node; Ignite home is JVM-wide.
+            if (StringUtils.isNotBlank(explicitHome)) {
+                igniteConfiguration.setIgniteHome(home);
+            }
             igniteConfiguration.setWorkDirectory(home + File.separator + "work");
             igniteConfiguration.setConsistentId(node);
             igniteConfiguration.setIgniteInstanceName(name);
@@ -213,8 +217,8 @@ public class IgniteConfigurationAdapter extends AbstractFactoryBean<IgniteConfig
 
             igniteConfiguration.setUserAttributes(attributes);
 
-            log.info("Ignite configured with home=[{}], node=[{}], name=[{}], client mode=[{}], tcp ports=[{}..{}], discovery ports=[{}..{}]",
-                    igniteConfiguration.getIgniteHome(),
+            log.info("Ignite configured with work directory=[{}], node=[{}], name=[{}], client mode=[{}], tcp ports=[{}..{}], discovery ports=[{}..{}]",
+                    igniteConfiguration.getWorkDirectory(),
                     igniteConfiguration.getConsistentId(),
                     igniteConfiguration.getIgniteInstanceName(),
                     igniteConfiguration.isClientMode(),
@@ -223,7 +227,7 @@ public class IgniteConfigurationAdapter extends AbstractFactoryBean<IgniteConfig
                     tcpDiscovery.getLocalPort(),
                     tcpDiscovery.getLocalPort() + tcpDiscovery.getLocalPortRange());
 
-            configured = Boolean.TRUE;
+            configured = true;
         }
         return igniteConfiguration;
     }
