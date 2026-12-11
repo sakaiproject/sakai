@@ -31,6 +31,9 @@ import java.time.temporal.ChronoUnit;
 import org.hibernate.SessionFactory;
 import org.junit.Assert;
 import org.sakaiproject.grading.api.InvalidCategoryException;
+import org.sakaiproject.grading.api.InvalidGradeItemNameException;
+import org.sakaiproject.grading.api.GradeItemNameTooLongException;
+import org.sakaiproject.grading.api.ConflictingAssignmentNameException;
 import org.sakaiproject.grading.api.MessageHelper;
 import org.sakaiproject.grading.api.model.GradebookAssignment;
 import org.sakaiproject.authz.api.SecurityService;
@@ -57,6 +60,8 @@ import org.sakaiproject.section.api.coursemanagement.EnrollmentRecord;
 import org.sakaiproject.section.api.facade.Role;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
+import org.sakaiproject.event.api.EventTrackingService;
+import org.sakaiproject.event.api.NotificationService;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.site.api.ToolConfiguration;
 import org.sakaiproject.tool.api.SessionManager;
@@ -88,6 +93,7 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     @Autowired private CourseGradeRepository courseGradeRepository;
     @Autowired private GradingService gradingService;
     @Autowired private LetterGradePercentMappingRepository letterGradePercentMappingRepository;
+    @Autowired private EventTrackingService eventTrackingService;
     @Autowired private LocaleService localeService;
     @Autowired private SecurityService securityService;
     @Autowired private SessionManager sessionManager;
@@ -380,6 +386,144 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
         assertEquals(dueDate, assignment.getDueDate());
         assertEquals(description, assignment.getExternalAppName());
         assertTrue(assignment.getExternallyMaintained());
+    }
+
+    @Test
+    public void externalAssessmentTitlesRemainPlainTextOnCreateAndUpdate() {
+        Gradebook gradebook = createGradebook();
+        switchToInstructor();
+        Date dueDate = Date.from(Instant.parse("2026-11-01T12:00:00Z"));
+        int index = 0;
+        for (String title : List.of("Camión", "Research \"A & B\"", "Single 'quotes' < >",
+                "Quiz 😀 🫠 𝄞", "Literal &amp; and &#128512;", "<b>Literal text</b>")) {
+            String externalId = "plain-title-" + index++;
+            gradingService.addExternalAssessment(gradebook.getUid(), siteId, externalId, "link", title,
+                    10D, dueDate, "sakai.samigo", "data", false, null, null);
+            for (String updatedTitle : List.of(title, title + " edited", title + " edited")) {
+                gradingService.updateExternalAssessment(gradebook.getUid(), externalId, "link", "data",
+                        updatedTitle, null, 10D, dueDate, false);
+                sessionFactory.getCurrentSession().flush();
+                sessionFactory.getCurrentSession().clear();
+                Assignment item = gradingService.getExternalAssignment(gradebook.getUid(), externalId);
+                assertEquals(updatedTitle, item.getName());
+                assertEquals(updatedTitle, sessionFactory.getCurrentSession().createNativeQuery(
+                        "SELECT NAME FROM GB_GRADABLE_OBJECT_T WHERE ID = :id", String.class)
+                        .setParameter("id", item.getId()).getSingleResult());
+                assertEquals(Double.valueOf(10D), item.getPoints());
+                assertEquals(dueDate, item.getDueDate());
+                assertEquals("data", item.getExternalData());
+                assertEquals("sakai.samigo", item.getExternalAppName());
+                assertTrue(item.getExternallyMaintained());
+                assertTrue(item.getReleased());
+            }
+        }
+    }
+
+    @Test
+    public void externalAssessmentTitlesAreTrimmedBeforeConflictChecksAndPersistence() {
+        Gradebook gradebook = createGradebook();
+        switchToInstructor();
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, "first", null, "  Camión  ",
+                10D, null, "sakai.samigo", null, false, null, null);
+        assertEquals("Camión", gradingService.getExternalAssignment(gradebook.getUid(), "first").getName());
+        assertThrows(ConflictingAssignmentNameException.class,
+                () -> gradingService.addExternalAssessment(gradebook.getUid(), siteId, "second", null,
+                        " Camión ", 10D, null, "sakai.samigo", null, false, null, null));
+        gradingService.updateExternalAssessment(gradebook.getUid(), "first", null, null,
+                " Updated title ", null, 10D, null, false);
+        assertEquals("Updated title", gradingService.getExternalAssignment(gradebook.getUid(), "first").getName());
+        gradingService.updateExternalAssessment(gradebook.getUid(), "first", null, null,
+                "UPDATED TITLE", null, 10D, null, false);
+        assertEquals("UPDATED TITLE", gradingService.getExternalAssignment(gradebook.getUid(), "first").getName());
+    }
+
+    @Test
+    public void conflictingExternalAssessmentRenameLeavesTheItemUnchangedEvenWithLegacyDuplicates() {
+        Gradebook gradebook = createGradebook();
+        switchToInstructor();
+        addCancellationAssessment(gradebook, "first", null, 10D);
+        addCancellationAssessment(gradebook, "second", null, 10D);
+        addCancellationAssessment(gradebook, "third", null, 10D);
+        Long thirdId = gradingService.getExternalAssignment(gradebook.getUid(), "third").getId();
+        // Older Sakai allowed duplicate names on external assessment rename.
+        sessionFactory.getCurrentSession().get(GradebookAssignment.class, thirdId).setName("second");
+        sessionFactory.getCurrentSession().flush();
+        assertThrows(ConflictingAssignmentNameException.class,
+                () -> gradingService.updateExternalAssessment(gradebook.getUid(), "first", "new-link", "new-data",
+                        " second ", -1L, 20D, new Date(), true));
+        sessionFactory.getCurrentSession().flush();
+        sessionFactory.getCurrentSession().clear();
+        Assignment item = gradingService.getExternalAssignment(gradebook.getUid(), "first");
+        assertEquals("first", item.getName());
+        assertEquals(Double.valueOf(10D), item.getPoints());
+        assertEquals("data", item.getExternalData());
+        assertFalse(item.getUngraded());
+        assertNull(item.getDueDate());
+    }
+
+    @Test
+    public void numericExternalAssessmentTitlesAreNamesOnCreateAndUpdate() {
+        Gradebook gradebook = createGradebook();
+        switchToInstructor();
+        addCancellationAssessment(gradebook, "first", null, 10D);
+        addCancellationAssessment(gradebook, "second", null, 10D);
+        addCancellationAssessment(gradebook, "2026", null, 10D);
+        String numericTitle = gradingService.getExternalAssignment(gradebook.getUid(), "first").getId().toString();
+        String otherNumericTitle = gradingService.getExternalAssignment(gradebook.getUid(), "second").getId().toString();
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, "numeric", null, " " + otherNumericTitle + " ",
+                10D, null, "sakai.samigo", null, false, null, null);
+        assertEquals(otherNumericTitle, gradingService.getExternalAssignment(gradebook.getUid(), "numeric").getName());
+        assertThrows(ConflictingAssignmentNameException.class,
+                () -> gradingService.addExternalAssessment(gradebook.getUid(), siteId, "duplicate", null, "2026",
+                        10D, null, "sakai.samigo", null, false, null, null));
+        gradingService.updateExternalAssessment(gradebook.getUid(), "first", null, "data",
+                numericTitle, null, 10D, null, false);
+        assertEquals(numericTitle, gradingService.getExternalAssignment(gradebook.getUid(), "first").getName());
+        assertThrows(ConflictingAssignmentNameException.class,
+                () -> gradingService.updateExternalAssessment(gradebook.getUid(), "first", null, "data",
+                        "2026", null, 10D, null, false));
+        sessionFactory.getCurrentSession().flush();
+        sessionFactory.getCurrentSession().clear();
+        assertEquals(numericTitle, gradingService.getExternalAssignment(gradebook.getUid(), "first").getName());
+    }
+
+    @Test
+    public void externalAssessmentTitleLengthIsValidatedBeforePersistence() {
+        Gradebook gradebook = createGradebook();
+        switchToInstructor();
+        String title = "x".repeat(255);
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, "first", null, title,
+                10D, null, "sakai.samigo", null, false, null, null);
+        String tooLong = title + "x";
+        assertThrows(GradeItemNameTooLongException.class,
+                () -> gradingService.addExternalAssessment(gradebook.getUid(), siteId, "second", null, tooLong,
+                        10D, null, "sakai.samigo", null, false, null, null));
+        assertThrows(GradeItemNameTooLongException.class,
+                () -> gradingService.updateExternalAssessment(gradebook.getUid(), "first", "new-link", "new-data",
+                        tooLong, null, 20D, new Date(), true));
+        sessionFactory.getCurrentSession().flush();
+        sessionFactory.getCurrentSession().clear();
+        assertFalse(gradingService.isExternalAssignmentDefined(gradebook.getUid(), "second"));
+        Assignment item = gradingService.getExternalAssignment(gradebook.getUid(), "first");
+        assertEquals(title, item.getName());
+        assertEquals(Double.valueOf(10D), item.getPoints());
+    }
+
+    @Test
+    public void reservedGradebookNameIsNotReportedAsALengthRejection() {
+        Gradebook gradebook = createGradebook();
+        switchToInstructor();
+        InvalidGradeItemNameException rejection = assertThrows(InvalidGradeItemNameException.class,
+                () -> gradingService.addExternalAssessment(gradebook.getUid(), siteId, "reserved", null,
+                        GradingService.INVALID_CHARS_AT_START_OF_GB_ITEM_NAME[0] + "reserved", 10D, null,
+                        "sakai.samigo", null, false, null, null));
+        assertEquals(InvalidGradeItemNameException.class, rejection.getClass());
+        addCancellationAssessment(gradebook, "first", null, 10D);
+        rejection = assertThrows(InvalidGradeItemNameException.class,
+                () -> gradingService.updateExternalAssessment(gradebook.getUid(), "first", null, null,
+                        GradingService.INVALID_CHARS_AT_START_OF_GB_ITEM_NAME[0] + "reserved", null, 10D, null, false));
+        assertEquals(InvalidGradeItemNameException.class, rejection.getClass());
+        assertEquals("first", gradingService.getExternalAssignment(gradebook.getUid(), "first").getName());
     }
 
     @Test
@@ -914,6 +1058,137 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
         List<Assignment> assignments = gradingService.getViewableAssignmentsForCurrentUser(gradebook.getUid(), siteId, SortType.SORT_BY_SORTING);
         assertEquals(1, assignments.size());
     }
+
+    @Test
+    public void findViewableItemPrefersExactExternalIdThenReferenceThenPathSegment() {
+
+        createGradebook();
+        gradingService.addExternalAssessment(siteId, siteId, "/assignments/42", null, "Assignment", 10D, null, "assignments", null, false, null, null);
+        assertEquals("Assignment", gradingService.findViewableItemByExternalId(siteId, "42").orElseThrow().getName());
+
+        gradingService.addExternalAssessment(siteId, siteId, "reference-item", null, "Reference", 10D, null, "assignments", null, false, null, "42");
+
+        assertEquals("Assignment", gradingService.findViewableItemByExternalId(siteId, "/assignments/42").orElseThrow().getName());
+        assertEquals("Reference", gradingService.findViewableItemByExternalId(siteId, "42").orElseThrow().getName());
+
+        gradingService.addExternalAssessment(siteId, siteId, "42", null, "Quiz", 10D, null, "sakai.samigo", null, false, null, null);
+
+        assertEquals("Quiz", gradingService.findViewableItemByExternalId(siteId, "42").orElseThrow().getName());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "missing").isEmpty());
+    }
+
+    @Test
+    public void findViewableItemRejectsPartialPaths() {
+
+        createGradebook();
+        String externalId = "/assignment/a/xyz/essay";
+        String reference = "/assignments/xyz/reference";
+        gradingService.addExternalAssessment(siteId, siteId, externalId, null, "Essay", 10D, null, "assignments", null, false, null, reference);
+
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, externalId).isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, reference).isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "essay").isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "reference").isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "xyz/essay").isEmpty());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "xyz/reference").isEmpty());
+    }
+
+    @Test
+    public void findViewableItemUsesGroupMembershipForStudentsAndSectionGraders() throws Exception {
+
+        siteId = "item-lookup-group-site";
+        Gradebook gradebook = createGroupGradebook();
+        Site site = siteService.getSite(siteId);
+        enableGroupGradebooks(site);
+        ToolConfiguration placement = gradebookPlacement(groupId);
+        when(site.getTools("sakai.gradebookng")).thenReturn(List.of(placement));
+        Group group = site.getGroup(groupId);
+        when(site.getGroupsWithMember(user1)).thenReturn(List.of(group));
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, "/assignments/essay", null, "Essay", 10D, null, "assignments", null, false, null, null);
+        GradebookInformation settings = gradingService.getGradebookInformation(gradebook.getUid(), siteId);
+        settings.setDisplayReleasedGradeItemsToStudents(true);
+        gradingService.updateGradebookSettings(gradebook.getUid(), siteId, settings);
+
+        assertEquals("Essay", gradingService.findViewableItemByExternalId(siteId, "essay").orElseThrow().getName());
+
+        switchToUser1();
+        assertEquals("Essay", gradingService.findViewableItemByExternalId(siteId, "essay").orElseThrow().getName());
+
+        switchToUser2();
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "essay").isEmpty());
+
+        when(securityService.unlock(GradingAuthz.PERMISSION_GRADE_SECTION, site.getReference())).thenReturn(true);
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "essay").isEmpty());
+
+        when(securityService.unlock("section.role.instructor", site.getReference())).thenReturn(true);
+        assertEquals("Essay", gradingService.findViewableItemByExternalId(siteId, "essay").orElseThrow().getName());
+    }
+
+    @Test
+    public void findViewableItemIgnoresPlacementsThatPointToAnotherSite() {
+
+        siteId = "item-lookup-source";
+        Gradebook gradebook = createGroupGradebook();
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, "source-quiz", null, "Quiz", 10D, null, "sakai.samigo", null, false, null, null);
+
+        siteId = "item-lookup-copy";
+        Site copy = createSiteMock(siteId);
+        enableGroupGradebooks(copy);
+        ToolConfiguration placement = gradebookPlacement(groupId);
+        when(copy.getTools("sakai.gradebookng")).thenReturn(List.of(placement));
+        switchToInstructor();
+
+        assertTrue(gradingService.currentUserHasGradeAllPerm(siteId));
+        assertEquals(List.of(groupId), gradingService.getExistingGradebookUids(siteId));
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "source-quiz").isEmpty());
+    }
+
+    @Test
+    public void findViewableItemHonorsGradebookDisplaySettingForStudents() {
+
+        createGradebook();
+        gradingService.addExternalAssessment(siteId, siteId, "quiz", null, "Quiz", 10D, null, "sakai.samigo", null, false, null, null);
+        GradebookInformation settings = gradingService.getGradebookInformation(siteId, siteId);
+        settings.setDisplayReleasedGradeItemsToStudents(false);
+        gradingService.updateGradebookSettings(siteId, siteId, settings);
+
+        switchToUser1();
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "quiz").isEmpty());
+
+        when(securityService.unlock(GradingAuthz.PERMISSION_GRADE_SECTION, "/site/" + siteId)).thenReturn(true);
+        assertEquals("Quiz", gradingService.findViewableItemByExternalId(siteId, "quiz").orElseThrow().getName());
+    }
+
+    @Test
+    public void groupGradebookQuizIsViewableOnlyByStudentsInItsReleaseGroup() {
+
+        Gradebook gradebook = createGroupGradebook();
+        String quizId = "42";
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, quizId, null, "Quiz", 10D, null, "sakai.samigo", null, false, null, null);
+
+        // like Samigo, the provider finds the quiz through the site that owns it, and the quiz is released to the group of user1
+        org.sakaiproject.grading.api.ExternalAssignmentProvider samigo = mock(org.sakaiproject.grading.api.ExternalAssignmentProvider.class);
+        when(samigo.getAppKey()).thenReturn("sakai.samigo");
+        when(samigo.getAllExternalAssignments(anyString(), anyCollection())).thenAnswer(invocation -> {
+            Map<String, List<String>> visible = new HashMap<>();
+            for (String studentId : invocation.<Iterable<String>>getArgument(1)) {
+                visible.put(studentId, siteId.equals(invocation.getArgument(0)) && user1.equals(studentId) ? List.of(quizId) : List.<String>of());
+            }
+            return visible;
+        });
+        gradingService.registerExternalAssignmentProvider(samigo);
+        try {
+            switchToUser1();
+            List<Assignment> assignments = gradingService.getViewableAssignmentsForCurrentUser(gradebook.getUid(), siteId, SortType.SORT_BY_NONE);
+            assertEquals(1, assignments.size());
+            assertEquals(quizId, assignments.get(0).getExternalId());
+
+            switchToUser2();
+            assertTrue(gradingService.getViewableAssignmentsForCurrentUser(gradebook.getUid(), siteId, SortType.SORT_BY_NONE).isEmpty());
+        } finally {
+            gradingService.unregisterExternalAssignmentProvider(samigo.getAppKey());
+        }
+    }
 /*
     @Test
     public void isUserAbleToGradeItemForStudent() {
@@ -1033,6 +1308,39 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     }
 
     @Test
+    public void savingANewScorePostsGradePostedOnce() {
+
+        Gradebook gradebook = createGradebook();
+        Long assId = createAssignment1(gradebook);
+        clearInvocations(eventTrackingService);
+        String ref = "/gradebook/" + gradebook.getUid() + "/" + assId + "/" + user1;
+
+        gradingService.saveGradeAndCommentForStudent(gradebook.getUid(), siteId, assId, user1, "3.7", "");
+        // The same score again, and a cleared score, are not new grades
+        gradingService.saveGradeAndCommentForStudent(gradebook.getUid(), siteId, assId, user1, "3.7", "Comment");
+        gradingService.saveGradeAndCommentForStudent(gradebook.getUid(), siteId, assId, user1, "", "");
+
+        verify(eventTrackingService).newEvent(GradingConstants.EVENT_GRADE_POSTED, ref, siteId, true, NotificationService.NOTI_NONE);
+    }
+
+    @Test
+    public void externalItemScoresDoNotPostGradePosted() {
+
+        Gradebook gradebook = createGradebook();
+        switchToInstructor();
+        gradingService.addExternalAssessment(gradebook.getUid(), gradebook.getUid(), "quiz-ref", null,
+                "Quiz Item", 10.0D, null, "sakai.samigo", null, false, null, null);
+        Long itemId = gradingService.getAssignmentByNameOrId(gradebook.getUid(), siteId, "Quiz Item").getId();
+        clearInvocations(eventTrackingService);
+
+        // The tool that owns an external item notifies its own students
+        gradingService.updateExternalAssessmentScore(gradebook.getUid(), siteId, "quiz-ref", user1, "8");
+        gradingService.setAssignmentScoreString(gradebook.getUid(), siteId, itemId, user1, "9", "External Outcome", "quiz-ref");
+
+        verify(eventTrackingService, never()).newEvent(eq(GradingConstants.EVENT_GRADE_POSTED), anyString(), anyString(), anyBoolean(), anyInt());
+    }
+
+    @Test
     public void getCourseGradeForStudents() {
 
         Gradebook gradebook = createGradebook();
@@ -1115,6 +1423,26 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
         assertFalse(grades.get("assignment-only").isHasComment());
         assertFalse(grades.get("ungraded").isHasComment());
         assertTrue(gradingService.getCourseGradeForStudents(gradebook.getUid(), siteId, List.of(), Map.of()).isEmpty());
+    }
+
+    @Test
+    public void getGradesForStudentsForItemsReturnsLetterGrades() {
+
+        Gradebook gradebook = createGradebook();
+        Long assId = createAssignment1(gradebook);
+        gradingService.saveGradeAndCommentForStudent(gradebook.getUid(), siteId, assId, user1, "8.5", "Feedback");
+
+        GradebookInformation gbInfo = gradingService.getGradebookInformation(gradebook.getUid(), siteId);
+        gbInfo.setGradeType(GradingConstants.GRADE_TYPE_LETTER);
+        when(securityService.isSuperUser()).thenReturn(true);
+        gradingService.updateGradebookSettings(gradebook.getUid(), siteId, gbInfo);
+        when(securityService.isSuperUser()).thenReturn(false);
+
+        // 8.5 out of 15 points is 56.7%, an F in the default letter grade mapping
+        assertEquals("F", gradingService.getGradesWithoutCommentsForStudentsForItems(gradebook.getUid(), siteId,
+                List.of(assId), List.of(user1)).get(assId).get(0).getGrade());
+        assertEquals("F", gradingService.getGradesWithCommentsForStudentsForItems(gradebook.getUid(), siteId,
+                List.of(assId), List.of(user1)).get(assId).get(0).getGrade());
     }
 
     @Test
@@ -1249,6 +1577,10 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     private Site createSiteMock(String id) {
         Site site = mock(Site.class);
         when(site.getId()).thenReturn(id);
+        when(site.getReference()).thenReturn("/site/" + id);
+        when(siteService.siteReference(id)).thenReturn("/site/" + id);
+        org.sakaiproject.entity.api.ResourceProperties properties = mock(org.sakaiproject.entity.api.ResourceProperties.class);
+        when(site.getProperties()).thenReturn(properties);
 
         try {
             when(siteService.getSite(id)).thenReturn(site);

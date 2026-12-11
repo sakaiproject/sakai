@@ -276,6 +276,7 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
   private List<ExtendedTime> extendedTimes;
   private ExtendedTime extendedTime;
   private ExtendedTime transitoryExtendedTime;
+  private ExtendedTime extendedTimeToDelete;
   private boolean editingExtendedTime = false;
   
   // SAM-2323 jQuery-UI datepicker
@@ -443,11 +444,7 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
           this.submissionsSaved = accessControl.getSubmissionsSaved().toString();
 
         this.isMarkForReview = accessControl.getMarkForReview() != null && (Integer.valueOf(1)).equals(accessControl.getMarkForReview());
-        if (accessControl.getHonorPledge() != null) {
-          this.honorPledge = accessControl.getHonorPledge();
-        } else {
-          this.honorPledge = true;
-        }
+        this.honorPledge = Boolean.TRUE.equals(accessControl.getHonorPledge());
         // default to unlimited if control value is null
         if (accessControl.getUnlimitedSubmissions()!=null && !accessControl.getUnlimitedSubmissions()){
           this.unlimitedSubmissions=AssessmentAccessControlIfc.LIMITED_SUBMISSIONS.toString();
@@ -2088,6 +2085,10 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
         this.transitoryExtendedTime = newExTime;
     }
 
+    public void setExtendedTimeToDelete(ExtendedTime entry) {
+        this.extendedTimeToDelete = entry;
+    }
+
     //Internal to be able to supress error easier
     public void addExtendedTime() {
         ExtendedTime entry = this.extendedTime;
@@ -2100,17 +2101,17 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
         }
         accessControl.setRetractDate(this.retractDate);
         this.extendedTime.syncDates(accessControl);
-        List<ExtendedTime> extendedTimesTempList = new ArrayList<ExtendedTime>(extendedTimes);
-        extendedTimesTempList.add(entry);
-        if (new ExtendedTimeValidator().validateEntries(extendedTimesTempList, context, this)) {
+        ExtendedTimeValidator validator = new ExtendedTimeValidator();
+        if (validator.validateEntry(entry, context, this)
+                && validator.validateDuplicates(entry, this.extendedTimes, context, this)) {
             this.extendedTimes.add(this.extendedTime);
             resetExtendedTime();
         }
     }
 
     public void deleteExtendedTime() {
-        this.extendedTimes.remove(this.transitoryExtendedTime);
-        this.transitoryExtendedTime = null;
+        this.extendedTimes.remove(this.extendedTimeToDelete);
+        this.extendedTimeToDelete = null;
     }
 
     public void editExtendedTime() {
@@ -2126,9 +2127,10 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
     }
 
     public void cancelEdit() {
-      //Reset the time back again
-      this.extendedTime = this.transitoryExtendedTime;
-      addExtendedTime();
+      if (this.transitoryExtendedTime != null) {
+          this.extendedTimes.add(this.transitoryExtendedTime);
+      }
+      resetExtendedTime();
     }
 
     public boolean getEditingExtendedTime() {

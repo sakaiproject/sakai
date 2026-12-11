@@ -96,7 +96,7 @@ ${includeLatestJQuery}
 					#if ($isAdmin)
 						<td headers="tool_deployment">
 							#set($toolProps = $toolPropsMap.get($toolBean.id))
-							#if ($toolProps && $toolProps.get("lti_count_deployment"))
+							#if ($toolProps && $toolProps.containsKey("lti_count_deployment"))
 								<a href="$sakai_ActionURL.setPanel("ToolSiteDeploy")&tool_id=$toolBean.id">$!toolProps.get("lti_count_deployment")</a>
 							#end
 						</td>

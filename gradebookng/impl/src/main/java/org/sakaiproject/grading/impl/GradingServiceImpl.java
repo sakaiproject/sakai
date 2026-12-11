@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -55,6 +56,7 @@ import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.EntityTransferrer;
 import org.sakaiproject.event.api.EventTrackingService;
+import org.sakaiproject.event.api.NotificationService;
 import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.grading.api.AssessmentInUseException;
 import org.sakaiproject.grading.api.AssessmentNotFoundException;
@@ -82,6 +84,7 @@ import org.sakaiproject.grading.api.GradingSecurityException;
 import org.sakaiproject.grading.api.GradingService;
 import org.sakaiproject.grading.api.GradingEventStatus;
 import org.sakaiproject.grading.api.InvalidCategoryException;
+import org.sakaiproject.grading.api.GradeItemNameTooLongException;
 import org.sakaiproject.grading.api.InvalidGradeException;
 import org.sakaiproject.grading.api.MessageHelper;
 import org.sakaiproject.grading.api.SortType;
@@ -1493,8 +1496,9 @@ public class GradingServiceImpl implements GradingService {
             final String currentUserId = sessionManager.getCurrentSessionUserId();
 
             // Pre-filter external assignments for visibility in batch
+            // Providers look items up by the site that owns them, and a group gradebook uid is a group id
             final Map<String, Boolean> externalVisibilityMap = getBatchExternalAssignmentVisibility(
-                gradebook.getUid(), allAssignments, currentUserId);
+                siteId, allAssignments, currentUserId);
 
             for (GradebookAssignment assign : allAssignments) {
                 if (assign.isExternallyMaintained()) {
@@ -1522,11 +1526,83 @@ public class GradingServiceImpl implements GradingService {
         return new ArrayList<>(assignmentsToReturn);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Assignment> findViewableItemByExternalId(String siteId, String externalId) {
+
+        if (StringUtils.isBlank(externalId)) {
+            return Optional.empty();
+        }
+
+        // graders get the items they are allowed to grade, students only the released ones
+        List<Assignment> items = getViewableGradebookUids(siteId).stream()
+            .flatMap(gradebookUid -> getViewableAssignmentsForCurrentUser(gradebookUid, siteId, SortType.SORT_BY_NONE).stream())
+            .toList();
+
+        Optional<Assignment> exactMatch = findItem(items, item -> externalId.equals(item.getExternalId()))
+            .or(() -> findItem(items, item -> externalId.equals(item.getReference())));
+        if (exactMatch.isPresent() || externalId.contains("/")) {
+            return exactMatch;
+        }
+
+        String tail = "/" + externalId;
+        return findItem(items, item -> StringUtils.endsWith(item.getExternalId(), tail)
+            || StringUtils.endsWith(item.getReference(), tail));
+    }
+
+    private List<String> getViewableGradebookUids(String siteId) {
+
+        Optional<Site> siteOptional = siteService.getOptionalSite(siteId);
+
+        List<String> gradebookUids = getExistingGradebookUids(siteId).stream()
+            // Duplicated sites can retain placements that point to the source site's group gradebooks.
+            .filter(gradebookUid -> gradebookUid.equals(siteId) || siteOptional.map(site -> site.getGroup(gradebookUid) != null).orElse(false))
+            .toList();
+
+        if (currentUserHasGradeAllPerm(siteId)) {
+            return gradebookUids;
+        }
+
+        // Section instructors can search every group gradebook in the site.
+        boolean isInstructor = siteOptional
+            .map(site -> securityService.isSuperUser() || securityService.unlock("section.role.instructor", site.getReference()))
+            .orElse(false);
+
+        if (isGradebookGroupEnabled(siteId) && !isInstructor) {
+            // a group gradebook is only for the members of its group
+            String currentUserId = getUserUid();
+            Set<String> groupIds = siteOptional.stream()
+                .flatMap(site -> site.getGroupsWithMember(currentUserId).stream())
+                .map(Group::getId)
+                .collect(Collectors.toSet());
+
+            gradebookUids = gradebookUids.stream()
+                .filter(gradebookUid -> gradebookUid.equals(siteId) || groupIds.contains(gradebookUid))
+                .toList();
+        }
+
+        if (!currentUserHasGradingPerm(siteId)) {
+            // a student only sees the items of a gradebook that displays its released items to students
+            gradebookUids = gradebookUids.stream()
+                .filter(gradebookUid -> gradingPersistenceManager.getGradebook(gradebookUid)
+                    .map(Gradebook::getAssignmentsDisplayed)
+                    .orElse(false))
+                .toList();
+        }
+
+        return gradebookUids;
+    }
+
+    private Optional<Assignment> findItem(List<Assignment> items, Predicate<Assignment> filter) {
+
+        return items.stream().filter(filter).min(Comparator.comparing(Assignment::getId));
+    }
+
     /**
      * Batch check external assignment visibility to avoid N+1 queries.
      * Uses the provider's getAllExternalAssignments method when available for better performance.
      */
-    private Map<String, Boolean> getBatchExternalAssignmentVisibility(String gradebookUid, 
+    private Map<String, Boolean> getBatchExternalAssignmentVisibility(String siteId, 
             List<GradebookAssignment> assignments, String userId) {
 
         Map<String, Boolean> visibilityMap = new HashMap<>();
@@ -1555,7 +1631,7 @@ public class GradingServiceImpl implements GradingService {
             // Try to use batch method if available
             try {
                 Map<String, List<String>> allExternalAssignments = 
-                    provider.getAllExternalAssignments(gradebookUid, Collections.singleton(userId));
+                    provider.getAllExternalAssignments(siteId, Collections.singleton(userId));
 
                 List<String> visibleAssignmentIds = allExternalAssignments.get(userId);
                 if (visibleAssignmentIds != null) {
@@ -1801,6 +1877,7 @@ public class GradingServiceImpl implements GradingService {
 
         // Get all the grades for the gradableObjectIds
         final List<AssignmentGradeRecord> gradeRecords = getAllAssignmentGradeRecordsForGbItems(gradableObjectIds, studentIds);
+        convertPointsToLetterGradeIfLetterGradebook(gradeRecords);
         // AssignmentGradeRecord is not in the API. So we need to convert grade records into GradeDefinition objects.
         // GradeDefinitions are not tied to their gbos, so we need to return a map associating them back to their gbos
         final List<GradeDefinition> gradeDefinitions = new ArrayList<>();
@@ -1849,6 +1926,7 @@ public class GradingServiceImpl implements GradingService {
 
         // Get all the grades for the gradableObjectIds
         final List<AssignmentGradeRecord> gradeRecords = getAllAssignmentGradeRecordsForGbItems(gradableObjectIds, studentIds);
+        convertPointsToLetterGradeIfLetterGradebook(gradeRecords);
 
         // Group grade records by assignment ID to organize comment retrieval
         final Map<Long, List<AssignmentGradeRecord>> recordsByAssignment = gradeRecords.stream()
@@ -2258,6 +2336,7 @@ public class GradingServiceImpl implements GradingService {
         final List<Comment> commentsToUpdate = new ArrayList<>();
         final Set<GradingEvent> eventsToAdd = new HashSet<>();
         final Set<AssignmentGradeRecord> gradeRecordsToUpdate = new HashSet<>();
+        final List<String> gradedStudentIds = new ArrayList<>();
         for (final GradeDefinition gradeDef : gradeDefList) {
             final String studentId = gradeDef.getStudentUid();
 
@@ -2290,6 +2369,9 @@ public class GradingServiceImpl implements GradingService {
 
             if (gradeRec != null) {
                 final Double pointsEarned = gradeRec.getPointsEarned();
+                if (isNewScore(pointsEarned, convertedGrade)) {
+                    gradedStudentIds.add(studentId);
+                }
                 if ((convertedGrade == null && pointsEarned != null)
                         || (convertedGrade != null && pointsEarned == null)
                         || (convertedGrade != null && pointsEarned != null && !convertedGrade.equals(pointsEarned))
@@ -2313,6 +2395,9 @@ public class GradingServiceImpl implements GradingService {
             } else {
                 // A score or an excused status requires a grade record.
                 if (StringUtils.isNotBlank(newGrade) || excuse) {
+                    if (isNewScore(null, convertedGrade)) {
+                        gradedStudentIds.add(studentId);
+                    }
                     gradeRec = new AssignmentGradeRecord(assignment, studentId, convertedGrade);
                     gradeRec.setGraderId(graderUid);
                     gradeRec.setDateRecorded(gradedDate);
@@ -2361,6 +2446,7 @@ public class GradingServiceImpl implements GradingService {
             commentsToUpdate.forEach(gradingPersistenceManager::saveComment);
             eventsToAdd.forEach(gradingPersistenceManager::saveGradingEvent);
             eventsToAdd.forEach(this::sendGradingEvent);
+            gradedStudentIds.forEach(studentId -> postGradePostedEvent(siteId, assignment, studentId));
         } catch (final HibernateOptimisticLockingFailureException | StaleObjectStateException holfe) {
             // TODO: Adrian How janky is this?
             log.info("An optimistic locking failure occurred while attempting to save scores and comments for gb Item {}", gradableObjectId);
@@ -2526,13 +2612,15 @@ public class GradingServiceImpl implements GradingService {
         final Date now = new Date();
         final String graderId = sessionManager.getCurrentSessionUserId();
         AssignmentGradeRecord gradeRecord = getAssignmentGradeRecord(assignment, studentUid);
+        final Double oldPointsEarned = gradeRecord == null ? null : gradeRecord.getPointsEarned();
+        final Double newPointsEarned = convertStringToDouble(score);
         if (gradeRecord == null) {
             // Creating a new grade record.
-            gradeRecord = new AssignmentGradeRecord(assignment, studentUid, convertStringToDouble(score));
+            gradeRecord = new AssignmentGradeRecord(assignment, studentUid, newPointsEarned);
             // TODO: test if it's ungraded item or not. if yes, set ungraded grade for this record. if not, need validation??
         } else {
             // TODO: test if it's ungraded item or not. if yes, set ungraded grade for this record. if not, need validation??
-            gradeRecord.setPointsEarned(convertStringToDouble(score));
+            gradeRecord.setPointsEarned(newPointsEarned);
         }
         gradeRecord.setGraderId(graderId);
         gradeRecord.setDateRecorded(now);
@@ -2541,7 +2629,10 @@ public class GradingServiceImpl implements GradingService {
         gradingPersistenceManager.saveGradingEvent(new GradingEvent(assignment, graderId, studentUid, score));
 
         // Post an event in SAKAI_EVENT table
-        postUpdateGradeEvent(gradebookUid, assignment.getName(), studentUid, convertStringToDouble(score));
+        postUpdateGradeEvent(gradebookUid, assignment.getName(), studentUid, newPointsEarned);
+        if (isNewScore(oldPointsEarned, gradeRecord.getPointsEarned())) {
+            postGradePostedEvent(siteId, assignment, studentUid);
+        }
 
         log.debug("Score updated in gradebookUid={}, assignmentId={} by userUid={} from client={}, new score={}", gradebookUid, assignmentId, getUserUid()
                 , clientServiceDescription, score);
@@ -2786,9 +2877,11 @@ public class GradingServiceImpl implements GradingService {
      */
     private Double convertStringToDouble(final String doubleAsString) {
 
-        final Double scoreAsDouble = StringUtils.isBlank(doubleAsString)
-                ? null
-                : localeService.parseDouble(doubleAsString);
+        if (StringUtils.isBlank(doubleAsString)) {
+            return null;
+        }
+
+        final Double scoreAsDouble = localeService.parseDouble(doubleAsString);
 
         if (scoreAsDouble == null || !Double.isFinite(scoreAsDouble)) {
             log.warn("Failed to convert score {}", doubleAsString);
@@ -4287,6 +4380,15 @@ public class GradingServiceImpl implements GradingService {
         return result || !providerResponded;
     }
 
+    private String validateExternalAssessmentTitle(String title) {
+        String validatedTitle = GradebookHelper.validateGradeItemName(title);
+        // GB_GRADABLE_OBJECT_T.NAME is VARCHAR(255); count characters, not UTF-16 units.
+        if (validatedTitle.codePointCount(0, validatedTitle.length()) > 255) {
+            throw new GradeItemNameTooLongException("Grade item titles must not exceed 255 characters");
+        }
+        return validatedTitle;
+    }
+
     @Override
     public void addExternalAssessment(final String gradebookUid, final String siteId, final String externalId, final String externalUrl, final String title, final Double points,
                                            final Date dueDate, final String externalServiceDescription, String externalData, final Boolean ungraded, final Long categoryId, String gradableReference)
@@ -4304,13 +4406,19 @@ public class GradingServiceImpl implements GradingService {
             throw new AssignmentHasIllegalPointsException("Points can't be null or Points must be > 0");
         }
 
-        // Ensure that the assessment name is unique within this gradebook
-        if (isAssignmentDefined(gradebookUid, siteId, title)) {
-            throw new ConflictingAssignmentNameException("An assignment with that name already exists in gradebook uid=" + gradebookUid);
+        String validatedTitle = validateExternalAssessmentTitle(title);
+
+        if (!isUserAbleToViewAssignments(siteId)) {
+            log.warn("AUTHORIZATION FAILURE: User {} in gradebook {} attempted to add external assessment {}",
+                    getUserUid(), gradebookUid, externalId);
+            throw new GradingSecurityException();
         }
 
-        // name cannot contain these chars as they are reserved for special columns in import/export
-        GradebookHelper.validateGradeItemName(title);
+        // Ensure that the assessment name is unique within this gradebook.
+        // Titles containing only digits are names, not assignment IDs.
+        if (gradingPersistenceManager.countAssignmentsByNameAndGradebookUid(validatedTitle, gradebookUid) > 0L) {
+            throw new ConflictingAssignmentNameException("An assignment with that name already exists in gradebook uid=" + gradebookUid);
+        }
 
         // Ensure that the externalId is unique within this gradebook
         Long conflicts = gradingPersistenceManager.countAssignmentsByGradbookAndExternalId(gradebookUid, externalId);
@@ -4325,7 +4433,7 @@ public class GradingServiceImpl implements GradingService {
         Category persistedCategory = validateExternalAssessmentCategory(gradebook, categoryId, points, null);
 
         // Create the external assignment
-        final GradebookAssignment asn = new GradebookAssignment(gradebook, title, points, dueDate);
+        final GradebookAssignment asn = new GradebookAssignment(gradebook, validatedTitle, points, dueDate);
         asn.setReference(gradableReference);
         asn.setExternallyMaintained(true);
         asn.setExternalId(externalId);
@@ -4397,8 +4505,11 @@ public class GradingServiceImpl implements GradingService {
             throw new RuntimeException("ExternalId, and title must not be empty");
         }
 
-        // name cannot contain these chars as they are reserved for special columns in import/export
-        GradebookHelper.validateGradeItemName(title);
+        String validatedTitle = validateExternalAssessmentTitle(title);
+        if (!Objects.equals(asn.getName(), validatedTitle)
+                && gradingPersistenceManager.countDuplicateAssignments(validatedTitle, asn.getGradebook(), asn.getId()) > 0) {
+            throw new ConflictingAssignmentNameException("An assignment with that name already exists in gradebook uid=" + gradebookUid);
+        }
 
         Long effectiveCategoryId = categoryId == null
                 ? (asn.getCategory() == null ? null : asn.getCategory().getId())
@@ -4408,7 +4519,7 @@ public class GradingServiceImpl implements GradingService {
         asn.setExternalInstructorLink(externalUrl);
         asn.setExternalStudentLink(externalUrl);
         asn.setExternalData(externalData);
-        asn.setName(title);
+        asn.setName(validatedTitle);
         asn.setDueDate(dueDate);
         // support selective release
         asn.setReleased(BooleanUtils.isTrue(asn.getReleased()));
@@ -5079,7 +5190,8 @@ public class GradingServiceImpl implements GradingService {
 
         //final GradebookAssignment asnFromDb = (GradebookAssignment) session.load(GradebookAssignment.class, assignment.getId());
 
-        final Long count = gradingPersistenceManager.countDuplicateAssignments(assignment);
+        final Long count = gradingPersistenceManager.countDuplicateAssignments(
+                assignment.getName(), assignment.getGradebook(), assignment.getId());
 
         if (count > 0) {
             throw new ConflictingAssignmentNameException("You can not save multiple assignments in a gradebook with the same name");
@@ -5092,6 +5204,26 @@ public class GradingServiceImpl implements GradingService {
 
     private AssignmentGradeRecord getAssignmentGradeRecord(GradebookAssignment assignment, String studentUid) {
         return gradingPersistenceManager.getAssignmentGradeRecordForAssignmentAndStudent(assignment.getId(), studentUid);
+    }
+
+    /**
+     * True when a score was set to a new value. Clearing a score or saving the same one is not a new grade.
+     */
+    private boolean isNewScore(Double oldPoints, Double newPoints) {
+        return newPoints != null && !newPoints.equals(oldPoints);
+    }
+
+    /**
+     * Tells the student's notification handler that a grade was posted for this item. Externally
+     * maintained items are skipped: the tool that owns them notifies its own students.
+     */
+    private void postGradePostedEvent(String siteId, GradebookAssignment assignment, String studentUid) {
+
+        if (assignment.isExternallyMaintained()) {
+            return;
+        }
+        String ref = "/gradebook/" + assignment.getGradebook().getUid() + "/" + assignment.getId() + "/" + studentUid;
+        eventTrackingService.post(eventTrackingService.newEvent(GradingConstants.EVENT_GRADE_POSTED, ref, siteId, true, NotificationService.NOTI_NONE));
     }
 
     public void postEvent(final String event, final String objectReference) {
@@ -5677,6 +5809,17 @@ public class GradingServiceImpl implements GradingService {
         }
 
         return gradingPersistenceManager.getCommentsForStudents(assignment, studentIds);
+    }
+
+    private void convertPointsToLetterGradeIfLetterGradebook(List<AssignmentGradeRecord> gradeRecords) {
+
+        if (gradeRecords.isEmpty()) {
+            return;
+        }
+        Gradebook gradebook = gradeRecords.get(0).getGradableObject().getGradebook();
+        if (Objects.equals(GradingConstants.GRADE_TYPE_LETTER, gradebook.getGradeType())) {
+            convertPointsToLetterGrade(gradebook, gradeRecords);
+        }
     }
 
     /**

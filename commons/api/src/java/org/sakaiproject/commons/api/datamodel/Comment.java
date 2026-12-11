@@ -22,7 +22,6 @@ import java.util.Stack;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-import org.apache.commons.text.StringEscapeUtils;
 import org.sakaiproject.commons.api.CommonsReferenceReckoner;
 import org.sakaiproject.entity.api.Entity;
 import org.sakaiproject.entity.api.ResourceProperties;
@@ -87,7 +86,7 @@ public class Comment implements Entity {
             modifiedDate = Instant.now().toEpochMilli();
         }
 
-        this.content = StringEscapeUtils.unescapeHtml4(text.trim());
+        this.content = text.trim();
     }
 
     public void setCreatedDate(long createdDate) {

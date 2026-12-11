@@ -183,7 +183,59 @@ public class ExtendedTimeValidator
             }
         }
 
-        // Check for duplicate users
+        checkDuplicateUsersAndGroups( users, groups, context );
+
+        return valid;
+    }
+
+    /**
+     * Check whether the user or group on {@code entry} already exists among {@code existingEntries}.
+     * @param entry The {@link ExtendedTime} entry being added or edited
+     * @param existingEntries The current list of entries (without {@code entry})
+     * @param context The {@link FacesContext}, in case validation errors are generated
+     * @param settings The SettingsBean, for quiz settings (either {@link AssessmentSettingsBean} or {@link PublishedAssessmentSettingsBean})
+     * @return true if {@code entry}'s user/group is not already present; false otherwise.
+     */
+    public boolean validateDuplicates( ExtendedTime entry, List<ExtendedTime> existingEntries, FacesContext context, Object settings )
+    {
+        valid = true;
+        settingsBean = settings;
+        List<String> users = new ArrayList<>();
+        List<String> groups = new ArrayList<>();
+
+        String entryUser = entry.getUser();
+        String entryGroup = entry.getGroup();
+
+        if( StringUtils.isNotEmpty( entryUser ) )
+        {
+            users.add( entryUser );
+            for( ExtendedTime existing : existingEntries )
+            {
+                if( entryUser.equals( existing.getUser() ) )
+                {
+                    users.add( existing.getUser() );
+                }
+            }
+        }
+
+        if( StringUtils.isNotEmpty( entryGroup ) )
+        {
+            groups.add( entryGroup );
+            for( ExtendedTime existing : existingEntries )
+            {
+                if( entryGroup.equals( existing.getGroup() ) )
+                {
+                    groups.add( existing.getGroup() );
+                }
+            }
+        }
+
+        checkDuplicateUsersAndGroups( users, groups, context );
+        return valid;
+    }
+
+    private void checkDuplicateUsersAndGroups( List<String> users, List<String> groups, FacesContext context )
+    {
         Set<String> duplicateUsers = findDuplicates(users);
         if( !duplicateUsers.isEmpty() )
         {
@@ -212,7 +264,6 @@ public class ExtendedTimeValidator
             addError( MSG_KEY_DUP_USERS, context, new Object[] { dupUsers } );
         }
 
-        // Check for duplicate groups
         Set<String> duplicateGroups = findDuplicates(groups);
         if( !duplicateGroups.isEmpty() )
         {
@@ -240,8 +291,6 @@ public class ExtendedTimeValidator
 
             addError( MSG_KEY_DUP_GROUPS, context, new Object[] { dupGroups } );
         }
-
-        return valid;
     }
 
     /**

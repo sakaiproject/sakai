@@ -50,6 +50,16 @@ profile2.picture.change.enabled=true
 profile2.picture.type=upload
 ```
 
+### Run the Resources ZIP download test
+
+`ResourcesZipTest` downloads a ZIP as a student, which needs ZIP download enabled.
+Set these Sakai properties and pass `-Dresources.test.zipDownload=true`. CI applies both.
+
+```properties
+content.zip.download.maxindividualfilesize=10485760
+content.zip.download.maxtotalsize=104857600
+```
+
 ### Optional browser override:
 
 ```bash
@@ -63,6 +73,10 @@ each class remain sequential. To use the same parallelism locally:
 ```bash
 mvn -Pe2e -Dsakai.test.forks=4 test
 ```
+
+CI skips scheduler-dependent Samigo checks because its Sakai scheduler is disabled.
+To require those checks locally, run against a server with the scheduler enabled and
+pass `-Dsakai.test.samigoScheduler=true`.
 
 CI uses Ubuntu 24.04 and installs only Chromium's headless shell and its system
 dependencies. PR builds restore the shared Maven repository cache from `master`,

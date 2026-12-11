@@ -17,6 +17,7 @@ import org.sakaiproject.search.api.InvalidSearchQueryException;
 import org.sakaiproject.search.api.SearchService;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.webapi.beans.SearchRestBean;
+import org.apache.commons.lang3.StringUtils;
 
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -44,6 +45,7 @@ public class SearchController extends AbstractSakaiApiController {
             @RequestParam("terms") String terms,
             @RequestParam(name = "site", required = false) String site,
             @RequestParam(name = "tool", required = false) String tool,
+            @RequestParam(name = "pinned", defaultValue = "false") boolean pinned,
             @RequestParam(name = "start", defaultValue = "0") Integer start,
             @RequestParam(name = "limit", defaultValue = "10") Integer limit) {
 
@@ -55,11 +57,13 @@ public class SearchController extends AbstractSakaiApiController {
                 limit = 10;
             }
 
-            List<String> sites = site == null ? null : Collections.singletonList(site);
+            List<String> sites = site != null ? Collections.singletonList(site)
+                : pinned ? portalService.getPinnedSites() : null;
             List<String> tools = tool == null ? null : Collections.singletonList(tool);
 
             return ResponseEntity.ok(searchService.search(terms, sites, tools, start, limit)
-                .stream().map(sr -> SearchRestBean.of(sr, siteService)).collect(Collectors.toList()));
+                .stream().filter(sr -> !sr.isCensored() || StringUtils.isNotBlank(sr.getSiteId()))
+                .map(sr -> SearchRestBean.of(sr, siteService)).collect(Collectors.toList()));
 
         } catch (InvalidSearchQueryException e) {
             return ResponseEntity.badRequest().build();

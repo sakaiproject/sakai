@@ -19,7 +19,7 @@
 	</p>
 	<p class="instruction">
 		$tlang.getString("newsc.please")
-		#if ($!isCourseSite && $!manualAddNumber)
+		#if ($!isCourseSite && $!manualAddNumber >= 0)
 			$tlang.getString("newsc.ifthis") 
 		#else
 			$tlang.getString("newsc.ifthis2") 
@@ -34,7 +34,7 @@
 					$!selectedProviderCourseTitles.get($item)
 				</li>
 			#end
-		#if ($!manualAddNumber)
+		#if ($!manualAddNumber >= 0)
 				##for manually entered requested sites
 				#foreach ($k in [0..$manualAddNumber])
 						#set($courseFieldValues = $!fieldValues.get($k))
@@ -344,7 +344,7 @@
 			<input
 				type="submit"
 				class="active"
-				#if (($!isCourseSite && $!manualAddNumber) || $!selectedRequestedCourse )
+				#if (($!isCourseSite && $!manualAddNumber >= 0) || $!selectedRequestedCourse )
 					#set($name = "$tlang.getString('newsc.reqsite')")
 				#else
 					#set($name="$tlang.getString('newsc.crsite')")

@@ -1474,6 +1474,10 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 
 		// make sure we have an id
 		id = assureUuid(id, eid);
+		if (id != null && id.contains(Entity.SEPARATOR))
+		{
+			throw new UserIdInvalidException("User IDs cannot contain a slash");
+		}
 
 		//eid can't be longer than 255 chars
 		if (eid.length() > 255) 
@@ -1915,21 +1919,11 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 	 */
 	public boolean parseEntityReference(String reference, Reference ref)
 	{
-		// for user access
-		if (reference.startsWith(REFERENCE_ROOT))
+		String prefix = REFERENCE_ROOT + Entity.SEPARATOR;
+		if (reference.equals(REFERENCE_ROOT) || reference.startsWith(prefix))
 		{
-			String id = null;
-
-			// we will get null, service, userId
-			String[] parts = StringUtil.split(reference, Entity.SEPARATOR);
-
-			if (parts.length > 2)
-			{
-				id = parts[2];
-			}
-
+			String id = reference.length() > prefix.length() ? reference.substring(prefix.length()) : null;
 			ref.set(APPLICATION_ID, null, id, null, null);
-
 			return true;
 		}
 

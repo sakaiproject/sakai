@@ -100,8 +100,18 @@ class MessagesTest extends SakaiUiTestBase {
         sakai.login("student0011");
         page.navigate(courseUrl);
         sakai.toolClick("Messages");
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Received").setExact(true)).click();
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(subject).setExact(true)).click();
+        Locator received = page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Received").setExact(true));
+        received.click();
+        Locator messageSubject = page.getByRole(AriaRole.TABLE)
+            .getByText(subject, new Locator.GetByTextOptions().setExact(true));
+        assertThat(messageSubject).hasCSS("font-weight", "700");
+        sakai.waitForPortalFocus();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Search options")).click();
+        page.locator("[id='prefs_pvt_form:search_text']").fill(subject);
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Search").setExact(true)).click();
+        assertThat(page).hasURL(Pattern.compile("/privateMsg/pvtMsgEx$"));
+        assertThat(messageSubject).hasCSS("font-weight", "700");
+        messageSubject.click();
         assertThat(page.locator("th:text-is('Bcc')")).hasCount(0);
 
         for (String action : List.of("Reply", "Reply to all", "Forward")) {
@@ -120,6 +130,8 @@ class MessagesTest extends SakaiUiTestBase {
             assertThat(bcc.getByRole(AriaRole.BUTTON)).hasCount(0);
             page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Cancel").setExact(true)).click();
         }
+        received.click();
+        assertThat(messageSubject).hasCSS("font-weight", "400");
     }
 
     private Locator recipientPicker(String formId, String listId) {

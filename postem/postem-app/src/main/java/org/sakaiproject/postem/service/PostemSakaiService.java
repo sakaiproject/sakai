@@ -109,32 +109,33 @@ public class PostemSakaiService  {
     }
 
     public TreeMap<String, String> processGradebookView(Long gradebookId) {
-        boolean canUpdateSite = this.canUpdateSite();
-        Gradebook currentGradebook = gradebookManager.getGradebookByIdWithHeadings(gradebookId);
-        if (!canUpdateSite) {
-            return new TreeMap<>();
+        if (!canUpdateSite()) {
+            return null;
+        }
+        Gradebook currentGradebook = gradebookManager.getGradebookByIdWithHeadings(gradebookId, getCurrentSiteId());
+        if (currentGradebook == null) {
+            return null;
         }
         currentGradebook.setUsernames(gradebookManager.getUsernamesInGradebook(currentGradebook));
         return currentGradebook.getStudentMap();
-        
     }
 
     public String processDelete(Long gradebookId) {
-        boolean canUpdateSite = this.canUpdateSite();
-        if (!canUpdateSite) {
+        Gradebook currentGradebook = getInstructorGradebook(gradebookId);
+        if (currentGradebook == null) {
             return PostemToolConstants.RESULT_KO;
         }
-        Gradebook currentGradebook = gradebookManager.getGradebookByIdWithHeadingsAndStudents(gradebookId);
         gradebookManager.deleteGradebook(currentGradebook);
         return PostemToolConstants.RESULT_OK;
     }
 
-    public CSV processCsvDownload(Long gradebookId) {
-        boolean canUpdateSite = this.canUpdateSite();
-        if (!canUpdateSite) {
+    public record CsvDownload(String title, CSV csv) {}
+
+    public CsvDownload processCsvDownload(Long gradebookId) {
+        Gradebook currentGradebook = getInstructorGradebook(gradebookId);
+        if (currentGradebook == null) {
             return null;
         }
-        Gradebook currentGradebook = gradebookManager.getGradebookByIdWithHeadingsAndStudents(gradebookId);
 
         List<List<String>> csvContents = new ArrayList<>();
         if (currentGradebook.getHeadings().size() > 0) {
@@ -149,16 +150,29 @@ public class PostemSakaiService  {
             csvContents.add(sgl);
         }
 
-        CSV newCsv = new CSV(csvContents, currentGradebook.getHeadings().size() > 0);
-        return newCsv;
+        return new CsvDownload(currentGradebook.getTitle(), new CSV(csvContents, !currentGradebook.getHeadings().isEmpty()));
     }
 
     public boolean canUpdateSite() {
-        return siteService.allowUpdateSite(toolManager.getCurrentPlacement().getContext());
+        String siteId = getCurrentSiteId();
+        return siteId != null && siteService.allowUpdateSite(siteId);
     }
 
-    public Gradebook getGradebookByIdWithHeadingsAndStudents(Long gradebookId) {
-        return gradebookManager.getGradebookByIdWithHeadingsAndStudents(gradebookId);
+    public Gradebook getInstructorGradebook(Long gradebookId) {
+        if (gradebookId == null || !canUpdateSite()) {
+            return null;
+        }
+        return gradebookManager.getGradebookByIdWithHeadingsAndStudents(gradebookId, getCurrentSiteId());
+    }
+
+    public Gradebook getStudentGradebook(Long gradebookId) {
+        String siteId = getCurrentSiteId();
+        if (gradebookId == null || siteId == null || sessionManager.getCurrentSessionUserId() == null
+                || !siteService.allowAccessSite(siteId)) {
+            return null;
+        }
+        Gradebook gradebook = gradebookManager.getGradebookByIdWithHeadings(gradebookId, siteId);
+        return gradebook != null && gradebook.getRelease() ? gradebook : null;
     }
 
     public StudentGrades getStudentByGBAndUsername(Gradebook currentGradebook, String selectedStudent) {
@@ -270,7 +284,12 @@ public class PostemSakaiService  {
 
         boolean canUpdateSite = this.canUpdateSite();
         ToolSession toolSession = sessionManager.getCurrentToolSession();
-        if (!canUpdateSite) {
+        if (!canUpdateSite || (currentGradebook != null
+                && isGradebookUpdate != (currentGradebook.getId() != null))) {
+            return PostemToolConstants.PERMISSION_ERROR;
+        }
+        if (isGradebookUpdate && (currentGradebook == null || gradebookManager.getGradebookByIdWithHeadings(
+                currentGradebook.getId(), getCurrentSiteId()) == null)) {
             return PostemToolConstants.PERMISSION_ERROR;
         }
 
@@ -374,13 +393,6 @@ public class PostemSakaiService  {
 
         currentGradebook.setLastUpdated(new Timestamp(new Date().getTime()));
         currentGradebook.setLastUpdater(sessionManager.getCurrentSessionUserId());
-
-        if (isGradebookUpdate) {
-            String resultDelete = processDelete(currentGradebook.getId());
-            if (resultDelete.equals(PostemToolConstants.RESULT_KO)) {
-                return PostemToolConstants.CSV_DELETE_FAIL;
-            }
-        }
 
         return PostemToolConstants.RESULT_OK;
     }
@@ -542,7 +554,7 @@ public class PostemSakaiService  {
 
     private String getCurrentSiteId() {
         Placement placement = toolManager.getCurrentPlacement();
-        return placement.getContext();
+        return placement == null ? null : placement.getContext();
     }
 
     //Returns getUser and getUserByEid on the input string
@@ -574,8 +586,16 @@ public class PostemSakaiService  {
     }
 
     public String processCreateOk(Gradebook currentGradebook) {
+        if (currentGradebook == null || !canUpdateSite()
+                || !getCurrentSiteId().equals(currentGradebook.getContext())) {
+            return PostemToolConstants.PERMISSION_ERROR;
+        }
         try {
-            gradebookManager.saveGradebook(currentGradebook);
+            if (currentGradebook.getId() == null) {
+                gradebookManager.saveGradebook(currentGradebook);
+            } else if (!gradebookManager.replaceGradebook(currentGradebook)) {
+                return PostemToolConstants.PERMISSION_ERROR;
+            }
         } catch (Exception e) {
             log.warn("processCreateOk, {}", e.toString());
             return PostemToolConstants.RESULT_KO;

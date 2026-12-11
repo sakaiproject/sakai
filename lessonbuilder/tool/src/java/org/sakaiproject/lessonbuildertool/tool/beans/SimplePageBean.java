@@ -109,6 +109,7 @@ import org.sakaiproject.lessonbuildertool.tool.view.GeneralViewParameters;
 import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.portal.util.ToolUtils;
 import org.sakaiproject.grading.api.ConflictingAssignmentNameException;
+import org.sakaiproject.section.api.SectionAwareness;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SitePage;
@@ -8229,49 +8230,6 @@ public class SimplePageBean {
 			item.setAttribute("questionType", "shortanswer");
 		}
 		
-		item.setAttribute("questionText", questionText);
-		item.setAttribute("questionCorrectText", questionCorrectText);
-		item.setAttribute("questionIncorrectText", questionIncorrectText);
-		item.setAttribute("questionType", questionType);
-		
-		if(questionType.equals("shortanswer")) {
-			String shortAnswers[] = questionAnswer.split("\n");
-			questionAnswer = "";
-			for (String shortAnswer : shortAnswers) {
-				String a = shortAnswer.trim();
-				if (! a.equals(""))
-					questionAnswer = questionAnswer + a + "\n";
-			}
-			item.setAttribute("questionAnswer", questionAnswer);
-		}else if(questionType.equals("multipleChoice")) {
-			Long max = simplePageToolDao.maxQuestionAnswer(item);
-			simplePageToolDao.clearQuestionAnswers(item);
-
-			for(int i = 0; questionAnswers.get(i) != null; i++) {
-				// get data sent from post operation for this answer
-				String data = questionAnswers.get(i);
-				
-				// split the data into the actual fields
-				String[] fields = data.split(":", 3);
-				Long answerId;
-				if (fields[0].equals(""))
-				    answerId = -1L;
-				else
-				    answerId = Long.valueOf(fields[0]);
-				if (answerId <= 0L)
-				    answerId = ++max;
-				Boolean correct = fields[1].equals("true");
-				String text = fields[2];
-				if (text != null && !text.trim().equals(""))
-				    simplePageToolDao.addQuestionAnswer(item, answerId, text, correct);
-
-			}
-			
-			item.setAttribute("questionShowPoll", String.valueOf(questionShowPoll));
-
-
-		}
-
 		if (graded) {
 			Integer pointsInt = parseMaxPoints(maxPoints);
 
@@ -8294,8 +8252,14 @@ public class SimplePageBean {
 				List<String> deletedGroups = buildGradebookUidList(questionGroupList, gradebookUids, "DELETE");
 
 				if (gradebookTitle != null) {
-					createGradebookItem(addedGroups, item, pointsInt);
-					updateGradebookItem(updatedGroups, item, pointsInt);
+					if (!saveNewQuestionGradebookItems(addedGroups, item, pointsInt)
+							|| !updateGradebookItem(updatedGroups, item, pointsInt)) {
+						return "failure";
+					}
+					if (!addedGroups.isEmpty()) {
+						item.setGradebookId(questionGradebookId(item));
+					}
+					item.setGradebookTitle(gradebookTitle);
 					deleteGradebookItem(deletedGroups, item, questionGroupList);
 				} else {
 					deleteGradebookItem(questionGroupList, item, questionGroupList);
@@ -8303,9 +8267,16 @@ public class SimplePageBean {
 				}
 			} else {
 				if (gradebookTitle != null && (item.getGradebookId() == null || item.getGradebookId().equals(""))) {
-					createGradebookItem(gradebookUids, item, pointsInt);
+					if (!saveNewQuestionGradebookItems(gradebookUids, item, pointsInt)) {
+						return "failure";
+					}
+					item.setGradebookId(questionGradebookId(item));
+					item.setGradebookTitle(gradebookTitle);
 				} else if (gradebookTitle != null) {
-					updateGradebookItem(gradebookUids, item, pointsInt);
+					if (!updateGradebookItem(gradebookUids, item, pointsInt)) {
+						return "failure";
+					}
+					item.setGradebookTitle(gradebookTitle);
 				} else if(gradebookTitle == null && (item.getGradebookId() != null && !item.getGradebookId().equals(""))) {
 					deleteGradebookItem(gradebookUids, item, new ArrayList<>());
 				}
@@ -8315,6 +8286,49 @@ public class SimplePageBean {
 			item.setGradebookPoints(pointsInt);
 		} else {
 		    item.setGradebookPoints(null);
+		}
+
+		item.setAttribute("questionText", questionText);
+		item.setAttribute("questionCorrectText", questionCorrectText);
+		item.setAttribute("questionIncorrectText", questionIncorrectText);
+		item.setAttribute("questionType", questionType);
+
+		if(questionType.equals("shortanswer")) {
+			String shortAnswers[] = questionAnswer.split("\n");
+			questionAnswer = "";
+			for (String shortAnswer : shortAnswers) {
+				String a = shortAnswer.trim();
+				if (! a.equals(""))
+					questionAnswer = questionAnswer + a + "\n";
+			}
+			item.setAttribute("questionAnswer", questionAnswer);
+		}else if(questionType.equals("multipleChoice")) {
+			Long max = simplePageToolDao.maxQuestionAnswer(item);
+			simplePageToolDao.clearQuestionAnswers(item);
+
+			for(int i = 0; questionAnswers.get(i) != null; i++) {
+				// get data sent from post operation for this answer
+				String data = questionAnswers.get(i);
+
+				// split the data into the actual fields
+				String[] fields = data.split(":", 3);
+				Long answerId;
+				if (fields[0].equals(""))
+				    answerId = -1L;
+				else
+				    answerId = Long.valueOf(fields[0]);
+				if (answerId <= 0L)
+				    answerId = ++max;
+				Boolean correct = fields[1].equals("true");
+				String text = fields[2];
+				if (text != null && !text.trim().equals(""))
+				    simplePageToolDao.addQuestionAnswer(item, answerId, text, correct);
+
+			}
+
+			item.setAttribute("questionShowPoll", String.valueOf(questionShowPoll));
+
+
 		}
 
 		item.setRequired(required);
@@ -8381,12 +8395,20 @@ public class SimplePageBean {
 		}
 	}
 
-	private void createGradebookItem(List<String> creatableList, SimplePageItem item, Integer pointsInt) {
-		if (itemId != null && itemId < 0) {
-			saveItem(item);
+	private String questionGradebookId(SimplePageItem item) {
+		return "lesson-builder:question:" + item.getId();
+	}
+
+	private boolean saveNewQuestionGradebookItems(List<String> creatableList, SimplePageItem item, Integer pointsInt) {
+		if (creatableList.isEmpty()) {
+			return true;
+		}
+		boolean newQuestion = item.getId() <= 0;
+		if (newQuestion && !saveItem(item)) {
+			return false;
 		}
 
-		String gradebookId = "lesson-builder:question:" + item.getId();
+		String gradebookId = questionGradebookId(item);
 		String title = gradebookTitle;
 
 		if (title == null || title.equals("")) {
@@ -8394,24 +8416,28 @@ public class SimplePageBean {
 		}
 
 		try {
-			boolean add = gradebookIfc.addExternalAssessment(creatableList, getCurrentSiteId(), gradebookId, null, title, pointsInt, null, LessonBuilderConstants.TOOL_ID);
-			if (!add) {
-				setErrMessage(messageLocator.getMessage("simplepage.no-gradebook"));
-			} else {
-				item.setGradebookId(gradebookId);
-				item.setGradebookTitle(title);
+			if (gradebookIfc.saveQuestionGradebookItems(creatableList, getCurrentSiteId(), gradebookId, title, pointsInt)) {
+				return true;
 			}
-		} catch(ConflictingAssignmentNameException cane) {
+			setErrMessage(messageLocator.getMessage("simplepage.gradebook-update-failed"));
+		} catch (ConflictingAssignmentNameException e) {
 			setErrMessage(messageLocator.getMessage("simplepage.existing-gradebook"));
 		}
+
+		if (newQuestion) {
+			item.setGradebookId(gradebookId);
+			deleteItem(item);
+		}
+		return false;
 	}
 
-	private void updateGradebookItem(List<String> updateableList, SimplePageItem item, Integer pointsInt) {
-		if (updateableList != null && updateableList.size() > 0) {
-			gradebookIfc.updateExternalAssessment(updateableList, item.getGradebookId(), null, gradebookTitle, pointsInt, null);
-
-			item.setGradebookTitle(gradebookTitle);
+	private boolean updateGradebookItem(List<String> updateableList, SimplePageItem item, Integer pointsInt) {
+		if (updateableList != null && updateableList.size() > 0
+				&& !gradebookIfc.updateExternalAssessment(updateableList, item.getGradebookId(), null, gradebookTitle, pointsInt, null)) {
+			setErrMessage(messageLocator.getMessage("simplepage.gradebook-update-failed"));
+			return false;
 		}
+		return true;
 	}
 
 	private void deleteGradebookItem(List<String> deleteableList, SimplePageItem item, List<String> newGroupList) {
@@ -8820,6 +8846,16 @@ public class SimplePageBean {
 		}
 	}
 
+	/**
+	 * The students that the grading panes list, so the "set grades to zero" actions only
+	 * zero them and not instructors or inactive members.
+	 */
+	private Set<String> gradeableStudentIds() {
+	    return securityService.unlockUsers(SectionAwareness.STUDENT_MARKER, getCurrentSite().getReference()).stream()
+		.map(User::getId)
+		.collect(Collectors.toCollection(HashSet::new));
+	}
+
 	public String missingStudentSetZero() {
 	    if (!checkCsrf())
 		return "permission-failed";
@@ -8840,14 +8876,7 @@ public class SimplePageBean {
 	    if (item.isGroupOwned()) {
 		notSubmitted = getOwnerGroups(item);
 	    } else {
-		Set<Member> members = new HashSet<>();
-		try {
-		    members = authzGroupService.getAuthzGroup(siteService.siteReference(getCurrentSiteId())).getMembers();
-		} catch (Exception e) {
-		    // since site obviously exists, this should be impossible
-		}
-		for (Member m: members)
-		    notSubmitted.add(m.getUserId());
+		notSubmitted = gradeableStudentIds();
 	    }
 					
 	    // now go through all student pages and remove them from the list
@@ -8919,14 +8948,7 @@ public class SimplePageBean {
 
 	    // initialize notsubmitted to all userids or groupids
 	    Set<String> notSubmitted = new HashSet<>();
-	    Set<Member> members = new HashSet<>();
-	    try {
-		members = authzGroupService.getAuthzGroup(siteService.siteReference(getCurrentSiteId())).getMembers();
-	    } catch (Exception e) {
-		// since site obviously exists, this should be impossible
-	    }
-	    for (Member m: members)
-		notSubmitted.add(m.getUserId());
+	    notSubmitted.addAll(gradeableStudentIds());
 					
 	    // now go through all comments and remove them from the list
 	    List<SimplePageComment> comments;
@@ -8993,14 +9015,7 @@ public class SimplePageBean {
 
 	    // initialize notsubmitted to all userids or groupids
 	    Set<String> notSubmitted = new HashSet<>();
-	    Set<Member> members = new HashSet<>();
-	    try {
-		members = authzGroupService.getAuthzGroup(siteService.siteReference(getCurrentSiteId())).getMembers();
-	    } catch (Exception e) {
-		// since site obviously exists, this should be impossible
-	    }
-	    for (Member m: members)
-		notSubmitted.add(m.getUserId());
+	    notSubmitted.addAll(gradeableStudentIds());
 					
 	    // now go through all answers and remove them from the list
 	    List<SimplePageQuestionResponse> responses = simplePageToolDao.findQuestionResponses(questionItem.getId());
@@ -9847,7 +9862,7 @@ public class SimplePageBean {
 				task.setDescription(title);
 				task.setDue(dueDate == null ? null : dueDate.toInstant());
 				Site site = siteService.getSite(siteId);
-				Set<String> users = site.getUsersIsAllowed("section.role.student");
+				Set<String> users = site.getUsersIsAllowed(SectionAwareness.STUDENT_MARKER);
 				taskService.createTask(task, users, Priorities.HIGH);
 			} catch (Exception e) {
 				log.error(messageLocator.getMessage("simplepage.errorCreatingTask"), e);

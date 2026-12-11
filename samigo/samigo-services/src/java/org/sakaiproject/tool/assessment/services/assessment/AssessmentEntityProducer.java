@@ -53,6 +53,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.select.Elements;
 
+import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.grading.api.GradingService;
@@ -114,6 +115,7 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
     @Getter @Setter protected ServerConfigurationService serverConfigService;
     @Getter @Setter protected ContentHostingService contentHostingService;
     @Getter @Setter protected QuestionPoolServiceAPI questionPoolService;
+    @Setter protected SecurityService securityService;
     @Getter @Setter protected SiteService siteService;
     @Getter @Setter protected UserDirectoryService userDirectoryService;
     @Getter @Setter protected PublishedAssessmentFacadeQueriesAPI publishedAssessmentFacadeQueries;
@@ -365,7 +367,12 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
             Site site = siteService.getSite(samigoRef.getSite());
             ToolConfiguration tc = site.getToolForCommonId(SamigoConstants.TOOL_ID);
             if (tc != null) {
-                return Optional.of("/portal/site/" + samigoRef.getSite() + "/tool/" + tc.getId() + "/jsf/evaluation/totalScores?publishedId=" + id);
+                String toolUrl = "/portal/site/" + samigoRef.getSite() + "/tool/" + tc.getId();
+                if (securityService.unlock(SamigoConstants.AUTHZ_GRADE_ASSESSMENT_ANY, site.getReference())
+                        || securityService.unlock(SamigoConstants.AUTHZ_GRADE_ASSESSMENT_OWN, site.getReference())) {
+                    return Optional.of(toolUrl + "/jsf/evaluation/totalScores?publishedId=" + id);
+                }
+                return Optional.of(toolUrl);
             }
         } catch (NumberFormatException nfe) {
             log.error("{} is not a valid Samigo id", samigoRef.getId());

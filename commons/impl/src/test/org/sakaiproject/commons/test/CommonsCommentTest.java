@@ -60,6 +60,14 @@ public class CommonsCommentTest extends TestCase {
         assertTrue("The modified date should have gone up but it hasn't",comment.getModifiedDate() > firstModDate);
     }
 
+    public void testSetContentPreservesHtmlEntities() {
+
+        String content = "Text containing &lt; and &amp; entities";
+        Comment comment = new Comment(content);
+
+        assertEquals("The comment must preserve sanitized content", content, comment.getContent());
+    }
+
     public void testSetId() {
 
         Comment comment = new Comment();

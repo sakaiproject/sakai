@@ -29,6 +29,7 @@ import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.section.api.SectionAwareness;
 import org.sakaiproject.tool.assessment.facade.*;
 import org.sakaiproject.tool.assessment.facade.util.PagingUtilQueriesAPI;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * @author jlannan
@@ -38,6 +39,9 @@ import org.sakaiproject.tool.assessment.facade.util.PagingUtilQueriesAPI;
  */
 @Slf4j
 public class PersistenceService{
+
+	@Getter @Setter
+	private PlatformTransactionManager transactionManager;
 
 	private QuestionPoolFacadeQueriesAPI questionPoolFacadeQueries;
 	private TypeFacadeQueriesAPI typeFacadeQueries;

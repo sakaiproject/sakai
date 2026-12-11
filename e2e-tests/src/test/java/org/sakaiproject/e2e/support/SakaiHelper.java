@@ -139,8 +139,8 @@ public class SakaiHelper {
     }
 
     public void toolClick(String label) {
-        // Tool actions can refresh the portal; wait before inspecting its navigation.
-        page.waitForLoadState(LoadState.LOAD);
+        // The sidebar can be used without waiting for the current tool's resources to finish loading.
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
         Locator collapsedSidebar = page.locator("#sidebar-collapse-button[data-portal-sidebar-collapsed='true']");
         if (collapsedSidebar.isVisible()) {
             page.waitForResponse(response -> "PUT".equals(response.request().method())
@@ -218,6 +218,11 @@ public class SakaiHelper {
     public void addMemberToSite(String siteUrl, String username, String role) {
         callSakaiScript("addMemberToSiteWithRole", fixtureSession(), Map.of(
             "siteid", siteIdFromUrl(siteUrl), "eid", resolveUser(username), "roleid", role));
+    }
+
+    public void setSiteProperty(String siteUrl, String property, String value) {
+        callSakaiScript("setSiteProperty", fixtureSession(), Map.of(
+            "siteid", siteIdFromUrl(siteUrl), "propname", property, "propvalue", value));
     }
 
     public String createProject(String username, List<String> toolIds) {
@@ -354,6 +359,40 @@ public class SakaiHelper {
         }
     }
 
+    /** Creates a text file in a new Resources folder and returns its resource ID. */
+    public String createNestedTextResource(String siteUrl, String folder, String filename, String text) {
+        String siteId = siteIdFromUrl(siteUrl);
+        String sessionId = fixtureSession();
+        String collectionId = "/group/" + siteId + "/" + folder + "/";
+        APIResponse createdFolder = fixtureRequest.get("/sakai-ws/rest/contenthosting/createTopFolder",
+            RequestOptions.create().setTimeout(15_000).setQueryParam("sessionId", sessionId)
+                .setQueryParam("context", siteId).setQueryParam("name", folder));
+        try {
+            if (!createdFolder.ok() || !collectionId.equals(createdFolder.text().trim())) {
+                throw new IllegalStateException("Unable to create fixture folder " + collectionId
+                    + ": HTTP " + createdFolder.status());
+            }
+        } finally {
+            createdFolder.dispose();
+        }
+
+        String resourceId = collectionId + filename;
+        APIResponse createdFile = fixtureRequest.get("/sakai-ws/rest/contenthosting/createContentItem",
+            RequestOptions.create().setTimeout(15_000).setQueryParam("sessionid", sessionId)
+                .setQueryParam("collectionId", collectionId).setQueryParam("name", filename)
+                .setQueryParam("contentMime", text).setQueryParam("description", "")
+                .setQueryParam("type", "text/plain").setQueryParam("binary", "false"));
+        try {
+            if (!createdFile.ok() || !"success".equals(createdFile.text().trim())) {
+                throw new IllegalStateException("Unable to create fixture file " + resourceId
+                    + ": HTTP " + createdFile.status());
+            }
+            return resourceId;
+        } finally {
+            createdFile.dispose();
+        }
+    }
+
     /**
      * Adds a group with the given members to a site from createCourse or createProject.
      *
@@ -366,12 +405,20 @@ public class SakaiHelper {
             throw new IllegalStateException("Site fixture addGroupToSite failed for " + siteId);
         }
         for (String username : usernames) {
-            String userId = sakaiScript("getUserId", Map.of("eid", resolveUser(username)));
+            String userId = getUserId(username);
             if (!"true".equals(sakaiScript("addMemberToGroup", Map.of("siteid", siteId, "groupid", groupId, "userid", userId)))) {
                 throw new IllegalStateException("Site fixture addMemberToGroup failed for " + username);
             }
         }
         return groupId;
+    }
+
+    public String getUserId(String username) {
+        String userId = sakaiScript("getUserId", Map.of("eid", resolveUser(username)));
+        if (userId.isEmpty()) {
+            throw new IllegalStateException("Unable to find fixture user: " + username);
+        }
+        return userId;
     }
 
     private String fixtureSession() {

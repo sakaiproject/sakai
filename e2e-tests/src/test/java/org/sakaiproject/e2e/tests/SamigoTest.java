@@ -46,6 +46,7 @@ import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.Route;
 
@@ -121,7 +122,7 @@ class SamigoTest extends SakaiUiTestBase {
 
         assertThat(page.locator("#assessmentForm\\:parts .samigo-question-callout")).hasCount(2);
 
-        page.locator("#assessmentForm\\:addPart").click(new Locator.ClickOptions().setForce(true));
+        page.locator("#assessmentForm\\:addPart").click();
         page.locator("#modifyPartForm\\:title").fill("Second Part");
         clickSubmit("Save");
 
@@ -156,12 +157,13 @@ class SamigoTest extends SakaiUiTestBase {
         saveQuestionAndWaitForAssessment();
         assertThat(page.locator("#assessmentForm\\:parts .samigo-question-callout")).hasCount(2);
 
-        page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,
-            new com.microsoft.playwright.Page.GetByRoleOptions().setName("Settings")).first()
-            .click(new Locator.ClickOptions().setForce(true));
-
-        if (isVisible(page.locator("#assessmentSettingsAction\\:lateHandling\\:0").first(), 3_000)) {
-            page.locator("#assessmentSettingsAction\\:lateHandling\\:0").first().check(new Locator.CheckOptions().setForce(true));
+        page.locator("#assessmentForm").getByRole(AriaRole.LINK,
+            new Locator.GetByRoleOptions().setName("Settings").setExact(true)).click();
+        assertThat(page.locator("#jqueryui-accordion.ui-accordion")).isVisible();
+        page.locator("#expandLink").click();
+        Locator lateHandling = page.locator("[id='assessmentSettingsAction:lateHandling:0']");
+        if (lateHandling.isVisible()) {
+            lateHandling.check();
         }
 
         DateTimeFormatter dateTime12h = DateTimeFormatter.ofPattern("MM/dd/yyyy h:mm a", Locale.US);
@@ -170,12 +172,8 @@ class SamigoTest extends SakaiUiTestBase {
         sakai.selectDate("#assessmentSettingsAction\\:startDate", availableDate);
         sakai.selectDate("#assessmentSettingsAction\\:endDate", dueDate);
 
-        clickFirstVisible(
-            page.locator("button:has-text(\"Save Settings and Publish\"), input[type=\"submit\"][value*=\"Save Settings and Publish\"], input[type=\"submit\"][value*=\"Publish\"], button:has-text(\"Publish\")")
-        );
-        clickFirstVisibleIfPresent(
-            page.locator("input[type=\"submit\"][value*=\"Publish\"], button:has-text(\"Publish\"), input[type=\"submit\"][value*=\"Republish\"], button:has-text(\"Republish\")")
-        );
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Settings and Publish").setExact(true)).click();
+        page.locator("[id='publishAssessmentForm:publish']").click();
 
         ensureAssessmentsTable(testsToolUrl);
         assertAssessmentTableFilteringAndSorting();
@@ -391,6 +389,14 @@ class SamigoTest extends SakaiUiTestBase {
         saveQuestionAndWaitForPoolEditor();
         assertThat(page.locator("#editform\\:questionpool-questions a[title=\"Edit Question\"]")).hasCount(1);
 
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Add Question").setExact(true)).click();
+        selectQuestionType(Pattern.compile("true false", Pattern.CASE_INSENSITIVE));
+        clickSubmit("Save");
+        page.locator("[id='itemForm:answerptr']").fill("1");
+        page.locator("#itemForm textarea").first().fill("The capital of California is Sacramento.");
+        page.locator("input[name='itemForm:TF']").first().check();
+        saveQuestionAndWaitForPoolEditor();
+
         page.navigate(courseUrl);
         sakai.toolClick("Tests");
         openNewAssessmentForm();
@@ -407,6 +413,23 @@ class SamigoTest extends SakaiUiTestBase {
         page.locator("[id='modifyPartForm:numPointsRandom']").fill("1");
         clickSubmit("Save");
         assertThat(page.locator("#assessmentForm")).containsText("Random draw from " + poolName);
+
+        selectQuestionType(Pattern.compile("(select|copy|import).*pool", Pattern.CASE_INSENSITIVE));
+        page.locator("[id='questionpool:TreeTable']").getByRole(AriaRole.LINK,
+            new Locator.GetByRoleOptions().setName(poolName).setExact(true)).click();
+
+        // Filter for a question whose original JSF row index is greater than zero.
+        Locator secondQuestion = page.locator("input[name='editform:questionpool-questions:1:importCheckbox']");
+        Locator table = page.locator("[id='editform:questionpool-questions']");
+        String questionText = table.locator("tbody > tr").filter(new Locator.FilterOptions().setHas(secondQuestion))
+            .locator("td").first().innerText().trim();
+        page.locator("input[aria-controls='editform:questionpool-questions'][type='search']").fill(questionText);
+        assertThat(table.locator("tbody input[type='checkbox']")).hasCount(1);
+        Locator selectAll = table.locator("thead input[type='checkbox']");
+        selectAll.check();
+        assertThat(secondQuestion).isChecked();
+        selectAll.uncheck();
+        assertThat(secondQuestion).not().isChecked();
     }
 
     private void searchQuestionPool(String selectId, String poolName) {
@@ -678,11 +701,14 @@ class SamigoTest extends SakaiUiTestBase {
         trashSearch.fill("Quiz " + RUN_ID);
         assertThat(deletedRows).hasCount(2);
         trashSearch.fill(RUN_ID + " Quiz");
-        assertThat(deletedRows).hasCount(0);
+        Locator emptyTrashResults = page.locator("[id='restoreAssessmentsForm:deletedAssessmentsTable'] td.dt-empty");
+        assertThat(emptyTrashResults).isVisible();
         page.reload();
         assertThat(trashSearch).hasValue(RUN_ID + " Quiz");
-        assertThat(deletedRows).hasCount(0);
-        trashSearch.fill("");
+        assertThat(emptyTrashResults).isVisible();
+        trashSearch.evaluate("field => field.value = ''");
+        trashSearch.dispatchEvent("input");
+        assertThat(trashSearch).hasValue("");
         assertThat(deletedRows).hasCount(2);
 
         sakai.toolClick("Lessons");
@@ -696,6 +722,37 @@ class SamigoTest extends SakaiUiTestBase {
         assertThat(page.locator("#content")).not().containsText(SAMIGO_TITLE);
         assertThat(page.getByRole(AriaRole.LINK,
             new Page.GetByRoleOptions().setName(SAMIGO_TITLE).setExact(true))).hasCount(0);
+    }
+
+    @Test
+    @Order(12)
+    void canUploadFileAtSamigoSizeLimit() {
+        String courseUrl = ensureCourseUrl();
+        String title = "File Upload Quiz " + RUN_ID;
+        sakai.login("instructor1");
+        page.navigate(courseUrl);
+        sakai.toolClick("Tests");
+        openNewAssessmentForm();
+        page.locator("[id='authorIndexForm:title']").fill(title);
+        page.locator("[id='authorIndexForm:createnew']").click();
+        selectQuestionType(Pattern.compile("^File Upload$", Pattern.CASE_INSENSITIVE));
+        page.locator("[id='itemForm:answerptr']").fill("1");
+        page.locator("[id='itemForm:questionItemText_textinput']").fill("Upload your answer.");
+        saveQuestionAndWaitForAssessment();
+
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Publish").setExact(true)).click();
+        page.locator("[id='publishAssessmentForm:publish']").click();
+
+        sakai.login("student0011");
+        page.navigate(courseUrl);
+        sakai.toolClick("Tests");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
+        new SamigoUi(page, sakai).beginOpenAssessment();
+        page.locator("#takeAssessmentForm input[type='file']")
+            .setInputFiles(new FilePayload("answer.txt", "text/plain", new byte[20 * 1024 * 1024]));
+        clickSubmit("Upload");
+        assertThat(page.locator("#takeAssessmentForm").getByRole(AriaRole.LINK,
+            new Locator.GetByRoleOptions().setName("answer.txt").setExact(true))).isVisible();
     }
 
     @Test
@@ -735,8 +792,9 @@ class SamigoTest extends SakaiUiTestBase {
         assertThat(table.locator("tbody > tr")).hasCount(1);
         // The same words in reverse order must not match a title phrase.
         search.fill(RUN_ID + " Quiz");
-        assertThat(quizRows).hasCount(0);
-        search.fill("");
+        assertThat(table.locator("td.dt-empty")).isVisible();
+        search.evaluate("field => field.value = ''");
+        search.dispatchEvent("input");
         assertThat(table.locator("tbody > tr")).hasCount(2);
         Locator headers = table.locator("thead th");
         for (int column = 0; column < headers.count(); column++) {

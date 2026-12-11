@@ -413,11 +413,18 @@ public class AssignmentToolUtils {
                 return;
             }
 
+            if (!"remove".equals(gradeOption)) {
+                try {
+                    assignmentService.syncSubmissionToGradebook(submission);
+                } catch (Exception e) {
+                    log.warn("Could not sync submission {} to Gradebook", submission.getId(), e);
+                }
+                return;
+            }
+
             // update grades in gradebook
             String aReference = AssignmentReferenceReckoner.reckoner().assignment(a).reckon().getReference();
             String associateGradebookAssignment = a.getProperties().get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-
-            String op = gradeOption.equals("remove") ? "remove" : "update";
 
             String siteId = a.getContext();
 
@@ -428,7 +435,7 @@ public class AssignmentToolUtils {
             if (!isGradebookGroupEnabled) {
                 // In this case, the "associateGradebookAssignment" association is unique,
                 // so no further action is needed.
-                alerts.addAll(integrateGradebook(options, siteId, aReference, associateGradebookAssignment, null, null, -1, null, sReference, op, -1));
+                alerts.addAll(integrateGradebook(options, siteId, aReference, associateGradebookAssignment, null, null, -1, null, sReference, "remove", -1));
             } else {
                 try {
                     // First, we need to retrieve the groups of the submitters of the submission.
@@ -465,7 +472,7 @@ public class AssignmentToolUtils {
 
                             if (isExternalAssignmentDefined) {
                                 // In this case, no further actions are required.
-                                alerts.addAll(integrateGradebook(options, gradebookUid, aReference, item, null, null, -1, null, sReference, op, -1));
+                                alerts.addAll(integrateGradebook(options, gradebookUid, aReference, item, null, null, -1, null, sReference, "remove", -1));
                             } else {
                                 // In this case, we need to find the item in the list that matches the group being iterated.
                                 try {
@@ -475,7 +482,7 @@ public class AssignmentToolUtils {
 
                                     if (gradebookAssignment != null && gradebookAssignment.getGradebook() != null &&
                                         gradebookAssignment.getGradebook().getUid().equals(gradebookUid)) {
-                                        alerts.addAll(integrateGradebook(options, gradebookUid, aReference, item, null, null, -1, null, sReference, op, -1));
+                                        alerts.addAll(integrateGradebook(options, gradebookUid, aReference, item, null, null, -1, null, sReference, "remove", -1));
                                     }
                                 } catch (NumberFormatException e) {
                                     log.error("Exception trying to parse item value {} : {} ", item, e);
@@ -565,13 +572,15 @@ public class AssignmentToolUtils {
 
                 if (addUpdateRemoveAssignment != null) {
                     Assignment a = assignmentService.getAssignment(assignmentId);
+                    // Decode the stored title once at the plain-text Gradebook boundary.
+                    String gradebookTitle = formattedText.unEscapeHtml(a.getTitle());
                     // add an entry into Gradebook for newly created assignment or modified assignment, and there wasn't a correspond record in gradebook yet
                     if ((addUpdateRemoveAssignment.equals(GRADEBOOK_INTEGRATION_ADD) || addUpdateRemoveAssignment.equals("update"))
                             && associateGradebookAssignment == null) {
                         // add assignment into gradebook
                         try {
                             // add assignment to gradebook
-                            gradingService.addExternalAssessment(gradebookUid, siteId, assignmentRef, null, newAssignment_title, newAssignment_maxPoints / (double) a.getScaleFactor(), Date.from(newAssignment_dueTime), assignmentToolId, null, false, category != -1 ? category : null, assignmentRef);
+                            gradingService.addExternalAssessment(gradebookUid, siteId, assignmentRef, null, gradebookTitle, newAssignment_maxPoints / (double) a.getScaleFactor(), Date.from(newAssignment_dueTime), assignmentToolId, null, false, category != -1 ? category : null, assignmentRef);
                         } catch (AssignmentHasIllegalPointsException e) {
                             alerts.add(resourceLoader.getString("addtogradebook.illegalPoints"));
                             log.warn("integrateGradebook: {}", e.toString());
@@ -587,11 +596,10 @@ public class AssignmentToolUtils {
                             log.warn("integrateGradebook: {}", e.toString());
                         }
                     } else if ("update".equals(addUpdateRemoveAssignment)) {
-                        if (isExternalAssociateAssignmentDefined) {
-                            // if there is an external entry created in Gradebook based on this assignment, update it
+                        // Only the Assignment that owns the Gradebook item can change its settings.
+                        if (isExternalAssociateAssignmentDefined && assignmentRef.equals(associateGradebookAssignment)) {
                             try {
-                                // update attributes if the GB assignment was created for the assignment
-                                gradingService.updateExternalAssessment(gradebookUid, associateGradebookAssignment, null, null, newAssignment_title, null, newAssignment_maxPoints / (double) a.getScaleFactor(), Date.from(newAssignment_dueTime), false);
+                                gradingService.updateExternalAssessment(gradebookUid, associateGradebookAssignment, null, null, gradebookTitle, null, newAssignment_maxPoints / (double) a.getScaleFactor(), Date.from(newAssignment_dueTime), false);
                             } catch (Exception e) {
                                 alerts.add(resourceLoader.getFormattedMessage("cannotfin_assignment", assignmentRef));
                                 log.warn("{}", resourceLoader.getFormattedMessage("cannotfin_assignment", assignmentRef));
@@ -661,41 +669,6 @@ public class AssignmentToolUtils {
                                 } else if (isExternalAssignmentDefined) {
                                     gradingService.updateExternalAssessmentScoresString(gradebookUid, siteId, assignmentRef, sm);
                                     gradingService.updateExternalAssessmentComments(gradebookUid, siteId, assignmentRef, cm);
-                                }
-                            }
-                        } else {
-                            // only update one submission
-                            AssignmentSubmission aSubmission = assignmentService.getSubmission(submissionId);
-                            if (aSubmission != null) {
-                                int factor = aSubmission.getAssignment().getScaleFactor();
-                                Set<AssignmentSubmissionSubmitter> submitters = aSubmission.getSubmitters();
-                                String gradeString = displayGrade(StringUtils.trimToNull(aSubmission.getGrade()), factor);
-                                for (AssignmentSubmissionSubmitter submitter : submitters) {
-                                    String gradeStringToUse = (a.getIsGroup() && submitter.getGrade() != null) ? displayGrade(StringUtils.trimToNull(submitter.getGrade()), factor) : gradeString;
-                                    //Gradebook only supports plaintext strings
-                                    String commentString = formattedText.convertFormattedTextToPlaintext(aSubmission.getFeedbackComment());
-                                    if (associateGradebookAssignment != null) {
-                                        if (isExternalAssociateAssignmentDefined) {
-                                            // the associated assignment is externally maintained
-                                            gradingService.updateExternalAssessmentScore(gradebookUid, siteId, associateGradebookAssignment, submitter.getSubmitter(),
-                                                    (gradeStringToUse != null && aSubmission.getGradeReleased()) ? gradeStringToUse : "");
-                                            gradingService.updateExternalAssessmentComment(gradebookUid, siteId, associateGradebookAssignment, submitter.getSubmitter(),
-                                                    (commentString != null && aSubmission.getGradeReleased()) ? commentString : "");
-                                        } else if (isAssignmentDefined) {
-                                            // the associated assignment is internal one, update records
-                                            final Long associateGradebookAssignmentId = gradingService.getAssignment(gradebookUid, siteId, associateGradebookAssignment).getId();
-                                            final String submitterId = submitter.getSubmitter();
-                                            gradingService.setAssignmentScoreString(gradebookUid, siteId, associateGradebookAssignmentId, submitterId,
-                                                    (gradeStringToUse != null && aSubmission.getGradeReleased()) ? gradeStringToUse : "", "", null);
-                                            gradingService.setAssignmentScoreComment(gradebookUid, associateGradebookAssignmentId, submitterId,
-                                                    (commentString != null && aSubmission.getGradeReleased()) ? commentString : "");
-                                        }
-                                    } else {
-                                        gradingService.updateExternalAssessmentScore(gradebookUid, siteId, assignmentRef, submitter.getSubmitter(),
-                                                (gradeStringToUse != null && aSubmission.getGradeReleased()) ? gradeStringToUse : "");
-                                        gradingService.updateExternalAssessmentComment(gradebookUid, siteId, assignmentRef, submitter.getSubmitter(),
-                                                (commentString != null && aSubmission.getGradeReleased()) ? commentString : "");
-                                    }
                                 }
                             }
                         }

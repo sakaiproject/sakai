@@ -45,6 +45,7 @@ class PaSystemTest extends SakaiUiTestBase {
             new Page.GetByRoleOptions().setName(Pattern.compile("^Administration Workspace$", Pattern.CASE_INSENSITIVE))).first()).isVisible();
 
         sakai.toolClick("PA System");
+        String bannerListUrl = page.url();
 
         Locator createBannerButton = page.getByRole(AriaRole.BUTTON,
             new Page.GetByRoleOptions().setName(Pattern.compile("^Create Banner$", Pattern.CASE_INSENSITIVE))).first();
@@ -76,7 +77,7 @@ class PaSystemTest extends SakaiUiTestBase {
         Locator saveBanner = page.locator("form input[name=\"save\"], form input[value*=\"Save\"], form button:has-text(\"Save\")").first();
         assertThat(saveBanner).isVisible();
         try (AutoCloseable cleanup = () -> {
-            deleteBanner(message);
+            deleteBanner(bannerListUrl, message);
         }) {
             saveBanner.click();
             Locator bannerAlerts = page.locator(".pasystem-banner-alerts").first();
@@ -176,12 +177,13 @@ class PaSystemTest extends SakaiUiTestBase {
         sakai.login("admin");
         sakai.gotoPath("/portal/site/!admin");
         sakai.toolClick("PA System");
+        String bannerListUrl = page.url();
 
         try (AutoCloseable cleanup = () -> {
             try {
-                deleteBanner(firstMessage);
+                deleteBanner(bannerListUrl, firstMessage);
             } finally {
-                deleteBanner(secondMessage);
+                deleteBanner(bannerListUrl, secondMessage);
             }
         }) {
             createMediumBanner(firstMessage);
@@ -245,9 +247,10 @@ class PaSystemTest extends SakaiUiTestBase {
         sakai.login("admin");
         sakai.gotoPath("/portal/site/!admin");
         sakai.toolClick("PA System");
+        String bannerListUrl = page.url();
 
         try (AutoCloseable cleanup = () -> {
-            deleteBanner(message);
+            deleteBanner(bannerListUrl, message);
         }) {
             createMediumBanner(message);
             Locator banner = page.locator(".pasystem-banner-alert").filter(
@@ -323,9 +326,10 @@ class PaSystemTest extends SakaiUiTestBase {
         page.waitForLoadState();
     }
 
-    private void deleteBanner(String message) {
-        sakai.gotoPath("/portal/site/!admin");
-        sakai.toolClick("PA System");
+    private void deleteBanner(String bannerListUrl, String message) {
+        sakai.gotoPath(bannerListUrl);
+        assertThat(page.getByRole(AriaRole.BUTTON,
+            new Page.GetByRoleOptions().setName("Create Banner").setExact(true))).isVisible();
         Locator bannerRow = page.locator("tbody tr").filter(new Locator.FilterOptions().setHasText(message));
         while (bannerRow.count() > 0) {
             int count = bannerRow.count();

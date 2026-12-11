@@ -106,7 +106,7 @@
         </li>
       #end
       #foreach ($item in $collectionPath)
-        #set($qid=$item.id.replaceAll("'","\\'"))
+        #set($qid=$formattedText.escapeHtml($formattedText.escapeJsQuoted($item.id), false))
         #if($item.isLast())
           <li class=" breadcrumb-item active">
             $formattedText.escapeHtml("$item.name")
@@ -114,7 +114,7 @@
         #elseif($item.canRead())
           <li class="breadcrumb-item">
             <a href="#"
-              onclick="document.getElementById('sakai_action').value='doNavigate';document.getElementById('collectionId').value='$qid';document.getElementById('navRoot').value='$item.root';document.getElementById('showForm').submit();"
+              onclick="document.getElementById('sakai_action').value='doNavigate';document.getElementById('collectionId').value='$qid';document.getElementById('navRoot').value='$formattedText.escapeHtml($formattedText.escapeJsQuoted($item.root), false)';document.getElementById('showForm').submit();"
               title= "$tlang.getString('sh.go')">
                $formattedText.escapeHtml("$item.name")
             </a>
@@ -156,7 +156,7 @@
 
     <div class="container-fluid">
       <div class="row">
-            #if($listActions || $showHotDropboxWidget)
+            #if($listActions || $showHotDropboxWidget || $canZipDownload)
                     <div class="col-lg-6 col-md-8 col-sm-8 col-xs-12 act" role="group" style="padding-left:0;">
                         #if($listActions)
                                 #set ($itemsOnLine = 0)
@@ -184,14 +184,13 @@
                                     #end
                                  #end
                                  ####### end SAK-23304, add Show and Hide
+                        #end
                                  #if ($canZipDownload)
                                      <button class="btn btn-secondary" id="zipdownload-button" type="button"
                                          onclick="document.getElementById('sakai_action').value='doMultiItemDispatch';document.getElementById('rt_action').value='zipDownload';document.getElementById('showForm').submit();"
                                          disabled="disabled">$tlang.getString('avail.zipdownload')
                                     </button>
                                  #end
-
-    					#end
     				</div>
     		#end
         <div class="col-xs-12 col-lg-6 col-md-4 col-sm-4 col-xs-4 btn-group-sm form-inline d-flex flex-row-reverse">
@@ -351,8 +350,8 @@
 			#set($itemcount = 0)
 			#set ($unit ="em")
 			#foreach($item in $site)
-				#set($qid=$item.id.replaceAll("'","\\'"))
-				#set($dqid=$item.id)
+				#set($qid=$formattedText.escapeHtml($formattedText.escapeJsQuoted($item.id), false))
+				#set($dqid=$formattedText.escapeHtml($item.id, false))
 				#if ((!$dropboxGroupPermission_enabled) || ($item.isDropbox() && $item.DropboxOwner && $dropboxGroupPermission_allGroupsUsers.contains($item.DropboxOwner)))
 				#if(!$dropboxGroupFiltered || ($item.isDropbox() && $dropboxGroupFilter_groupUsers.contains($item.DropboxOwner)) )
 				#set($itemcount = $itemcount + 1)
@@ -402,7 +401,7 @@
 										<span class="sr-only">$!item.hoverText</span>
 									#else
 										<span class="sr-only">$!item.hoverText</span>
-										<a class="$iconDecor $item.iconClass" href="#$qid" name="$qid"
+										<a class="$iconDecor $item.iconClass" href="#$dqid" name="$dqid"
 											#if($item.isExpanded())
 												onclick="document.getElementById('sakai_action').value='doCollapse_collection';document.getElementById('collectionId').value='$qid';thisForm=document.getElementById('showForm');thisForm.action+='#$qid';thisForm.submit();"
 											#else
@@ -637,8 +636,8 @@
 					#end
 					################################################################ Eng Paging widgets
 					#foreach($item in $other_sites)
-						#set($qid=$item.id.replaceAll("'","\\'"))
-						#set($dqid=$item.id)
+						#set($qid=$formattedText.escapeHtml($formattedText.escapeJsQuoted($item.id), false))
+						#set($dqid=$formattedText.escapeHtml($item.id, false))
 						############################### Show top level folder #################
 						#set ($width = "$!{item.depth}$unit")
 						#if ($item.depth==0)

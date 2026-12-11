@@ -8,7 +8,7 @@
     <parent>
         <groupId>org.sakaiproject.gradebookng</groupId>
         <artifactId>gradebookng</artifactId>
-        <version>27-SNAPSHOT</version>
+        <version>28-SNAPSHOT</version>
     </parent>
 
     <packaging>jar</packaging>
@@ -44,7 +44,7 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.data</groupId>
-            <artifactId>spring-data-jpa</artifactId>
+            <artifactId>spring-data-commons</artifactId>
         </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>

@@ -390,6 +390,12 @@ public interface AssignmentService extends EntityProducer {
      */
     public void updateAssignment(Assignment assignment) throws PermissionException;
 
+    /** Synchronize one saved submission's score and feedback, clearing them when its grade is withdrawn. */
+    void syncSubmissionToGradebook(AssignmentSubmission submission) throws PermissionException;
+
+    /** Publish all released submissions for the assignment to its linked Gradebook items. */
+    void syncReleasedGradesToGradebook(String assignmentId) throws IdUnusedException, PermissionException;
+
     /** Establish or validate Gradebook destinations before saving a published Assignment and its association. */
     void updateAssignmentWithGradebook(Assignment assignment, String integration,
             Map<String, Long> categories, Map<String, String> items) throws PermissionException;
@@ -754,12 +760,11 @@ public interface AssignmentService extends EntityProducer {
      * Retrieves the selected group users based on the given parameters.
      *
      * @param allOrOneGroup           Determines if all groups or a specific group should be considered.
-     * @param contextString           The context string indicating the site title.
      * @param assignment              The assignment object for which the users are selected.
      * @param allowAddSubmissionUsers The list of users allowed to submit the assignment.
      * @return The list of selected group users based on the specified criteria.
      */
-    List<User> getSelectedGroupUsers(String allOrOneGroup, String contextString, Assignment assignment, List<User> allowAddSubmissionUsers);
+    List<User> getSelectedGroupUsers(String allOrOneGroup, Assignment assignment, List<User> allowAddSubmissionUsers);
     
     /**
      * @param accentedString

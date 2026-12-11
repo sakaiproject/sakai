@@ -46,11 +46,10 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Observable;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
@@ -93,6 +92,7 @@ import org.sakaiproject.assignment.api.model.Assignment;
 import org.sakaiproject.assignment.api.model.AssignmentSubmission;
 import org.sakaiproject.assignment.api.model.AssignmentSubmissionSubmitter;
 import org.sakaiproject.assignment.api.model.AssessorSubmissionId;
+import org.sakaiproject.assignment.api.model.PeerAssessmentAttachment;
 import org.sakaiproject.assignment.api.model.PeerAssessmentItem;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroupService;
@@ -103,6 +103,7 @@ import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.entity.api.Entity;
 import org.sakaiproject.entity.api.EntityManager;
+import org.sakaiproject.entity.api.EntityTransferrer;
 import org.sakaiproject.rubrics.api.RubricsService;
 import org.sakaiproject.rubrics.api.model.ToolItemRubricAssociation;
 import org.sakaiproject.entity.api.ResourceProperties;
@@ -148,6 +149,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.AbstractTransactionalJUnit4SpringContextTests;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Propagation;
@@ -231,6 +233,124 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         when(resourceLoader.getString("grades.late")).thenReturn("Late");
         ((AssignmentServiceImpl) AopTestUtils.getTargetObject(assignmentService)).setResourceLoader(resourceLoader);
         when(userTimeService.getLocalTimeZone()).thenReturn(TimeZone.getDefault());
+    }
+
+    @Test
+    public void copiedExternalAssessmentTitleIsPlainTextInGradebook() throws Exception {
+        String fromContext = UUID.randomUUID().toString();
+        String toContext = UUID.randomUUID().toString();
+        Assignment source = createNewAssignment(fromContext);
+        String nextContext = UUID.randomUUID().toString();
+        for (String context : List.of(fromContext, toContext, nextContext)) {
+            String contextRef = AssignmentReferenceReckoner.reckoner().context(context).reckon().getReference();
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT, contextRef)).thenReturn(true);
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT, contextRef)).thenReturn(true);
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_UPDATE_ASSIGNMENT, contextRef)).thenReturn(true);
+        }
+        source.setDraft(false);
+        source.setOpenDate(Instant.now().minus(2, ChronoUnit.DAYS));
+        source.setDueDate(Instant.now().plus(2, ChronoUnit.DAYS));
+        source.setCloseDate(Instant.now().plus(3, ChronoUnit.DAYS));
+        source.setTypeOfAccess(Assignment.Access.SITE);
+        String storedTitle = "Cami&oacute;n &amp; &quot;quotes&quot; &amp;lt;img src=x onerror=alert(1)&amp;gt;";
+        String plainTitle = "Camión & \"quotes\" &lt;img src=x onerror=alert(1)&gt;";
+        source.setTitle(storedTitle);
+        source.setMaxGradePoint(100);
+        source.setScaleFactor(1);
+        String sourceRef = AssignmentReferenceReckoner.reckoner().assignment(source).reckon().getReference();
+        source.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK,
+                AssignmentConstants.GRADEBOOK_INTEGRATION_ASSOCIATE);
+        source.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, sourceRef);
+        assignmentService.updateAssignment(source);
+        when(gradingService.isExternalAssignmentDefined(fromContext, sourceRef)).thenReturn(true);
+        when(formattedText.unEscapeHtml(storedTitle)).thenReturn(plainTitle);
+
+        ((EntityTransferrer) assignmentService).transferCopyEntities(fromContext, toContext,
+                List.of(source.getId()), List.of(EntityTransferrer.PUBLISH_OPTION));
+
+        verify(gradingService).addExternalAssessment(eq(toContext), eq(toContext), anyString(), Mockito.isNull(),
+                eq(plainTitle), Mockito.any(), Mockito.any(), eq(assignmentService.getToolId()), Mockito.isNull(), eq(false), Mockito.isNull(), Mockito.isNull());
+        Collection<Assignment> copies = assignmentService.getAssignmentsForContext(toContext);
+        Assert.assertEquals(1, copies.size());
+        Assignment copy = copies.iterator().next();
+        Assert.assertEquals(storedTitle, copy.getTitle());
+
+        String copyRef = AssignmentReferenceReckoner.reckoner().assignment(copy).reckon().getReference();
+        when(gradingService.isExternalAssignmentDefined(toContext, copyRef)).thenReturn(true);
+        ((EntityTransferrer) assignmentService).transferCopyEntities(toContext, nextContext,
+                List.of(copy.getId()), List.of(EntityTransferrer.PUBLISH_OPTION));
+        verify(gradingService).addExternalAssessment(eq(nextContext), eq(nextContext), anyString(), Mockito.isNull(),
+                eq(plainTitle), Mockito.any(), Mockito.any(), eq(assignmentService.getToolId()), Mockito.isNull(), eq(false), Mockito.isNull(), Mockito.isNull());
+        Assert.assertEquals(storedTitle, assignmentService.getAssignmentsForContext(nextContext).iterator().next().getTitle());
+        Assert.assertEquals(storedTitle, assignmentService.getAssignment(source.getId()).getTitle());
+    }
+
+    @Test
+    public void transferCopyEntitiesPreservesVisibleDate() throws Exception {
+        String fromContext = UUID.randomUUID().toString();
+        String toContext = UUID.randomUUID().toString();
+        for (String context : List.of(fromContext, toContext)) {
+            String contextRef = AssignmentReferenceReckoner.reckoner().context(context).reckon().getReference();
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT, contextRef)).thenReturn(true);
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT, contextRef)).thenReturn(true);
+            when(securityService.unlock(AssignmentServiceConstants.SECURE_UPDATE_ASSIGNMENT, contextRef)).thenReturn(true);
+        }
+
+        Instant visibleDate = Instant.now().minus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        Instant openDate = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+
+        Assignment withVisibleDate = createNewAssignment(fromContext);
+        withVisibleDate.setTitle("With visible date");
+        withVisibleDate.setVisibleDate(visibleDate);
+        withVisibleDate.setOpenDate(openDate);
+        withVisibleDate.setDueDate(Instant.now().plus(2, ChronoUnit.DAYS));
+        withVisibleDate.setCloseDate(Instant.now().plus(3, ChronoUnit.DAYS));
+        withVisibleDate.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, AssignmentConstants.GRADEBOOK_INTEGRATION_NO);
+        assignmentService.updateAssignment(withVisibleDate);
+
+        Assignment withoutVisibleDate = createNewAssignment(fromContext);
+        withoutVisibleDate.setTitle("Without visible date");
+        withoutVisibleDate.setVisibleDate(null);
+        withoutVisibleDate.setOpenDate(openDate);
+        withoutVisibleDate.setDueDate(Instant.now().plus(2, ChronoUnit.DAYS));
+        withoutVisibleDate.setCloseDate(Instant.now().plus(3, ChronoUnit.DAYS));
+        withoutVisibleDate.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, AssignmentConstants.GRADEBOOK_INTEGRATION_NO);
+        assignmentService.updateAssignment(withoutVisibleDate);
+
+        ((EntityTransferrer) assignmentService).transferCopyEntities(fromContext, toContext,
+                List.of(withVisibleDate.getId(), withoutVisibleDate.getId()), null);
+
+        Map<String, Assignment> copies = assignmentService.getAssignmentsForContext(toContext).stream()
+                .collect(Collectors.toMap(Assignment::getTitle, a -> a));
+        Assert.assertEquals(2, copies.size());
+
+        Assignment copyWithVisibleDate = copies.get("With visible date");
+        Assert.assertEquals(visibleDate, copyWithVisibleDate.getVisibleDate());
+        Assert.assertEquals(openDate, copyWithVisibleDate.getOpenDate());
+        Assert.assertNotEquals(copyWithVisibleDate.getOpenDate(), copyWithVisibleDate.getVisibleDate());
+
+        Assert.assertNull(copies.get("Without visible date").getVisibleDate());
+    }
+
+
+    @Test
+    public void siteImportCopiesAssignmentWithoutGradebookPreference() {
+        String fromContext = UUID.randomUUID().toString();
+        String toContext = UUID.randomUUID().toString();
+        Assignment source = createNewAssignment(fromContext);
+        source.setTitle("Assignment without Gradebook settings");
+        String destinationRef = AssignmentReferenceReckoner.reckoner().context(toContext).reckon().getReference();
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_ADD_ASSIGNMENT, destinationRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT, destinationRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_UPDATE_ASSIGNMENT, destinationRef)).thenReturn(true);
+
+        Map<String, String> ids = ((EntityTransferrer) assignmentService).transferCopyEntities(
+                fromContext, toContext, List.of(source.getId()), List.of(EntityTransferrer.PUBLISH_OPTION), false);
+
+        Assignment copy = assignmentService.getAssignmentsForContext(toContext).iterator().next();
+        Assert.assertEquals("assignment/" + copy.getId(), ids.get("assignment/" + source.getId()));
+        Assert.assertEquals(AssignmentConstants.GRADEBOOK_INTEGRATION_NO,
+                copy.getProperties().get(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK));
     }
 
     @Test
@@ -770,6 +890,91 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
     }
 
     @Test
+    public void linkedGroupGradebookReceivesTheGroupGradeAndIndividualOverride() throws Exception {
+        String siteId = UUID.randomUUID().toString();
+        String groupId = "group-a";
+        String otherGroupId = "group-b";
+        String otherGroupRef = "/site/" + siteId + "/group/" + otherGroupId;
+        AssignmentSubmission submission = createNewGroupSubmission(siteId, groupId, Set.of("student-a", "student-b"));
+        Assignment assignment = submission.getAssignment();
+        assignment.getGroups().add(otherGroupRef);
+        assignment.setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
+        assignment.setScaleFactor(100);
+        assignment.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, AssignmentConstants.GRADEBOOK_INTEGRATION_ASSOCIATE);
+        assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, "101,102");
+
+        Site site = siteService.getSite(siteId);
+        Group otherGroup = mock(Group.class);
+        when(otherGroup.getId()).thenReturn(otherGroupId);
+        when(site.getGroup(otherGroupRef)).thenReturn(otherGroup);
+        String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
+        when(sessionManager.getCurrentSessionUserId()).thenReturn("instructor");
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(true);
+        when(gradingService.currentUserHasGradingPerm(siteId)).thenReturn(true);
+        when(gradingService.isGradebookGroupEnabled(siteId)).thenReturn(true);
+        org.sakaiproject.grading.api.Assignment linkedItem = new org.sakaiproject.grading.api.Assignment();
+        linkedItem.setId(101L);
+        when(gradingService.getAssignment(groupId, siteId, "101")).thenReturn(linkedItem);
+        org.sakaiproject.grading.api.Assignment otherItem = new org.sakaiproject.grading.api.Assignment();
+        otherItem.setId(102L);
+        when(gradingService.getAssignment(otherGroupId, siteId, "102")).thenReturn(otherItem);
+        when(formattedText.convertFormattedTextToPlaintext("<p>Feedback</p>")).thenReturn("Feedback");
+        configureScale(100, Locale.ENGLISH);
+
+        submission.setGrade("800");
+        submission.setGraded(true);
+        submission.setGradeReleased(true);
+        submission.setFeedbackComment("<p>Feedback</p>");
+        submission.getSubmitters().stream().filter(submitter -> "student-b".equals(submitter.getSubmitter()))
+                .findFirst().orElseThrow().setGrade("925");
+        assignmentService.updateSubmission(submission, false);
+
+        assignmentService.syncSubmissionToGradebook(submission);
+        verify(gradingService).setAssignmentScoreString(groupId, siteId, 101L, "student-a", "8.00", "", null);
+        verify(gradingService).setAssignmentScoreString(groupId, siteId, 101L, "student-b", "9.25", "", null);
+        verify(gradingService).setAssignmentScoreComment(groupId, 101L, "student-a", "Feedback");
+        verify(gradingService).setAssignmentScoreComment(groupId, 101L, "student-b", "Feedback");
+
+        assignmentService.syncReleasedGradesToGradebook(assignment.getId());
+        verify(gradingService, Mockito.times(2)).setAssignmentScoreString(groupId, siteId, 101L, "student-a", "8.00", "", null);
+        verify(gradingService, Mockito.times(2)).setAssignmentScoreString(groupId, siteId, 101L, "student-b", "9.25", "", null);
+        verify(gradingService, Mockito.never()).setAssignmentScoreString(eq(otherGroupId), eq(siteId),
+                Mockito.anyLong(), anyString(), anyString(), anyString(), Mockito.isNull());
+
+        submission.setFeedbackComment(null);
+        assignmentService.updateSubmission(submission, false);
+        assignmentService.syncReleasedGradesToGradebook(assignment.getId());
+        verify(gradingService).setAssignmentScoreComment(groupId, 101L, "student-a", null);
+
+        submission.setGrade(null);
+        submission.setFeedbackComment("<p>Feedback</p>");
+        assignmentService.updateSubmission(submission, false);
+        Mockito.clearInvocations(gradingService);
+        assignmentService.syncReleasedGradesToGradebook(assignment.getId());
+        verify(gradingService).setAssignmentScoreComment(groupId, 101L, "student-a", "Feedback");
+        verify(gradingService, Mockito.never()).setAssignmentScoreString(eq(groupId), eq(siteId), eq(101L),
+                eq("student-a"), Mockito.nullable(String.class), eq(""), Mockito.isNull());
+    }
+
+    @Test
+    public void updatingAssignmentWithGradebookDecodesTheStoredTitleOnce() throws Exception {
+        Assignment assignment = createPublishableAssignment(false);
+        String storedTitle = "Cami&oacute;n &amp; &quot;quotes&quot; &amp;lt;literal&amp;gt;";
+        String plainTitle = "Camión & \"quotes\" &lt;literal&gt;";
+        assignment.setTitle(storedTitle);
+        assignment.setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
+        assignment.setMaxGradePoint(10000);
+        assignment.setScaleFactor(100);
+        when(formattedText.unEscapeHtml(storedTitle)).thenReturn(plainTitle);
+        assignmentService.updateAssignmentWithGradebook(assignment, AssignmentConstants.GRADEBOOK_INTEGRATION_ADD,
+                Map.of(assignment.getContext(), -1L), Map.of());
+        verify(gradingService).addExternalAssessment(eq(assignment.getContext()), eq(assignment.getContext()),
+                anyString(), Mockito.isNull(), eq(plainTitle), eq(100D), Mockito.any(),
+                eq(assignmentService.getToolId()), Mockito.isNull(), eq(false), Mockito.isNull(), anyString());
+        Assert.assertEquals(storedTitle, assignment.getTitle());
+    }
+
+    @Test
     public void failedGradebookCreationPreservesTheExistingAssociation() throws Exception {
         Assignment assignment = createPublishableAssignment(false);
         assignment.setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
@@ -778,6 +983,7 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, "existing-item");
         assignment.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, AssignmentConstants.GRADEBOOK_INTEGRATION_ASSOCIATE);
         assignmentService.updateAssignment(assignment);
+        when(formattedText.unEscapeHtml(assignment.getTitle())).thenReturn(assignment.getTitle());
         Mockito.doThrow(new org.sakaiproject.grading.api.ConflictingAssignmentNameException("Duplicate title"))
                 .when(gradingService).addExternalAssessment(eq(assignment.getContext()), eq(assignment.getContext()),
                         anyString(), Mockito.isNull(), eq(assignment.getTitle()), Mockito.any(), Mockito.any(),
@@ -2947,6 +3153,72 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
     }
 
     @Test
+    public void peerScoreSyncRequiresGradingPermissionAndRollsBackReviewOnFailure() throws Exception {
+        String siteId = UUID.randomUUID().toString();
+        String reviewer = "reviewer";
+        String submitter = "reviewed-student";
+        String gradebookItem = "linked-item";
+        Assignment assignment = createNewAssignment(siteId);
+        assignment.setAllowPeerAssessment(true);
+        assignment.setTypeOfGrade(Assignment.GradeType.SCORE_GRADE_TYPE);
+        assignment.setScaleFactor(100);
+        assignment.getProperties().put(AssignmentConstants.NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, AssignmentConstants.GRADEBOOK_INTEGRATION_ADD);
+        assignment.getProperties().put(AssignmentConstants.PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, gradebookItem);
+        AssignmentSubmission submission = createNewSubmission(siteId, submitter, assignment);
+        String submissionRef = AssignmentReferenceReckoner.reckoner().submission(submission).reckon().getReference();
+        String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_ACCESS_ASSIGNMENT_SUBMISSION, submissionRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_UPDATE_ASSIGNMENT, submissionRef)).thenReturn(true);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(false);
+        when(gradingService.currentUserHasGradingPerm(siteId)).thenReturn(false);
+        when(gradingService.isExternalAssignmentDefined(siteId, gradebookItem)).thenReturn(true);
+        when(sessionManager.getCurrentSessionUserId()).thenReturn(reviewer);
+
+        PeerAssessmentItem review = new PeerAssessmentItem();
+        review.setId(new AssessorSubmissionId(submission.getId(), reviewer));
+        review.setAssignmentId(assignment.getId());
+        review.setScore(800);
+        review.setSubmitted(true);
+        PeerAssessmentAttachment originalAttachment = new PeerAssessmentAttachment(submission.getId(), reviewer, "original");
+        review.setAttachmentList(List.of(originalAttachment));
+        assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW,
+                true, List.of());
+        Assert.assertEquals("800", assignmentService.getSubmission(submission.getId()).getGrade());
+        verify(gradingService, Mockito.never()).isExternalAssignmentDefined(siteId, gradebookItem);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        when(sessionManager.getCurrentSessionUserId()).thenReturn("instructor");
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(true);
+        when(gradingService.currentUserHasGradingPerm(siteId)).thenReturn(true);
+        IllegalStateException syncFailure = new IllegalStateException("Gradebook write failed");
+        Mockito.doThrow(syncFailure).doNothing().when(gradingService)
+                .updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
+        PeerAssessmentAttachment replacement = new PeerAssessmentAttachment(submission.getId(), reviewer, "replacement");
+        review.setAttachmentList(List.of(replacement));
+        review.setRemoved(true);
+        Assert.assertSame(syncFailure, Assert.assertThrows(IllegalStateException.class, () ->
+                assignmentPeerAssessmentService.savePeerAssessmentItem(review, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW,
+                        true, List.of(originalAttachment))));
+
+        PeerAssessmentItem savedReview = assignmentPeerAssessmentService.getPeerAssessmentItem(submission.getId(), reviewer);
+        Assert.assertFalse(savedReview.getRemoved());
+        Assert.assertNotNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "original"));
+        Assert.assertNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "replacement"));
+        Assert.assertEquals("800", assignmentService.getSubmission(submission.getId()).getGrade());
+
+        savedReview.setRemoved(true);
+        savedReview.setAttachmentList(List.of(new PeerAssessmentAttachment(submission.getId(), reviewer, "replacement")));
+        assignmentPeerAssessmentService.savePeerAssessmentItem(savedReview, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW,
+                true, List.of(originalAttachment));
+        Assert.assertNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "original"));
+        Assert.assertNotNull(assignmentPeerAssessmentService.getPeerAssessmentAttachment(submission.getId(), reviewer, "replacement"));
+        Assert.assertTrue(assignmentPeerAssessmentService.getPeerAssessmentItem(submission.getId(), reviewer).getRemoved());
+        Assert.assertNull(assignmentService.getSubmission(submission.getId()).getGrade());
+        verify(gradingService, Mockito.times(2)).updateExternalAssessmentScore(siteId, siteId, gradebookItem, submitter, "");
+    }
+
+    @Test
     public void peerFeedbackWithoutScoreIsCommented() throws Exception {
         String context = UUID.randomUUID().toString();
         Assignment assignment = createNewAssignment(context);
@@ -4321,6 +4593,89 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         }
     }
 
+    @Test
+    public void getSelectedGroupUsers() throws Exception {
+        String context = UUID.randomUUID().toString();
+        String siteRef = "/site/" + context;
+        String graderId = UUID.randomUUID().toString();
+        Assignment assignment = createNewAssignment(context);
+        String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
+        when(sessionManager.getCurrentSessionUserId()).thenReturn(graderId);
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION, assignmentRef)).thenReturn(true);
+
+        String id1 = UUID.randomUUID().toString();
+        String id2 = UUID.randomUUID().toString();
+        String id3 = UUID.randomUUID().toString();
+        String id4 = UUID.randomUUID().toString();
+        User u1 = when(mock(User.class).getId()).thenReturn(id1).getMock();
+        User u2 = when(mock(User.class).getId()).thenReturn(id2).getMock();
+        User u3 = when(mock(User.class).getId()).thenReturn(id3).getMock();
+        User u4 = when(mock(User.class).getId()).thenReturn(id4).getMock();
+        for (User u : List.of(u1, u2, u3, u4)) {
+            when(userDirectoryService.getUser(u.getId())).thenReturn(u);
+        }
+
+        when(userDirectoryService.getUser("missing-user")).thenThrow(new UserNotDefinedException("missing-user"));
+        List<User> allowed = List.of(u1, u2, u3); // u4 may not submit
+
+        String groupRefA = siteRef + "/group/a";
+        String groupRefB = siteRef + "/group/b";
+        String groupRefGhosts = siteRef + "/group/ghosts";
+        String groupRefDeleted = siteRef + "/group/deleted";
+        Group groupA = when(mock(Group.class).getReference()).thenReturn(groupRefA).getMock();
+        Group groupB = when(mock(Group.class).getReference()).thenReturn(groupRefB).getMock();
+        Group ghosts = when(mock(Group.class).getReference()).thenReturn(groupRefGhosts).getMock();
+        Group deleted = when(mock(Group.class).getReference()).thenReturn(groupRefDeleted).getMock();
+        when(groupA.getId()).thenReturn("a");
+        when(groupB.getId()).thenReturn("b");
+
+        // realm members; LinkedHashSet keeps the returned user order predictable
+        AuthzGroup siteRealm = when(mock(AuthzGroup.class).getUsers()).thenReturn(new LinkedHashSet<>(List.of(id1, id2, id3, id4))).getMock();
+        AuthzGroup realmA = when(mock(AuthzGroup.class).getUsers()).thenReturn(new LinkedHashSet<>(List.of(id1, id2))).getMock();
+        AuthzGroup realmB = when(mock(AuthzGroup.class).getUsers()).thenReturn(new LinkedHashSet<>(List.of(id2, id3))).getMock();
+        AuthzGroup realmGhosts = when(mock(AuthzGroup.class).getUsers()).thenReturn(new LinkedHashSet<>(List.of(id1, "missing-user"))).getMock();
+        when(authzGroupService.getAuthzGroup(siteRef)).thenReturn(siteRealm);
+        when(authzGroupService.getAuthzGroup(groupRefA)).thenReturn(realmA);
+        when(authzGroupService.getAuthzGroup(groupRefB)).thenReturn(realmB);
+        when(authzGroupService.getAuthzGroup(groupRefGhosts)).thenReturn(realmGhosts);
+        when(authzGroupService.getAuthzGroup(groupRefDeleted)).thenThrow(new GroupNotDefinedException(groupRefDeleted));
+
+        Site site = mock(Site.class);
+        when(site.getReference()).thenReturn(siteRef);
+        when(site.getGroups()).thenReturn(List.of(groupA, groupB, ghosts, deleted));
+        when(siteService.siteReference(context)).thenReturn(siteRef);
+        when(siteService.getSite(context)).thenReturn(site);
+
+        // blank selection
+        Assert.assertTrue(assignmentService.getSelectedGroupUsers(null, assignment, allowed).isEmpty());
+        Assert.assertTrue(assignmentService.getSelectedGroupUsers(" ", assignment, allowed).isEmpty());
+
+        // all, without asn.all.groups: union of gradeable groups, u2 (in both) appears once
+        when(authzGroupService.getAuthzGroupsIsAllowed(eq(graderId), eq(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION), anyCollection())).thenReturn(Set.of(groupRefA, groupRefB));
+        List<User> users = assignmentService.getSelectedGroupUsers(AssignmentConstants.ALL, assignment, allowed);
+        Assert.assertEquals(3, users.size());
+        Assert.assertEquals(Set.of(u1, u2, u3), new HashSet<>(users));
+
+        // undefined users and deleted groups are skipped
+        when(authzGroupService.getAuthzGroupsIsAllowed(eq(graderId), eq(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION), anyCollection())).thenReturn(Set.of(groupRefGhosts, groupRefDeleted));
+        Assert.assertEquals(List.of(u1), assignmentService.getSelectedGroupUsers(AssignmentConstants.ALL, assignment, allowed));
+
+        // single group by reference or id: only that group, and only if gradeable
+        when(authzGroupService.getAuthzGroupsIsAllowed(eq(graderId), eq(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION), anyCollection())).thenReturn(Set.of(groupRefA));
+        Assert.assertEquals(List.of(u1, u2), assignmentService.getSelectedGroupUsers(groupRefA, assignment, allowed));
+        Assert.assertEquals(List.of(u1, u2), assignmentService.getSelectedGroupUsers("a", assignment, allowed));
+        // group B is in the site but not gradeable; unknown reference matches nothing
+        Assert.assertTrue(assignmentService.getSelectedGroupUsers(groupRefB, assignment, allowed).isEmpty());
+        Assert.assertTrue(assignmentService.getSelectedGroupUsers("b", assignment, allowed).isEmpty());
+        Assert.assertTrue(assignmentService.getSelectedGroupUsers(siteRef + "/group/none", assignment, allowed).isEmpty());
+
+        // with asn.all.groups: all uses site members, a single group is still just that group
+        when(authzGroupService.getAuthzGroupsIsAllowed(eq(graderId), eq(AssignmentServiceConstants.SECURE_GRADE_ASSIGNMENT_SUBMISSION), anyCollection())).thenReturn(Set.of(groupRefA));
+        when(securityService.unlock(AssignmentServiceConstants.SECURE_ALL_GROUPS, siteRef)).thenReturn(true);
+        Assert.assertEquals(List.of(u1, u2, u3), assignmentService.getSelectedGroupUsers(AssignmentConstants.ALL, assignment, allowed));
+        Assert.assertEquals(List.of(u1, u2), assignmentService.getSelectedGroupUsers(groupRefA, assignment, allowed));
+    }
+
     private AssignmentSubmission createNewSubmission(String context, String submitterId, Assignment assignment) throws UserNotDefinedException, IdUnusedException {
 
         if (assignment == null) {
@@ -4359,6 +4714,7 @@ public class AssignmentServiceTest extends AbstractTransactionalJUnit4SpringCont
         // configure mock group objects
         Site site = mock(Site.class);
         Group group = mock(Group.class);
+        when(group.getId()).thenReturn(groupSubmitter);
         when(group.getReference()).thenReturn(groupRef);
         when(group.getProperties()).thenReturn(new BaseResourceProperties());
         Collection<Group> groups = new HashSet<>();

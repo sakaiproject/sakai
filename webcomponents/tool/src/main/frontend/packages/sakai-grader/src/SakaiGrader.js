@@ -863,12 +863,19 @@ export class SakaiGrader extends graderRenderingMixin(gradableDataMixin(SakaiEle
     e.preventDefault();
 
     if (confirm(this._i18n.confirm_remove_attachment)) {
-      const ref = e.target.dataset.ref;
-      fetch(`/direct/assignment/removeFeedbackAttachment?gradableId=${this.gradableId}&submissionId=${this._submission.id}&ref=${encodeURIComponent(ref)}`)
+      const ref = e.currentTarget.dataset.ref;
+      const submission = this._submission;
+      const params = new URLSearchParams({ submissionId: submission.id, ref });
+      fetch(`/direct/assignment/${encodeURIComponent(submission.id)}/removeFeedbackAttachment?${params}`, { method: "DELETE" })
       .then(r => {
 
-        if (r.status === 200) {
-          this._submission.feedbackAttachments.splice(this._submission.feedbackAttachments.findIndex(fa => fa.ref === ref), 1);
+        if (r.ok) {
+          const keepAttachment = attachment => attachment.ref !== ref;
+          submission.feedbackAttachments = submission.feedbackAttachments.filter(keepAttachment);
+          const original = this.originalSubmissions.find(s => s.id === submission.id);
+          if (original !== submission && original?.feedbackAttachments) {
+            original.feedbackAttachments = original.feedbackAttachments.filter(keepAttachment);
+          }
           this.requestUpdate();
         }
       })

@@ -78,6 +78,72 @@ class GradebookTest extends SakaiUiTestBase {
     }
 
     @Test
+    @Order(10)
+    void canSwitchBetweenDropAndKeepRulesInOneEdit() {
+        sakai.login("instructor1");
+        page.navigate(sakai.createFreshCourse("instructor1", List.of("sakai\\.gradebookng")));
+        sakai.toolClick("Gradebook");
+        page.locator(".navIntraTool a").filter(new Locator.FilterOptions().setHasText("Settings")).first().click();
+
+        ElementHandle categoriesPanel = page.locator("#settingsCategories").elementHandle();
+        page.locator(".accordion button").filter(new Locator.FilterOptions().setHasText("Categories")).first().click();
+        page.waitForFunction("panel => !panel.isConnected", categoriesPanel);
+        categoriesPanel.dispose();
+        page.getByLabel("Categories only", new Page.GetByLabelOptions().setExact(true)).check();
+
+        Locator category = page.locator(".gb-category-row").first();
+        Locator dropHighest = category.locator(".gb-category-drophighest input");
+        Locator dropLowest = category.locator(".gb-category-droplowest input");
+        Locator keepHighest = category.locator(".gb-category-keephighest input");
+        for (String rule : List.of("Drop highest", "Drop lowest", "Keep highest")) {
+            ElementHandle row = category.elementHandle();
+            page.getByLabel(rule, new Page.GetByLabelOptions().setExact(true)).check();
+            page.waitForFunction("row => !row.isConnected", row);
+            row.dispose();
+        }
+
+        category.locator("input[name$='name']").fill("Quizzes");
+        dropHighest.fill("-1");
+        page.waitForResponse(response -> response.url().contains("categoryDropHighest") && response.ok(),
+                () -> dropHighest.press("Tab"));
+        dropLowest.fill("1");
+        page.waitForResponse(response -> response.url().contains("categoryDropLowest") && response.ok(),
+                () -> dropLowest.press("Tab"));
+
+        assertThat(keepHighest).isEditable();
+        keepHighest.fill("3");
+        keepHighest.press("Tab");
+        assertThat(dropHighest).hasValue("0");
+        assertThat(dropLowest).hasValue("0");
+        assertThat(keepHighest).hasValue("3");
+
+        dropLowest.fill("1");
+        dropLowest.press("Tab");
+        assertThat(keepHighest).hasValue("0");
+        assertThat(dropLowest).hasValue("1");
+
+        dropHighest.fill("invalid");
+        page.waitForResponse(response -> response.url().contains("categoryDropHighest") && response.ok(),
+                () -> dropHighest.press("Tab"));
+        assertThat(dropHighest).hasValue("invalid");
+        keepHighest.fill("3");
+        keepHighest.press("Tab");
+        assertThat(dropHighest).hasValue("0");
+        assertThat(dropLowest).hasValue("0");
+
+        // Submit conflicting values without the field-change requests clearing either rule.
+        dropLowest.evaluate("field => field.value = '1'");
+        page.locator(".act button.active").first().click();
+        assertThat(page.getByText("The combination of drop highest, drop lowest and keep highest was invalid.",
+                new Page.GetByTextOptions().setExact(true))).isVisible();
+
+        keepHighest.evaluate("field => field.value = '0'");
+        page.locator(".act button.active").first().click();
+        assertThat(page.getByText("The settings were successfully updated", new Page.GetByTextOptions().setExact(true))).isVisible();
+        assertThat(dropLowest).hasValue("1");
+    }
+
+    @Test
     @Order(3)
     void canCreateGradebookItems() throws Exception {
         sakai.login("instructor1");
@@ -147,10 +213,14 @@ class GradebookTest extends SakaiUiTestBase {
                 assertTrue((Boolean) dialog.evaluate("element => { "
                     + "const navigation = element.querySelector('.gb-summary-previous-student').getBoundingClientRect(); "
                     + "const done = element.querySelector('.gb-summary-close').getBoundingClientRect(); "
+                    + "return done.top - navigation.bottom >= 8; }"),
+                    "Student navigation and Done should have space between them at width " + width);
+                assertTrue((Boolean) dialog.evaluate("element => { "
+                    + "const content = element.querySelector('.gb-grade-summary-content').getBoundingClientRect(); "
                     + "const print = element.querySelector('.gb-summary-print').getBoundingClientRect(); "
-                    + "return done.top - navigation.bottom >= 8 "
-                    + "&& (print.left - done.right >= 6 || print.top - done.bottom >= 6); }"),
-                    "Student navigation and footer actions should have space between them at width " + width);
+                    + "const tabs = element.querySelector('.tabpanel').getBoundingClientRect(); "
+                    + "return print.bottom <= tabs.top + 2 && Math.abs(print.right - content.right) <= 2; }"),
+                    "Print should be above the tabs and aligned to the right at width " + width);
             }
         }
         dialog.locator(".gb-summary-close").click();
@@ -233,9 +303,9 @@ class GradebookTest extends SakaiUiTestBase {
         page.locator(".gb-view-grade-summary").first().press("Enter");
         Locator summary = page.locator(".gb-modal-dialog:visible");
         assertThat(summary).isVisible();
-        // Let the modal finish its initial focus move before focusing the rubric opener.
-        assertThat(summary.getByRole(com.microsoft.playwright.options.AriaRole.TAB,
-            new Locator.GetByRoleOptions().setName("Grade Summary").setExact(true))).isFocused();
+        assertThat(summary.locator("button.gb-summary-print")).isVisible();
+        // Wait for the modal's initial focus before focusing the rubric opener.
+        assertThat(summary.locator(".gb-grade-summary-content :focus")).isVisible();
         Locator rubricLink = summary.locator("tr").filter(new Locator.FilterOptions().setHasText(itemTitle))
             .locator("sakai-rubric-student-button a");
         // Establish the opener's focus before checking that closing the preview restores it.

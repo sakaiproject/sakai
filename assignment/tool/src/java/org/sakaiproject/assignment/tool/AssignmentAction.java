@@ -3524,10 +3524,6 @@ public class AssignmentAction extends PagedResourceActionII {
                 context.put("gb_selector", GB_SELECTOR);
             }
 
-            if (state.getAttribute(EDIT_ASSIGNMENT_ID) == null) {
-                // This is a new assignment. Pick add new item to gradebook radio option.
-                state.setAttribute(NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, GRADEBOOK_INTEGRATION_ADD);
-            }
             context.put("gradebookChoice", state.getAttribute(NEW_ASSIGNMENT_ADD_TO_GRADEBOOK));
             context.put("gradebookChoice_no", GRADEBOOK_INTEGRATION_NO);
             context.put("gradebookChoice_add", GRADEBOOK_INTEGRATION_ADD);
@@ -3753,13 +3749,9 @@ public class AssignmentAction extends PagedResourceActionII {
             AssignmentConstants.SAK_PROP_ALLOW_LINK_TO_EXISTING_GB_ITEM_DFLT));
 
         if (isGradebookGroupEnabled) {
-            String gbItems = null;
-
-            if (assignment != null) {
+            String gbItems = (String) state.getAttribute(GB_SELECTOR);
+            if (gbItems == null && assignment != null) {
                 gbItems = assignment.getProperties().get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-            } else {
-                Object associateGradebook = state.getAttribute(GB_SELECTOR);
-                gbItems = associateGradebook != null ? associateGradebook.toString() : null;
             }
 
             if (gbItems != null && !gbItems.isBlank()) {
@@ -6943,9 +6935,7 @@ public class AssignmentAction extends PagedResourceActionII {
             ParameterParser params = data.getParameters();
             String submissionRef = params.getString("submissionId");
             String submissionId = null;
-            String assignmentRef = null;
             String siteId = null;
-            AssignmentSubmission submission = null;
             if(submissionRef != null){
             	submissionRef = submissionRef.endsWith("/") ? StringUtils.chop(submissionRef) : submissionRef;
             	AssignmentReferenceReckoner.AssignmentReference submissionReference = AssignmentReferenceReckoner.reckoner().reference(submissionRef).reckon();
@@ -6957,23 +6947,8 @@ public class AssignmentAction extends PagedResourceActionII {
                 PeerAssessmentItem item = assignmentPeerAssessmentService.getPeerAssessmentItem(submissionId, peerAssessor);
                 if (item != null) {
                     item.setRemoved(!item.getRemoved());
-                    assignmentPeerAssessmentService.savePeerAssessmentItem(item, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW);
-                    if (item.getScore() != null) {
-                        //item was part of the calculation, re-calculate
-                        boolean saved = assignmentPeerAssessmentService.updateScore(submissionId, peerAssessor);
-                        if (saved) {
-                        	submission = getSubmission(submissionRef, "saveReviewGradeForm", state);
-                        	Assignment a = submission.getAssignment();
-                        	if (a != null) {
-                        		assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(a).reckon().getReference();
-                                if (assignmentRef != null) {
-                                    String associateGradebookAssignment = a.getProperties().get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-                                    // update grade in gradebook
-                                    updateGradebookAssociation(state, siteId, assignmentRef, associateGradebookAssignment, submissionId, "update", a.getGroups());
-                                }
-                            }
-                        }
-                    }
+                    assignmentPeerAssessmentService.savePeerAssessmentItem(item, siteId, AssignmentConstants.EVENT_SAVE_PEER_REVIEW,
+                            item.getScore() != null);
                     state.setAttribute(GRADE_SUBMISSION_DONE, Boolean.TRUE);
                     state.setAttribute(PEER_ASSESSMENT_REMOVED_STATUS, item.getRemoved());
                     //update session state:
@@ -10483,6 +10458,7 @@ public class AssignmentAction extends PagedResourceActionII {
 
                 state.setAttribute(NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, properties.get(NEW_ASSIGNMENT_ADD_TO_GRADEBOOK));
                 state.setAttribute(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT, properties.get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT));
+                state.removeAttribute(GB_SELECTOR);
 
                 List<Reference> v = entityManager.newReferenceList();
                 a.getAttachments().forEach(f -> v.add(entityManager.newReference(f)));
@@ -11371,13 +11347,10 @@ public class AssignmentAction extends PagedResourceActionII {
                 }
             }
 
-            // add grades into Gradebook
-            String integrateWithGradebook = a.getProperties().get(NEW_ASSIGNMENT_ADD_TO_GRADEBOOK);
-            if (integrateWithGradebook != null && !integrateWithGradebook.equals(GRADEBOOK_INTEGRATION_NO)) {
-                // integrate with Gradebook
-                String associateGradebookAssignment = a.getProperties().get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-                String siteId = a.getContext();
-                updateGradebookAssociation(state, siteId, aReference, associateGradebookAssignment, null, "update", a.getGroups());
+            try {
+                assignmentService.syncReleasedGradesToGradebook(a.getId());
+            } catch (Exception e) {
+                log.warn("Could not sync released grades for assignment {} to Gradebook", a.getId(), e);
             }
         }
     }
@@ -12136,6 +12109,7 @@ public class AssignmentAction extends PagedResourceActionII {
                         submittedAttachmentRefs = (List) state.getAttribute(PEER_ATTACHMENTS);
                     }
 
+                    List<PeerAssessmentAttachment> attachmentsToRemove = new ArrayList<>();
                     boolean attachmentsChanged = false;
                     // if review was saved/submitted with attachments added
                     if (submittedAttachmentRefs != null && !submittedAttachmentRefs.isEmpty()) {
@@ -12155,22 +12129,15 @@ public class AssignmentAction extends PagedResourceActionII {
 
                         // check if there were previously saved attachments
                         if (savedAttachments != null && !savedAttachments.isEmpty()) {
-                            // Find if any previously saved attachments need to be removed from item's attachments
-                            List<PeerAssessmentAttachment> attachmentsToDelete = new ArrayList<>(savedAttachments);
-                            attachmentsToDelete.removeAll(attachmentsFromForm);
-
-                            // remove no longer needed attachments from peer review item's attachments
-                            if (!attachmentsToDelete.isEmpty()) {
-                                // remove previously saved attachments
-                                attachmentsToDelete.forEach(assignmentPeerAssessmentService::removePeerAttachment);
-                            }
+                            attachmentsToRemove.addAll(savedAttachments);
+                            attachmentsToRemove.removeAll(attachmentsFromForm);
                         }
                         item.setAttachmentList(attachmentsFromForm);
                         attachmentsChanged = true;
                     } else {
                         // no attachments added to the review so we need to clear out previously saved attachments
                         if (savedAttachments != null && !savedAttachments.isEmpty()) {
-                            savedAttachments.forEach(assignmentPeerAssessmentService::removePeerAttachment);
+                            attachmentsToRemove.addAll(savedAttachments);
                             attachmentsChanged = true;
                         }
                         item.setAttachmentList(new ArrayList<>());
@@ -12186,36 +12153,17 @@ public class AssignmentAction extends PagedResourceActionII {
                         }
                     }
                     if (("submit".equals(gradeOption) || "save".equals(gradeOption))) {
+                        boolean saveAttachments = attachmentsChanged && !preExistingAlerts;
                         if (changed && state.getAttribute(STATE_MESSAGE) == null) {
                             String event = "submit".equals(gradeOption) ? AssignmentConstants.EVENT_SUBMIT_PEER_REVIEW : AssignmentConstants.EVENT_SAVE_PEER_REVIEW;
-                            //save this in the DB
-                            assignmentPeerAssessmentService.savePeerAssessmentItem(item, assignment.getContext(), event);
-                            if (scoreChanged) {
-                                //need to re-calcuate the overall score:
-                                boolean saved = assignmentPeerAssessmentService.updateScore(submissionId, assessorUserId);
-                                if (saved) {
-                                    //we need to make sure the GB is updated correctly (or removed)
-                                    String assignmentId = (String) state.getAttribute(VIEW_ASSIGNMENT_ID);
-                                    if (assignmentId != null) {
-                                        Assignment a = getAssignment(assignmentId, "saveReviewGradeForm", state);
-                                        if (a != null) {
-                                            String aReference = AssignmentReferenceReckoner.reckoner().assignment(a).reckon().getReference();
-                                            String associateGradebookAssignment = a.getProperties().get(PROP_ASSIGNMENT_ASSOCIATE_GRADEBOOK_ASSIGNMENT);
-                                            // update grade in gradebook
-                                            String siteId = assignment.getContext();
-                                            updateGradebookAssociation(state, siteId, aReference, associateGradebookAssignment, submissionId, "update", a.getGroups());
-                                        }
-                                    }
-                                }
-                            }
+                            assignmentPeerAssessmentService.savePeerAssessmentItem(item, assignment.getContext(), event, scoreChanged,
+                                    saveAttachments ? attachmentsToRemove : null);
                             state.setAttribute(GRADE_SUBMISSION_DONE, Boolean.TRUE);
                             if ("submit".equals(gradeOption)) {
                                 state.setAttribute(GRADE_SUBMISSION_SUBMIT, Boolean.TRUE);
                             }
-                        }
-                        if (attachmentsChanged && !preExistingAlerts) {
-                            //save new attachments to the DB as long as there weren't any pre-existing alerts from prior to the form validation
-                            assignmentPeerAssessmentService.savePeerAssessmentAttachments(item);
+                        } else if (saveAttachments) {
+                            assignmentPeerAssessmentService.savePeerAssessmentAttachments(item, attachmentsToRemove);
                         }
                     }
 
@@ -12988,7 +12936,7 @@ public class AssignmentAction extends PagedResourceActionII {
         state.setAttribute(NEW_ASSIGNMENT_CHECK_ADD_INSTRUCTOR_TAGS, Boolean.FALSE);
         state.setAttribute(NEW_ASSIGNMENT_CHECK_ADD_GROUP_TAGS, Boolean.FALSE);
 
-        state.setAttribute(NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, GRADEBOOK_INTEGRATION_NO);
+        state.setAttribute(NEW_ASSIGNMENT_ADD_TO_GRADEBOOK, GRADEBOOK_INTEGRATION_ADD);
 
         state.setAttribute(NEW_ASSIGNMENT_ATTACHMENT, entityManager.newReferenceList());
 
@@ -15133,11 +15081,24 @@ public class AssignmentAction extends PagedResourceActionII {
             return;
         }
 
-        String update = StringUtils.equals("update", updateRemoveSubmission) ? updateRemoveSubmission : null;
+        if ("update".equals(updateRemoveSubmission)) {
+            try {
+                String id = submissionId.startsWith("/")
+                        ? AssignmentReferenceReckoner.reckoner().reference(submissionId).reckon().getId() : submissionId;
+                AssignmentSubmission submission = assignmentService.getSubmission(id);
+                if (submission != null) {
+                    assignmentService.syncSubmissionToGradebook(submission);
+                }
+            } catch (Exception e) {
+                log.warn("Could not sync submission {} to Gradebook", submissionId, e);
+            }
+            return;
+        }
+
         String remove = StringUtils.equals("remove", updateRemoveSubmission) ? updateRemoveSubmission : null;
 
         if (!gradingService.isGradebookGroupEnabled(siteId)) {
-            addAlerts(state, assignmentToolUtils.integrateGradebook(stateToMap(state), siteId, aReference, associateGradebookAssignment, remove, null, -1, null, submissionId, update, -1));
+            addAlerts(state, assignmentToolUtils.integrateGradebook(stateToMap(state), siteId, aReference, associateGradebookAssignment, remove, null, -1, null, submissionId, null, -1));
         } else {
             try {
                 HashSet<String> groupSet = new HashSet<>();
@@ -15160,7 +15121,7 @@ public class AssignmentAction extends PagedResourceActionII {
 
                         if (isExternalAssignmentDefined) {
                             // In this case, no further actions are required.
-                           addAlerts(state, assignmentToolUtils.integrateGradebook(stateToMap(state), gradebookUid, aReference, item, remove, null, -1, null, submissionId, update, -1));
+                           addAlerts(state, assignmentToolUtils.integrateGradebook(stateToMap(state), gradebookUid, aReference, item, remove, null, -1, null, submissionId, null, -1));
                         } else {
                             // In this case, we need to find the item in the list that matches the group being iterated.
                             try {
@@ -15170,7 +15131,7 @@ public class AssignmentAction extends PagedResourceActionII {
 
                                 if (gradebookAssignment != null && gradebookAssignment.getGradebook() != null &&
                                     gradebookAssignment.getGradebook().getUid().equals(gradebookUid)) {
-                                        addAlerts(state, assignmentToolUtils.integrateGradebook(stateToMap(state), gradebookUid, aReference, item, remove, null, -1, null, submissionId, update, -1));
+                                        addAlerts(state, assignmentToolUtils.integrateGradebook(stateToMap(state), gradebookUid, aReference, item, remove, null, -1, null, submissionId, null, -1));
                                 }
                             } catch (NumberFormatException e) {
                                 log.error("Exception trying to parse item value {} : {} ", item, e);

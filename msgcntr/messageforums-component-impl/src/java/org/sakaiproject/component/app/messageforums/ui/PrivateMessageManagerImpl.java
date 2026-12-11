@@ -809,10 +809,9 @@ public class PrivateMessageManagerImpl implements PrivateMessageManager {
 
     Root<PrivateMessageImpl> root = cq.from(PrivateMessageImpl.class);
 
+    // Filter the fetched recipients to the viewer's record in this folder.
     Join<PrivateMessageImpl, PrivateMessageRecipientImpl> recipient =
-        root.join("recipients", JoinType.LEFT);
-
-    root.fetch("recipients", JoinType.LEFT);
+        (Join<PrivateMessageImpl, PrivateMessageRecipientImpl>) root.<PrivateMessageImpl, PrivateMessageRecipientImpl>fetch("recipients", JoinType.INNER);
 
     cq.select(root).where(
         cb.equal(recipient.get("userId"), getCurrentUser()),

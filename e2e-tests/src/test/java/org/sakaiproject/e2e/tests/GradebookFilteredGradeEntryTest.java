@@ -335,7 +335,7 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
     private String openGradebookWithNewItem(String titlePrefix) {
         page.onPageError(pageErrors::add);
         sakai.login("instructor1");
-        String siteUrl = sakai.createCourse("instructor1", List.of("sakai.gradebookng"));
+        String siteUrl = sakai.createFreshCourse("instructor1", List.of("sakai.gradebookng"));
         page.navigate(siteUrl);
         sakai.toolClick("Gradebook");
         assertThat(page.locator(".gb-view-grade-summary").nth(1)).isVisible();
@@ -356,9 +356,10 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
         assertThat(column).isVisible();
         String assignmentId = column.getAttribute("data-assignment-id");
 
-        // A new item selects its first cell; wait for that, and for the portal's
-        // post-load focus move, before touching the table
+        // A new item selects its first cell after the editor closes.
         assertThat(assignmentCells(assignmentId).first()).hasClass(RANGE_SELECTED);
+        // Creating the item navigates to a new page. Let the portal's 50 ms
+        // post-load focus reset finish before sending keyboard input to the grid.
         page.waitForLoadState(LoadState.LOAD);
         page.waitForTimeout(100);
         return assignmentId;

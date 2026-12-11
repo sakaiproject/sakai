@@ -48,6 +48,7 @@
         class="org.sakaiproject.tool.assessment.services.PersistenceService">
      
      <property name="persistenceHelper" ref="persistenceHelper"/>
+     <property name="transactionManager" ref="org.sakaiproject.springframework.orm.hibernate.GlobalTransactionManager"/>
      <property name="typeFacadeQueries"> <ref bean="TypeFacadeQueries" /> </property>
      <property name="questionPoolFacadeQueries"><ref bean="QuestionPoolFacadeQueries" /> </property>
      <property name="sectionFacadeQueries"> <ref bean="SectionFacadeQueries" /> </property>
@@ -234,6 +235,7 @@
     <property name="serverConfigService" ref="org.sakaiproject.component.api.ServerConfigurationService"/>
     <property name="contentHostingService" ref="org.sakaiproject.content.api.ContentHostingService"/>
     <property name="questionPoolService" ref="org.sakaiproject.tool.assessment.shared.api.questionpool.QuestionPoolServiceAPI"/>
+    <property name="securityService" ref="org.sakaiproject.authz.api.SecurityService"/>
     <property name="siteService" ref="org.sakaiproject.site.api.SiteService"/>
     <property name="userDirectoryService" ref="org.sakaiproject.user.api.UserDirectoryService"/>
     <property name="publishedAssessmentFacadeQueries" ref="PublishedAssessmentFacadeQueries" />

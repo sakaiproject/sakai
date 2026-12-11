@@ -20,13 +20,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import com.microsoft.playwright.FileChooser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.options.SelectOption;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Disabled;
@@ -219,7 +223,7 @@ class AssignmentTest extends SakaiUiTestBase {
 
     @Test
     @Order(7)
-    void canAllowStudentToResubmit() {
+    void canRemoveFeedbackAttachmentAndAllowStudentToResubmit() {
         sakai.login("instructor1");
         String siteUrl = sakai.createProject("instructor1", List.of("sakai\\.assignment\\.grades"));
         try (TestUser grader = sakai.createUser("resubmission-grader")) {
@@ -233,6 +237,7 @@ class AssignmentTest extends SakaiUiTestBase {
             page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
             sakai.typeCkEditor("Assignment.view_submission_text", "<p>Work to resubmit.</p>");
             page.locator("#confirm").click();
+            assertThat(page.getByText("No attachments yet", new Page.GetByTextOptions().setExact(true))).isVisible();
             page.locator("#post").click();
             assertThat(page.locator("body")).containsText("Submission Confirmation");
             sakai.login(grader.username());
@@ -251,6 +256,21 @@ class AssignmentTest extends SakaiUiTestBase {
             assertEquals(200, gradable.status(), "The grader must accept an API-created assignment with a missing scale factor");
             assertThat(page.locator("sakai-grader #grader")).isVisible(
                 new LocatorAssertions.IsVisibleOptions().setTimeout(15_000));
+            FileChooser picker = page.waitForFileChooser(() -> page.locator("sakai-grader-file-picker button").click());
+            picker.setFiles(new FilePayload("feedback.txt", "text/plain", "Feedback".getBytes(StandardCharsets.UTF_8)));
+            Response save = page.waitForResponse("**/direct/assignment/setGrade.json",
+                () -> page.locator("#grader-save-button").click());
+            assertEquals(200, save.status(), "Saving feedback must accept an assignment with a missing scale factor");
+
+            Locator attachment = page.locator(".feedback-attachments-row").filter(new Locator.FilterOptions().setHasText("feedback.txt"));
+            assertThat(attachment).isVisible();
+            page.onceDialog(dialog -> dialog.accept());
+            Response removal = page.waitForResponse(Pattern.compile("/direct/assignment/[^/?]+/removeFeedbackAttachment\\?"),
+                () -> attachment.locator("button[data-ref]").click());
+            assertEquals("DELETE", removal.request().method());
+            assertTrue(removal.ok());
+            assertThat(attachment).hasCount(0);
+
             Locator resubmit = page.locator(".resubmission-checkbox input").first();
             assertThat(resubmit).isVisible();
             resubmit.check();
@@ -288,6 +308,37 @@ class AssignmentTest extends SakaiUiTestBase {
 
         goToAssignmentsList();
         assertThat(page.locator("body")).containsText(nonElectronicTitle);
+    }
+
+    @Test
+    void studentCanSubmitASingleUploadedFile() {
+        String courseUrl = ensureCourseUrl();
+        String title = "Single-file assignment " + sakai.randomId();
+        sakai.addMemberToSite(courseUrl, "student0011", "Student");
+        sakai.login("instructor1");
+        sakai.gotoPath(courseUrl);
+        sakai.toolClick("Assignments");
+        goToAssignmentsList();
+        openAddAssignmentForm();
+        page.locator("#new_assignment_title").fill(title);
+        page.locator("#subType").selectOption(new SelectOption().setLabel("Single Uploaded File only"));
+        page.locator("#gradeAssignment").uncheck();
+        fillAssignmentInstructions("<p>Upload one file.</p>");
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Post").setExact(true)).click();
+        assertThat(page.locator("#assignments-list")).isVisible();
+
+        sakai.login("student0011");
+        sakai.gotoPath(courseUrl);
+        sakai.toolClick("Assignments");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
+        assertThat(page.locator("#attachmentspanel input[type=file]")).isVisible();
+        page.getByLabel("Choose File:").setInputFiles(new FilePayload(
+            "submission.txt", "text/plain", "My submission".getBytes(StandardCharsets.UTF_8)));
+        assertThat(page.locator("#attachmentspanel").getByRole(AriaRole.LINK,
+            new Locator.GetByRoleOptions().setName("submission.txt").setExact(true))).isVisible();
+        page.locator("#confirm").click();
+        page.locator("#post").click();
+        assertThat(page.locator("body")).containsText("Submission Confirmation");
     }
 
     @Test
@@ -831,6 +882,79 @@ class AssignmentTest extends SakaiUiTestBase {
         sakai.toolClick("Gradebook");
         assertThat(page.locator(".tabulator-col[data-assignment-id]")
                 .filter(new Locator.FilterOptions().setHasText(corrected))).isVisible();
+    }
+
+    @Test
+    void postingToSharedGradebookItemKeepsSelectionAndOriginalItem() {
+        sakai.login("instructor1");
+        String course = sakai.createFreshCourse("instructor1", List.of("sakai\\.assignment\\.grades", "sakai\\.gradebookng"));
+        String original = "Original item " + sakai.randomId();
+        String linked = "Linked assignment " + sakai.randomId();
+        sakai.gotoPath(course);
+        sakai.toolClick("Assignments");
+
+        openPointAssignmentForGradebook(original, "100");
+        LocalDateTime dueDate = LocalDateTime.parse(page.locator("#duedate input[type=datetime-local]").inputValue());
+        LocalDateTime originalDueDate = dueDate.plusDays(1);
+        sakai.selectDate("#closedate", originalDueDate.plusDays(1).toString());
+        sakai.selectDate("#duedate", originalDueDate.toString());
+        page.locator("#create-gradebook-item").check();
+        page.locator("input[name=post]").click();
+        assertThat(page.locator("#assignments-list")).containsText(original);
+
+        sakai.toolClick("Gradebook");
+        Locator originalColumn = page.locator(".tabulator-col[data-assignment-id]")
+                .filter(new Locator.FilterOptions().setHasText(original));
+        assertThat(originalColumn).isVisible();
+        String itemId = originalColumn.getAttribute("data-assignment-id");
+        Locator gradebookDueDate = originalColumn.locator(".gb-due-date span");
+        assertThat(gradebookDueDate).hasText(Pattern.compile("\\S"));
+        String originalGradebookDueDate = gradebookDueDate.innerText().strip();
+
+        sakai.toolClick("Assignments");
+        openPointAssignmentForGradebook(linked, "50");
+        LocalDateTime linkedDueDate = originalDueDate.plusDays(3);
+        sakai.selectDate("#closedate", linkedDueDate.plusDays(1).toString());
+        sakai.selectDate("#duedate", linkedDueDate.toString());
+        page.locator("#associate-gradebook-item").check();
+        Locator items = page.locator("#gradebookItemSelect");
+        String selected = items.locator("option").filter(new Locator.FilterOptions().setHasText(original))
+                .getAttribute("value");
+        items.selectOption(selected);
+        page.locator("input[name=post]").click();
+
+        assertThat(page.locator("body")).containsText("scores might be overwritten");
+        assertThat(page.locator("#associate-gradebook-item")).isChecked();
+        assertThat(items).hasValue(selected);
+        page.locator("input[name=post]").click();
+        assertThat(page.locator("#assignments-list")).containsText(linked);
+
+        com.microsoft.playwright.APIResponse response = page.request().get(
+                "/direct/assignment/site/" + sakai.siteIdFromUrl(course) + ".json");
+        assertTrue(response.ok());
+        com.google.gson.JsonArray assignments = com.google.gson.JsonParser.parseString(response.text())
+                .getAsJsonObject().getAsJsonArray("assignment_collection");
+        assertEquals(2, assignments.size());
+        for (com.google.gson.JsonElement assignment : assignments) {
+            assertEquals(itemId, assignment.getAsJsonObject().get("gradebookItemId").getAsString());
+        }
+
+        sakai.toolClick("Gradebook");
+        assertThat(originalColumn).isVisible();
+        assertThat(originalColumn).hasAttribute("data-assignment-id", itemId);
+        assertThat(gradebookDueDate).hasText(originalGradebookDueDate);
+        assertThat(originalColumn.locator(".gb-total-points")).hasText(Pattern.compile("\\s*100(?:\\.0+)?\\s*"));
+        assertThat(page.locator(".tabulator-col[data-assignment-id]")
+                .filter(new Locator.FilterOptions().setHasText(linked))).hasCount(0);
+    }
+
+    private void openPointAssignmentForGradebook(String title, String points) {
+        openAddAssignmentForm();
+        page.locator("#new_assignment_title").fill(title);
+        page.locator("#gradeAssignment").check();
+        page.locator("#new_assignment_grade_points").fill(points);
+        sakai.typeCkEditor("new_assignment_instructions", "<p>Shared Gradebook association.</p>");
+        page.locator("#new_assignment_send_to_gradebook").check();
     }
 
 }
