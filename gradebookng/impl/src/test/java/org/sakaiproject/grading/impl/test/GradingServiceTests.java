@@ -1078,6 +1078,22 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     }
 
     @Test
+    public void findViewableItemRejectsPartialPaths() {
+
+        createGradebook();
+        String externalId = "/assignment/a/xyz/essay";
+        String reference = "/assignments/xyz/reference";
+        gradingService.addExternalAssessment(siteId, siteId, externalId, null, "Essay", 10D, null, "assignments", null, false, null, reference);
+
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, externalId).isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, reference).isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "essay").isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "reference").isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "xyz/essay").isEmpty());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "xyz/reference").isEmpty());
+    }
+
+    @Test
     public void findViewableItemUsesGroupMembershipForStudentsAndSectionGraders() throws Exception {
 
         siteId = "item-lookup-group-site";

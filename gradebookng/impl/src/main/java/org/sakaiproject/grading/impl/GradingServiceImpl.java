@@ -1539,11 +1539,15 @@ public class GradingServiceImpl implements GradingService {
             .flatMap(gradebookUid -> getViewableAssignmentsForCurrentUser(gradebookUid, siteId, SortType.SORT_BY_NONE).stream())
             .toList();
 
-        // an exact match wins, then the last path segment, as assignments use a full reference as their external id
+        Optional<Assignment> exactMatch = findItem(items, item -> externalId.equals(item.getExternalId()))
+            .or(() -> findItem(items, item -> externalId.equals(item.getReference())));
+        if (exactMatch.isPresent() || externalId.contains("/")) {
+            return exactMatch;
+        }
+
         String tail = "/" + externalId;
-        return findItem(items, item -> externalId.equals(item.getExternalId()))
-            .or(() -> findItem(items, item -> externalId.equals(item.getReference())))
-            .or(() -> findItem(items, item -> StringUtils.endsWith(item.getExternalId(), tail) || StringUtils.endsWith(item.getReference(), tail)));
+        return findItem(items, item -> StringUtils.endsWith(item.getExternalId(), tail)
+            || StringUtils.endsWith(item.getReference(), tail));
     }
 
     private List<String> getViewableGradebookUids(String siteId) {
