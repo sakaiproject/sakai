@@ -7,6 +7,10 @@ ARG repository=https://github.com/sakaiproject/sakai.git
 ENV MAVEN_OPTS="-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
 ENV JAVA_OPTS="-XX:ReservedCodeCacheSize=512m"
 COPY maven/settings.xml /usr/share/maven/conf/settings.xml
+# Official Node.js 26 Linux binaries require libatomic.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
 RUN mkdir /deploy
 WORKDIR /deploy
 
