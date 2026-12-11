@@ -59,6 +59,7 @@ import org.tsugi.util.Base64DoubleUrlEncodeSafe;
 import static org.tsugi.lti.LTIUtil.getObject;
 import static org.tsugi.lti.LTIUtil.getString;
 
+import org.sakaiproject.grading.api.AssessmentInUseException;
 import org.sakaiproject.grading.api.Assignment;
 import org.sakaiproject.lti.util.SakaiLTIUtil;
 import org.sakaiproject.cheftool.Context;
@@ -1955,7 +1956,12 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 			SakaiLineItem sakaiLineItem = (SakaiLineItem) state.getAttribute(STATE_LINE_ITEM);
 			state.removeAttribute(STATE_LINE_ITEM);
 			Long toolKey = Long.valueOf(toolId);
-			handleLineItem(state, sakaiLineItem, toolKey, content);
+			String lineItemFailure = handleLineItem(state, sakaiLineItem, toolKey, content);
+			if (lineItemFailure != null) {
+				addAlert(state, lineItemFailure);
+				switchPanel(state, "Error");
+				return;
+			}
 
 			//Append the LTI item description to the URL so Lessons can use it.
 			String ltiToolDescription = reqProps.getProperty(LTIService.LTI_DESCRIPTION);
@@ -2024,9 +2030,11 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 	// In Sakai-21 when producing a content item for assignments, we will let
 	// assignments finish this job.  This logic is for Sakai-20 and Sakai-19 and for
 	// non-assignments content items in Sakai-21 and later
-	private void handleLineItem(SessionState state, SakaiLineItem sakaiLineItem, Long toolKey, Map<String, Object> content)
+	private String handleLineItem(SessionState state, SakaiLineItem sakaiLineItem, Long toolKey, Map<String, Object> content)
 	{
-		if ( sakaiLineItem == null ) return;
+		if (sakaiLineItem == null) {
+			return null;
+		}
 
 		// When we are doing an implicit line item creation, the title is the key
 		// for gradebook column lookup
@@ -2040,9 +2048,12 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 			if ( assn == null ) {
 				log.warn("Could not create gradebook column while processing LineItem");
 			}
+		} catch (AssessmentInUseException e) {
+			return rb.getFormattedMessage("error.contentitem.rubric.conflict", ltiToolTitle);
 		} catch (Exception e) { // Probably a duplicate title
 			log.warn("Could not create gradebook column while processing LineItem");
 		}
+		return null;
 	}
 
 	// This is where we receive the Response from the external ContentItem / DeepLink
@@ -2455,7 +2466,6 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 					failures.add(rb.getString("error.contentitem.content.launch"));
 					continue;
 				}
-				contentKey = insertedContentKey;
 				item.put("launch", contentUrl);
 
 				JSONObject lineItem = getObject(item, DeepLinkResponse.LINEITEM);
@@ -2469,13 +2479,18 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 						if ( FLOW_PARAMETER_ASSIGNMENT.equals(flow) ) {
 							state.setAttribute(STATE_LINE_ITEM, sakaiLineItem);
 						} else {
-							handleLineItem(state, sakaiLineItem, toolKey, content);
+							String lineItemFailure = handleLineItem(state, sakaiLineItem, toolKey, content);
+							if (lineItemFailure != null) {
+								failures.add(lineItemFailure);
+								continue;
+							}
 						}
 					} catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
 						log.warn("Could not parse input as SakaiLineItem {}",lineItemStr);
 					}
 				}
 
+				contentKey = insertedContentKey;
 				item.put("content_key", contentKey);
 				item.put("content_newpage", reqProps.getProperty(LTIService.LTI_NEWPAGE));
 				item.put("tool_key", toolKey);
@@ -2555,7 +2570,6 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 					failures.add(rb.getString("error.contentitem.content.launch"));
 					continue;
 				}
-				contentKey = insertedContentKey;
 				item.put("launch", contentUrl);
 
 				// Extract the lineItem material
@@ -2571,13 +2585,18 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 						if ( FLOW_PARAMETER_ASSIGNMENT.equals(flow) ) {
 							state.setAttribute(STATE_LINE_ITEM, sakaiLineItem);
 						} else {
-							handleLineItem(state, sakaiLineItem, toolKey, content);
+							String lineItemFailure = handleLineItem(state, sakaiLineItem, toolKey, content);
+							if (lineItemFailure != null) {
+								failures.add(lineItemFailure);
+								continue;
+							}
 						}
 					} catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
 						log.warn("Could not parse input as SakaiLineItem {}",lineItemStr);
 					}
 				}
 
+				contentKey = insertedContentKey;
 				item.put("content_key", contentKey);
 				item.put("content_newpage", reqProps.getProperty(LTIService.LTI_NEWPAGE));
 				item.put("tool_key", toolKey);
@@ -2594,7 +2613,7 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 			if  (contentKey == null ) {
 				log.warn("Deep Link response did not contain a usable LTI resource link for Lessons, toolKey={} siteId={}",
 					toolKey, getSiteId(state));
-				addAlert(state, rb.getString("error.deeplink.no.ltilink"));
+				addAlert(state, failures.isEmpty() ? rb.getString("error.deeplink.no.ltilink") : String.join(" ", failures));
 				switchPanel(state, errorPanel);
 				return;
 			}
@@ -2867,6 +2886,8 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 		if (returnUrl == null) {
 			return "lti_content_redirect";
 		}
+		context.put("failures", state.getAttribute(STATE_CONTENT_ITEM_FAILURES));
+		state.removeAttribute(STATE_CONTENT_ITEM_FAILURES);
 		log.debug("Redirecting parent frame back to={}", returnUrl);
 		if (!returnUrl.startsWith("about:blank")) {
 			context.put("returnUrl", returnUrl);

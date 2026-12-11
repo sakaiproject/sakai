@@ -2,13 +2,28 @@
 #if ( $returnUrl || $forwardUrl )
 <div id="lti-redirect-error" class="sak-banner-error" role="alert" hidden>$tlang.getString("error.redirect")</div>
 #end
-#if ( $returnUrl ) 
+#if ( $returnUrl )
+#if ( $failures && !$failures.isEmpty() )
+<div class="sak-banner-error" role="alert">
+    <ul>
+    #foreach ($failure in $failures)
+        <li>$formattedText.escapeHtml($failure)</li>
+    #end
+    </ul>
+</div>
+<button id="lti-redirect-continue" class="btn btn-primary" type="button">$tlang.getString("gen.continue")</button>
+#end
 <span id="lti-return-url" data-url="$formattedText.escapeHtml($returnUrl, false)" hidden></span>
 <script>
 (() => {
     const returnUrl = URL.parse(document.getElementById('lti-return-url').dataset.url, window.location.href);
     if (returnUrl && (returnUrl.protocol === 'http:' || returnUrl.protocol === 'https:')) {
-        parent.location = returnUrl.href;
+        const continueButton = document.getElementById('lti-redirect-continue');
+        if (continueButton) {
+            continueButton.addEventListener('click', () => { parent.location = returnUrl.href; });
+        } else {
+            parent.location = returnUrl.href;
+        }
     } else {
         document.getElementById('lti-redirect-error').hidden = false;
     }
