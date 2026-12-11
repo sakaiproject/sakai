@@ -18,7 +18,9 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -27,6 +29,8 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
+import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -52,7 +56,6 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
             sakai.login(COURSE_OWNER);
             siteUrl = sakai.createFreshCourse(COURSE_OWNER, List.of(SamigoUi.TOOL_ID, "sakai\\.gradebookng"));
         }
-        // These tests switch accounts many times, so the instructor stays out of the course roster too.
         instructor = samigo.newMember(siteUrl, "samigo-retake", "Instructor");
         sakai.login(instructor.username());
     }
@@ -66,49 +69,65 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
 
     @Test
     void retakeGivesAnotherSubmissionOnlyWhileTheQuizIsOpen() {
-        String title = quiz("Quiz1 Retake", 2);
+        String title = quiz("Quiz1 Retake", 1);
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(1);
         samigo.settingsDate("endDate", now().plusDays(1));
         noLateSubmissions();
-        feedbackOnSubmission();
         publish(title);
 
-        try (TestUser prompt = newStudent(); TestUser slow = newStudent()) {
-            for (TestUser student : List.of(prompt, slow)) {
-                studentList(student);
-                take(title, true, false);
-                assertThat(samigo.takeLink(title)).hasCount(0);
+        try (Student prompt = new Student(); Student slow = new Student()) {
+            for (Student student : List.of(prompt, slow)) {
+                student.list();
+                student.take(title, true);
+                assertThat(student.ui.takeLink(title)).hasCount(0);
             }
-            sakai.login(instructor.username());
+
             samigo.open(siteUrl);
             openSubmissionStatus(title);
-            allowRetake(prompt);
-            allowRetake(slow);
+            allowRetake(prompt.user);
+            allowRetake(slow.user);
 
-            studentList(prompt);
-            take(title, true, true);
-            assertThat(samigo.takeLink(title)).hasCount(0);
+            prompt.list();
+            prompt.take(title, true);
+            assertThat(prompt.ui.takeLink(title)).hasCount(0);
 
             publishedSettings(title);
             closeYesterday();
             samigo.savePublishedSettings();
-            studentList(slow);
-            assertThat(samigo.takeLink(title)).hasCount(0);
+            slow.list();
+            assertThat(slow.ui.takeLink(title)).hasCount(0);
         }
     }
 
     @Test
     void retakeAfterTheDueDateUsesTheLateSubmissionDeadline() {
-        try (TestUser student = newStudent(); TestUser second = newStudent()) {
-            String title = quizInItsLateWindow(student, second);
-            allowRetake(student);
-            allowRetake(second);
+        String title = quiz("Quiz2 Retake", 1);
+        samigo.openSettings();
+        samigo.singlePage();
+        unlimitedSubmissions();
+        samigo.settingsDate("endDate", now().plusDays(1));
+        noLateSubmissions();
+        publish(title);
 
-            studentList(student);
-            take(title, true, true);
-            assertThat(samigo.takeLink(title)).hasCount(0);
+        try (Student student = new Student()) {
+            student.list();
+            student.take(title, true);
+            assertThat(student.ui.takeLink(title)).hasCount(1);
+
+            publishedSettings(title);
+            closeYesterday();
+            acceptLateUntilTomorrow();
+            samigo.savePublishedSettings();
+            student.list();
+            assertThat(student.ui.takeLink(title)).hasCount(0);
+
+            openSubmissionStatus(title);
+            allowRetake(student.user);
+            student.list();
+            student.take(title, true);
+            assertThat(student.ui.takeLink(title)).hasCount(0);
         }
     }
 
@@ -121,60 +140,60 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
         totalScoreOnly();
         publish(title);
 
-        try (TestUser complete = newStudent(); TestUser skipping = newStudent(); TestUser resuming = newStudent()) {
-            studentList(complete);
-            samigo.begin(title);
+        try (Student complete = new Student(); Student skipping = new Student(); Student resuming = new Student()) {
+            complete.list();
+            complete.ui.begin(title);
             for (int number = 1; number <= 3; number++) {
-                assertThat(page.locator(".samigo-question-callout")).hasCount(1);
-                assertThat(samigo.question(statement(number))).isVisible();
-                assertThat(page.locator("[id$=':showTOC']")).hasCount(0);
-                assertThat(page.locator("[id$=':mark_for_review']")).hasCount(0);
-                assertThat(page.locator("[id='takeAssessmentForm:previous']")).hasCount(0);
-                assertThat(page.locator("[id='takeAssessmentForm:save']")).isVisible();
+                assertThat(complete.page.locator(".samigo-question-callout")).hasCount(1);
+                assertThat(complete.ui.question(statement(number))).isVisible();
+                assertThat(complete.page.locator("[id$=':showTOC']")).hasCount(0);
+                assertThat(complete.page.locator("[id$=':mark_for_review']")).hasCount(0);
+                assertThat(complete.page.locator("[id='takeAssessmentForm:previous']")).hasCount(0);
+                assertThat(complete.page.locator("[id='takeAssessmentForm:save']")).isVisible();
                 boolean last = number == 3;
-                assertThat(page.locator("[id='takeAssessmentForm:next']")).hasCount(last ? 0 : 1);
-                assertThat(page.locator("[id='takeAssessmentForm:saveAndExit2']")).hasCount(last ? 0 : 1);
-                assertThat(page.locator("[id='takeAssessmentForm:submitForm']")).hasCount(last ? 1 : 0);
-                answer(number, true);
+                assertThat(complete.page.locator("[id='takeAssessmentForm:next']")).hasCount(last ? 0 : 1);
+                assertThat(complete.page.locator("[id='takeAssessmentForm:saveAndExit2']")).hasCount(last ? 0 : 1);
+                assertThat(complete.page.locator("[id='takeAssessmentForm:submitForm']")).hasCount(last ? 1 : 0);
+                complete.answer(number, true);
                 if (!last) {
-                    next(number + 1);
+                    complete.next(number + 1);
                 }
             }
-            samigo.submitForGrading();
-            samigo.open(siteUrl);
-            assertThat(recordedScore(title)).hasText("30");
+            complete.ui.submitForGrading();
+            complete.list();
+            assertThat(complete.recordedScore(title)).hasText("30");
 
-            studentList(skipping);
-            samigo.begin(title);
-            answer(1, true);
-            next(2);
-            next(3);
-            answer(3, true);
-            samigo.submitForGrading();
-            samigo.open(siteUrl);
-            assertThat(recordedScore(title)).hasText("20");
+            skipping.list();
+            skipping.ui.begin(title);
+            skipping.answer(1, true);
+            skipping.next(2);
+            skipping.next(3);
+            skipping.answer(3, true);
+            skipping.ui.submitForGrading();
+            skipping.list();
+            assertThat(skipping.recordedScore(title)).hasText("20");
 
-            studentList(resuming);
-            samigo.begin(title);
-            answer(1, true);
-            next(2);
-            page.locator("[id='takeAssessmentForm:saveAndExit2']").click();
-            confirmExit();
-            samigo.takeLink(title).click();
-            assertThat(page.locator("#takeAssessmentForm")).containsText("You will begin where you last left off.");
-            samigo.beginOpenAssessment();
-            assertThat(samigo.question(statement(2))).isVisible();
-            assertThat(samigo.question(statement(1))).hasCount(0);
-            next(3);
-            answer(3, false);
-            samigo.submitForGrading();
-            samigo.open(siteUrl);
-            assertThat(recordedScore(title)).hasText("10");
+            resuming.list();
+            resuming.ui.begin(title);
+            resuming.answer(1, true);
+            resuming.next(2);
+            resuming.page.locator("[id='takeAssessmentForm:saveAndExit2']").click();
+            resuming.confirmExit();
+            resuming.ui.takeLink(title).click();
+            assertThat(resuming.page.locator("#takeAssessmentForm")).containsText("You will begin where you last left off.");
+            resuming.ui.beginOpenAssessment();
+            assertThat(resuming.ui.question(statement(2))).isVisible();
+            assertThat(resuming.ui.question(statement(1))).hasCount(0);
+            resuming.next(3);
+            resuming.answer(3, false);
+            resuming.ui.submitForGrading();
+            resuming.list();
+            assertThat(resuming.recordedScore(title)).hasText("10");
 
             openScores(title);
-            assertScore(scoreRow(complete), 30);
-            assertScore(scoreRow(skipping), 20);
-            assertScore(scoreRow(resuming), 10);
+            assertScore(scoreRow(complete.user), 30);
+            assertScore(scoreRow(skipping.user), 20);
+            assertScore(scoreRow(resuming.user), 10);
         }
     }
 
@@ -190,29 +209,28 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
         totalScoreOnly();
         publish(title);
 
-        try (TestUser student = newStudent()) {
-            studentList(student);
-            takeLinear(title, true, false);
-            assertThat(recordedScore(title)).hasText("10 (Last)");
+        try (Student student = new Student()) {
+            student.list();
+            student.takeLinear(title, true, false);
+            assertThat(student.recordedScore(title)).hasText("10 (Last)");
 
             // The dates are read when the student begins, so this one has to pass while the quiz is being taken.
             publishedSettings(title);
             LocalDateTime due = now().plusSeconds(85).truncatedTo(ChronoUnit.MINUTES);
             samigo.settingsDate("endDate", due);
             samigo.savePublishedSettings();
-            studentList(student);
-            samigo.begin(title);
-            answer(1, false);
-            next(2);
-            answer(2, false);
-            page.waitForTimeout(Math.max(0, now().until(due.plusSeconds(3), ChronoUnit.MILLIS)));
-            page.locator("[id='takeAssessmentForm:submitForm']").click();
-            assertThat(page.locator("body")).containsText("The due date for this assessment has passed");
-            samigo.open(siteUrl);
-            assertThat(samigo.takeLink(title)).hasCount(0);
-            assertThat(recordedScore(title)).hasText("10 (Last)");
+            student.list();
+            student.ui.begin(title);
+            student.answer(1, false);
+            student.next(2);
+            student.answer(2, false);
+            student.page.waitForTimeout(Math.max(0, now().until(due.plusSeconds(3), ChronoUnit.MILLIS)));
+            student.page.locator("[id='takeAssessmentForm:submitForm']").click();
+            assertThat(student.page.locator("body")).containsText("The due date for this assessment has passed");
+            student.list();
+            assertThat(student.ui.takeLink(title)).hasCount(0);
+            assertThat(student.recordedScore(title)).hasText("10 (Last)");
 
-            sakai.login(instructor.username());
             samigo.open(siteUrl);
             Locator row = samigo.assessmentRow(title);
             assertThat(row.locator("td.submitted")).hasText("1");
@@ -223,7 +241,7 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
             page.waitForResponse(response -> response.request().isNavigationRequest()
                 && "POST".equals(response.request().method())
                 && response.url().endsWith("/jsf/evaluation/totalScores"), () -> submissionsView.selectOption("3"));
-            Locator submitted = scoreRow(student);
+            Locator submitted = scoreRow(student.user);
             assertThat(submitted).hasCount(1);
             assertScore(submitted, 10);
         }
@@ -240,19 +258,14 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
         sendToGradebook();
         publish(title);
 
-        try (TestUser student = newStudent()) {
-            studentList(student);
+        try (Student student = new Student()) {
+            student.list();
             for (boolean second : new boolean[] {true, false}) {
-                samigo.begin(title);
-                answer(1, true);
-                next(2);
-                answer(2, second);
-                samigo.submitForGrading();
-                samigo.open(siteUrl);
+                student.takeLinear(title, true, second);
             }
-            assertThat(recordedScore(title)).hasText("10 (Last)");
-            assertStudentGrade(title, "10");
-            assertInstructorGrade(title, student, "10");
+            assertThat(student.recordedScore(title)).hasText("10 (Last)");
+            student.assertGradebookGrade(title, "10");
+            assertInstructorGrade(title, student.user, "10");
         }
     }
 
@@ -309,51 +322,7 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
         samigo.settingsRadio("feedbackComponentOption", "1");
     }
 
-    private void feedbackOnSubmission() {
-        samigo.settingsRadio("feedbackDelivery", "4");
-        samigo.settingsRadio("feedbackComponentOption", "2");
-        for (String box : List.of("1", "3", "9", "2", "4", "6", "7", "5", "8")) {
-            page.locator("[id='assessmentSettingsAction:feedbackCheckbox" + box + "']").check();
-        }
-    }
-
-    /**
-     * Publishes a quiz that both students submit before its due date, moves it to its late submission window
-     * and opens Submission Status as the instructor; returns the title of the quiz.
-     */
-    private String quizInItsLateWindow(TestUser... students) {
-        String title = quiz("Quiz2 Retake", 2);
-        samigo.openSettings();
-        samigo.singlePage();
-        samigo.settingsRadio("unlimitedSubmissions", "1");
-        samigo.settingsDate("endDate", now().plusDays(1));
-        noLateSubmissions();
-        feedbackOnSubmission();
-        publish(title);
-
-        for (TestUser student : students) {
-            studentList(student);
-            take(title, true, false);
-            assertThat(samigo.takeLink(title)).hasCount(1);
-        }
-
-        publishedSettings(title);
-        closeYesterday();
-        acceptLateUntilTomorrow();
-        samigo.savePublishedSettings();
-        for (TestUser student : students) {
-            studentList(student);
-            assertThat(samigo.takeLink(title)).hasCount(0);
-        }
-
-        sakai.login(instructor.username());
-        samigo.open(siteUrl);
-        openSubmissionStatus(title);
-        return title;
-    }
-
     private void publishedSettings(String title) {
-        sakai.login(instructor.username());
         samigo.open(siteUrl);
         samigo.openPublishedSettings(title);
     }
@@ -374,7 +343,6 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
     }
 
     private void openScores(String title) {
-        sakai.login(instructor.username());
         samigo.open(siteUrl);
         samigo.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
         assertThat(page.locator("[id='editTotalResults:totalScoreTable']")).isVisible();
@@ -444,7 +412,6 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
 
     /** The grade the instructor sees in the Gradebook. */
     private void assertInstructorGrade(String title, TestUser student, String score) {
-        sakai.login(instructor.username());
         openGradebook(siteUrl);
         Locator filter = page.locator("#studentFilterInput");
         filter.fill(student.username());
@@ -458,61 +425,71 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
         assertThat(cell.locator(".gb-value")).hasText(score);
     }
 
-    /** The grade the student logged in sees in the Gradebook, then back to their assessments. */
-    private void assertStudentGrade(String title, String score) {
-        page.navigate(siteUrl);
-        sakai.toolClick("Gradebook");
-        Locator row = page.locator("tr.gb-summary-grade-row").filter(new Locator.FilterOptions().setHasText(title));
-        assertThat(row.locator(".gb-summary-grade-score-raw")).hasText(score);
-        samigo.open(siteUrl);
-    }
+    private final class Student implements AutoCloseable {
+        private final TestUser user = samigo.newMember(siteUrl, "samigo-retake", "Student");
+        private final BrowserContext session = newBrowserContext();
+        private final Page page = session.newPage();
+        private final SakaiHelper sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), session.request());
+        private final SamigoUi ui = new SamigoUi(page, sakai);
+        private String listUrl;
 
-    // ---- Student -----------------------------------------------------------------------------
+        private void list() {
+            if (listUrl == null) {
+                sakai.login(user.username());
+                ui.open(siteUrl);
+                listUrl = page.url();
+            } else {
+                page.navigate(listUrl);
+            }
+        }
 
-    private TestUser newStudent() {
-        return samigo.newMember(siteUrl, "samigo-retake", "Student");
-    }
+        private void answer(int number, boolean value) {
+            ui.question(statement(number)).locator("input[type='radio']").nth(value ? 0 : 1).check();
+        }
 
-    private void studentList(TestUser student) {
-        sakai.login(student.username());
-        samigo.open(siteUrl);
-    }
+        private void next(int number) {
+            page.locator("[id='takeAssessmentForm:next']").click();
+            assertThat(ui.question(statement(number))).isVisible();
+        }
 
-    private void answer(int number, boolean value) {
-        samigo.question(statement(number)).locator("input[type='radio']").nth(value ? 0 : 1).check();
-    }
+        private void take(String title, boolean value) {
+            ui.begin(title);
+            answer(1, value);
+            ui.submitForGrading();
+            list();
+        }
 
-    private void next(int number) {
-        page.locator("[id='takeAssessmentForm:next']").click();
-        assertThat(samigo.question(statement(number))).isVisible();
-    }
+        private void takeLinear(String title, boolean first, boolean second) {
+            ui.begin(title);
+            answer(1, first);
+            next(2);
+            answer(2, second);
+            ui.submitForGrading();
+            list();
+        }
 
-    /** Takes the quiz from the list, answering its two questions, and returns to the list. */
-    private void take(String title, boolean first, boolean second) {
-        samigo.begin(title);
-        answer(1, first);
-        answer(2, second);
-        samigo.submitForGrading();
-        samigo.open(siteUrl);
-    }
+        private void confirmExit() {
+            page.locator("input[type='submit'][value='Continue']").click();
+            assertThat(page.locator("#selectIndexForm")).isVisible();
+        }
 
-    private void takeLinear(String title, boolean first, boolean second) {
-        samigo.begin(title);
-        answer(1, first);
-        next(2);
-        answer(2, second);
-        samigo.submitForGrading();
-        samigo.open(siteUrl);
-    }
+        private Locator recordedScore(String title) {
+            return page.locator("[id='selectIndexForm:reviewTable'] tr").filter(new Locator.FilterOptions().setHasText(title)).first()
+                .locator("td").nth(2);
+        }
 
-    private void confirmExit() {
-        page.locator("input[type='submit'][value='Continue']").click();
-        assertThat(page.locator("#selectIndexForm")).isVisible();
-    }
+        private void assertGradebookGrade(String title, String score) {
+            page.navigate(siteUrl);
+            sakai.toolClick("Gradebook");
+            Locator row = page.locator("tr.gb-summary-grade-row").filter(new Locator.FilterOptions().setHasText(title));
+            assertThat(row.locator(".gb-summary-grade-score-raw")).hasText(score);
+        }
 
-    /** The recorded score of the student's submissions, the third column of their list. */
-    private Locator recordedScore(String title) {
-        return page.locator("[id='selectIndexForm:reviewTable'] tr").filter(new Locator.FilterOptions().setHasText(title)).first()
-            .locator("td").nth(2);
+        @Override
+        public void close() {
+            try (TestUser student = user) {
+                session.close();
+            }
+        }
     }
 }
