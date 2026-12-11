@@ -42,9 +42,12 @@ class RubricWeightsTest extends SakaiUiTestBase {
         Locator rubric = page.locator("sakai-rubric").filter(new Locator.FilterOptions()
                 .setHas(page.locator(".rubric-name").filter(new Locator.FilterOptions().setHasText(title))));
         assertThat(rubric.locator("button.draft")).hasAttribute("aria-label", "Save as Draft");
+        Locator weightedToggle = rubric.locator("button.weighted");
+        weightedToggle.focus();
         page.waitForResponse(response -> response.url().contains("/rubrics/")
                 && response.request().method().equals("PATCH") && response.status() == 200,
-                () -> rubric.locator("button.weighted").click());
+                () -> weightedToggle.press("Enter"));
+        assertThat(weightedToggle).isFocused();
         Locator weight = rubric.locator("input[data-criterion-id]").first();
         Locator save = rubric.locator("button.save-weights");
         assertThat(weight).hasValue("100");
