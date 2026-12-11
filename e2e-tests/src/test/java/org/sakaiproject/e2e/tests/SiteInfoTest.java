@@ -19,6 +19,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.LoadState;
 import java.util.List;
@@ -37,6 +38,33 @@ class SiteInfoTest extends SakaiUiTestBase {
         sakai.gotoPath(siteUrl);
         sakai.toolClick("Announcements");
         assertThat(page.locator("body")).containsText("Announcements");
+        sakai.toolClick("Site Info");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Manage Tools").setExact(true)).click();
+        assertThat(page.locator("[id='sakai.dashboard']")).not().isChecked();
+    }
+
+    @Test
+    void manualProjectDefaultsToDashboard() {
+        sakai.login("instructor1");
+        sakai.gotoPath("/portal/site/~instructor1");
+        sakai.toolClick("Worksite Setup");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Create New Site").setExact(true)).click();
+        page.locator("#project").check();
+        page.locator("#submitBuildOwn").click();
+        page.locator("#title").fill("Dashboard defaults " + sakai.randomId());
+        Locator next = page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Continue").setExact(true));
+        next.click();
+
+        Locator dashboard = page.locator("[id='sakai.dashboard']");
+        Locator overview = page.locator("[id='sakai.home']");
+        assertThat(dashboard).isChecked();
+        assertThat(overview).not().isChecked();
+
+        next.click();
+        next.click();
+        page.locator("#addSite").click();
+        page.locator("#flashNotif a[href^='/portal/site/']").click();
+        assertThat(page.locator("sakai-course-dashboard")).isVisible();
     }
 
     @Test
