@@ -97,6 +97,7 @@ import org.sakaiproject.tool.assessment.services.PersistenceService;
 import org.sakaiproject.tool.assessment.services.QuestionPoolService;
 import org.sakaiproject.tool.assessment.util.TextFormat;
 import org.sakaiproject.tool.api.ToolManager;
+import org.sakaiproject.util.Validator;
 
 /**
  * The AssessmentService calls the service locator to reach the manager on the
@@ -1329,7 +1330,19 @@ public class AssessmentService {
 
 	  }
 	  
+	public String copyDescriptionAttachments(String text, String toContext) {
+		String targetResources = ContentHostingService.COLLECTION_SITE + toContext + "/";
+		String targetDropbox = ContentHostingService.COLLECTION_DROPBOX + toContext + "/";
+		String targetAttachments = ContentHostingService.ATTACHMENTS_COLLECTION + Validator.escapeResourceName(toContext) + "/";
+		return copyContentHostingAttachments(text, toContext, resourceId -> !resourceId.startsWith(targetResources)
+				&& !resourceId.startsWith(targetDropbox) && !resourceId.startsWith(targetAttachments));
+	}
+
 	public String copyContentHostingAttachments(String text, String toContext) {
+		return copyContentHostingAttachments(text, toContext, resourceId -> true);
+	}
+
+	private String copyContentHostingAttachments(String text, String toContext, Predicate<String> shouldCopy) {
 		if (text == null) {
 			return null;
 		}
@@ -1358,6 +1371,10 @@ public class AssessmentService {
 				resourceId = URLDecoder.decode("/" + pathOnly, StandardCharsets.UTF_8).trim();
 			} catch (IllegalArgumentException e) {
 				log.warn("Unable to decode attachment path {}: {}", pathOnly, e.getMessage());
+				continue;
+			}
+
+			if (!shouldCopy.test(resourceId)) {
 				continue;
 			}
 

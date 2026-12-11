@@ -34,6 +34,7 @@ import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,8 +49,8 @@ public class AssessmentServiceTest {
         when(tool.getTitle()).thenReturn("Tests & Quizzes");
 
         String failedResource = "/attachment/source/Samigo/original/Unavailable.pdf";
-        String guideResource = "/attachment/source/Samigo/original/My Guide.pdf";
-        String guideUrl = "/access/content/attachment/source/Samigo/original/My%20Guide.pdf";
+        String guideResource = "/attachment/destination-other/Samigo/original/My Guide.pdf";
+        String guideUrl = "/access/content/attachment/destination-other/Samigo/original/My%20Guide.pdf";
         String copiedGuideUrl = "/access/content/attachment/destination/Samigo/copied/My%20Guide.pdf";
         ContentResource failed = mock(ContentResource.class);
         InputStream failedSource = mock(InputStream.class);
@@ -75,10 +76,16 @@ public class AssessmentServiceTest {
                 + "<a href=\"/access/content" + failedResource + "#page=2\">Also unavailable</a>";
         String malformedLink = "<a href='/access/content/attachment/source/bad%ZZ.pdf'>Malformed</a>";
         String missingLink = "<a href='" + guideUrl + ".old'>Old guide</a>";
+        String targetResource = "/group/destination/shared.pdf";
+        String targetAttachment = "/attachment/destination/Samigo/original/existing.pdf";
+        String targetDropbox = "/group-user/destination/user/draft.pdf";
+        String targetLinks = "<a href=\"/access/content" + targetResource + "#page=2\">Shared</a>"
+                + "<a href=\"/access/content" + targetAttachment + "\">Existing attachment</a>"
+                + "<a href=\"/access/content" + targetDropbox + "\">Draft</a>";
         String suffix = "?download=1&amp;preview=1#page=2";
-        String html = failedLinks + malformedLink + "<a href=\"" + guideUrl + suffix + "\">Guide</a>"
+        String html = targetLinks + failedLinks + malformedLink + "<a href=\"" + guideUrl + suffix + "\">Guide</a>"
                 + "<img src=\"" + guideUrl + "#figure\">" + missingLink + "<p>" + guideUrl + "</p>";
-        String expected = failedLinks + malformedLink + "<a href=\"" + copiedGuideUrl + suffix + "\">Guide</a>"
+        String expected = targetLinks + failedLinks + malformedLink + "<a href=\"" + copiedGuideUrl + suffix + "\">Guide</a>"
                 + "<img src=\"" + copiedGuideUrl + "#figure\">" + missingLink + "<p>" + guideUrl + "</p>";
 
         ComponentManager.testingMode = true;
@@ -89,7 +96,10 @@ public class AssessmentServiceTest {
         try {
             AssessmentService assessmentService = new AssessmentService(null, mock(SecurityService.class));
 
-            assertEquals(expected, assessmentService.copyContentHostingAttachments(html, "destination"));
+            assertEquals(expected, assessmentService.copyDescriptionAttachments(html, "destination"));
+            verify(contentHosting, never()).getResource(targetResource);
+            verify(contentHosting, never()).getResource(targetAttachment);
+            verify(contentHosting, never()).getResource(targetDropbox);
             verify(guide).streamContent();
             verify(guideSource).close();
             verify(failedSource).close();

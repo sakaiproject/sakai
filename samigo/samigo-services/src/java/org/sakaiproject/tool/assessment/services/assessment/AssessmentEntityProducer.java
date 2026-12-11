@@ -543,7 +543,7 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 				String assessmentDesc = assessment.getDescription();
 				if(StringUtils.isNotBlank(assessmentDesc)){
 					log.debug("before migrate assessmentDesc: {}", assessmentDesc);
-					String migratedText = service.copyContentHostingAttachments(assessmentDesc, toContext);
+					String migratedText = service.copyDescriptionAttachments(assessmentDesc, toContext);
 					assessmentDesc = linkMigrationHelper.migrateAllLinks(descriptionLinks, migratedText);
 					log.debug("after migrate assessmentDesc: {}", assessmentDesc);
 					if(!assessmentDesc.equals(assessment.getDescription())){
@@ -556,22 +556,17 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 				for (Object sectionEntry : assessmentFacade.getSectionArray()) {
 					SectionFacade section = (SectionFacade) sectionEntry;
 					String sectionDesc = section.getDescription();
-					if (StringUtils.isBlank(sectionDesc)) {
-						continue;
+					if (StringUtils.isNotBlank(sectionDesc)) {
+						log.debug("before migrate sectionDesc: {}", sectionDesc);
+						String copiedText = service.copyDescriptionAttachments(sectionDesc, toContext);
+						String migratedText = linkMigrationHelper.migrateAllLinks(descriptionLinks, copiedText);
+						log.debug("after migrate sectionDesc: {}", migratedText);
+						if (!migratedText.equals(sectionDesc)) {
+							section.setDescription(migratedText);
+							needToUpdate = true;
+						}
 					}
-					log.debug("before migrate sectionDesc: {}", sectionDesc);
-					String copiedText = service.copyContentHostingAttachments(sectionDesc, toContext);
-					String migratedText = linkMigrationHelper.migrateAllLinks(descriptionLinks, copiedText);
-					log.debug("after migrate sectionDesc: {}", migratedText);
-					if (!migratedText.equals(sectionDesc)) {
-						section.setDescription(migratedText);
-						needToUpdate = true;
-					}
-				}
 
-				List sectionList = assessment.getSectionArray();
-				for(int i = 0; i < sectionList.size(); i++){
-					SectionData section = (SectionData) sectionList.get(i);
 					List<ItemData> itemList = section.getItemArray();
 					for (ItemData item : itemList) {
 						String itemHash = item.getHash();
