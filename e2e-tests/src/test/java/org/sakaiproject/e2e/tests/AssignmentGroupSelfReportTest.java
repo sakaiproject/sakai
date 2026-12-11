@@ -40,10 +40,13 @@ class AssignmentGroupSelfReportTest extends SakaiUiTestBase {
         rubrics = new RubricsUi(page);
         sakai.login("instructor1");
         if (siteUrl == null) {
-            siteUrl = sakai.createFreshCourse("instructor1", List.of(AssignmentsUi.TOOL_ID, "sakai\\.gradebookng"));
-            rubric = "Group Self Report Rubric " + sakai.randomId();
-            assignments.open(siteUrl);
-            rubrics.createRubric(siteUrl, rubric);
+            String course = sakai.createFreshCourse("instructor1", List.of(AssignmentsUi.TOOL_ID, "sakai\\.gradebookng"));
+            String title = "Group Self Report Rubric " + sakai.randomId();
+            assignments.open(course);
+            rubrics.createRubric(course, title);
+            // Shared with the next test only once the whole setup has worked.
+            rubric = title;
+            siteUrl = course;
         }
     }
 
