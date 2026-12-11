@@ -232,8 +232,9 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             assertThat(page.locator("#editform")).containsText((SMALL_POOL_QUESTIONS - 2) + " Questions");
 
             samigo.backToPools();
-            assertThat(poolList()).containsText(Integer.toString(SMALL_POOL_QUESTIONS - 2));
-            page.locator("[id='" + samigo.poolRow("questionpool:TreeTable", IMPORTED_POOL) + ":removeCheckbox:0']").check();
+            String row = samigo.poolRow("questionpool:TreeTable", IMPORTED_POOL);
+            assertThat(page.locator("[id='" + row + ":fourthcolumn']")).hasText(Integer.toString(SMALL_POOL_QUESTIONS - 2));
+            page.locator("[id='" + row + ":removeCheckbox:0']").check();
             page.locator("[id='questionpool:Submit']").click();
             assertThat(page.locator("#removePoolForm")).containsText("ALL associated subpools and questions");
             page.locator("[id='removePoolForm:Submit']").click();

@@ -207,7 +207,6 @@ final class AssignmentsUi {
             "The steps before " + time + " took too long for the test to be meaningful");
     }
 
-    /** Sets a date picker of the form: opendate, duedate, closedate... */
     /** Saves dates that put an existing assignment past its due date. */
     void postWithPastDueDate(LocalDateTime due, LocalDateTime close) {
         date("duedate", due);
@@ -217,6 +216,7 @@ final class AssignmentsUi {
         post();
     }
 
+    /** Sets a date picker of the form: opendate, duedate, closedate... */
     void date(String picker, LocalDateTime value) {
         sakai.selectDate("#" + picker, value.format(DATE_TIME_LOCAL));
     }

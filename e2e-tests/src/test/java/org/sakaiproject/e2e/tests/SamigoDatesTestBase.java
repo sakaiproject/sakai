@@ -57,8 +57,8 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     private static final String COURSE_OWNER = "instructor1";
     private static final Path PARTS_QUIZ = Path.of("src", "test", "resources", "fixtures", "samigo-parts-quiz.zip");
     private static final String JOB = "E2E Auto Submit Assessments";
-    /** The scheduler probe result is shared by the tests in this Maven fork. */
-    private static Boolean schedulerRuns;
+    /** A successful scheduler probe is shared by the tests in this Maven fork. */
+    private static boolean schedulerRuns;
     /**
      * Set this property to true to require the scheduler tests, or false to skip them before browser setup.
      */
@@ -235,8 +235,12 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     /** Some cell of the Total Scores row holds exactly that score. */
     protected static void assertScore(Locator row, int score) {
-        assertThat(row.locator("td").filter(new Locator.FilterOptions()
-            .setHasText(Pattern.compile("^\\s*" + score + "(\\.0+)?\\s*$"))).first()).isVisible();
+        assertThat(scoreCell(row, score)).isVisible();
+    }
+
+    protected static Locator scoreCell(Locator row, int score) {
+        return row.locator("td").filter(new Locator.FilterOptions()
+            .setHasText(Pattern.compile("^\\s*" + score + "(\\.0+)?\\s*$"))).first();
     }
 
     /** The numbers of students that have submitted and that are taking the quiz, on the assessment list. */
@@ -388,7 +392,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         if (Boolean.getBoolean(SCHEDULER_EXPECTED)) {
             return;
         }
-        if (schedulerRuns == null) {
+        if (!schedulerRuns) {
             String job = JOB + " " + sakai.randomId();
             newJob(job);
             try {

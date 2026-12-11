@@ -18,6 +18,7 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.microsoft.playwright.Locator;
 import java.time.LocalDateTime;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -84,8 +85,10 @@ class SamigoDeliveryTimedTest extends SamigoDatesTestBase {
             assertThat(early.ui.takeLink(title).locator("xpath=ancestor::tr")).not().containsText("late");
             waitUntil(due.minusSeconds(20));
             early.begin(title, true, true);
+            // Leaving the attempt stops the browser from submitting on expiry.
+            early.page.navigate("about:blank");
 
-            waitUntil(due.plusSeconds(5));
+            waitUntil(due.plusSeconds(25));
             late.list();
             assertThat(late.ui.takeLink(title).locator("xpath=ancestor::tr")).containsText("late");
             late.ui.begin(title);
@@ -94,9 +97,15 @@ class SamigoDeliveryTimedTest extends SamigoDatesTestBase {
             assertSubmitted(late.page);
 
             openScores(title);
-            // The student who left is submitted by the server.
-            assertScore(scoreRow(early.user), 20);
-            assertThat(scoreRow(early.user)).containsText("LATE");
+            // The server allows a latency buffer before submitting unattended attempts.
+            Locator earlyRow = scoreRow(early.user);
+            Locator earlyScore = scoreCell(earlyRow, 20);
+            for (int check = 0; check < 30 && !earlyScore.isVisible(); check++) {
+                page.waitForTimeout(1_000);
+                page.reload();
+            }
+            assertThat(earlyScore).isVisible();
+            assertThat(earlyRow).containsText("LATE");
             assertScore(scoreRow(late.user), 10);
             assertThat(scoreRow(late.user)).containsText("LATE");
         }
