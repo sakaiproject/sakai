@@ -1,0 +1,166 @@
+/*
+ * Copyright (c) 2003-2026 The Apereo Foundation
+ *
+ * Licensed under the Educational Community License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *             http://opensource.org/licenses/ecl2
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.sakaiproject.e2e.tests;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.microsoft.playwright.APIResponse;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.RequestOptions;
+
+/** Steps with rubrics shared by the Assignments tests: the rubric, its use in an assignment and filling it in. */
+final class RubricsUi {
+
+    /**
+     * The points of the rubric {@link #createRubric} makes: Sakai's default rubric, with a first criterion
+     * of 0, 1 or 2 points and a second one of 0, 5, 10, 15 or 20 points.
+     */
+    static final int MAX_POINTS = 22;
+
+    /** What a student has to fill in of a self-report rubric before submitting. */
+    enum SelfReport {
+        ALL_CRITERIA("0"), ONE_CRITERION("1"), NOTHING("2");
+
+        private final String value;
+
+        SelfReport(String value) {
+            this.value = value;
+        }
+    }
+
+    private final Page page;
+
+    RubricsUi(Page page) {
+        this.page = page;
+    }
+
+    /** Creates Sakai's default rubric with a title, as the signed-in instructor of the site. */
+    void createRubric(String siteUrl, String title) {
+        String rubrics = "/api/sites/" + siteUrl.replaceAll(".*/site/([^/?#]+).*", "$1") + "/rubrics";
+        JsonObject rubric = json(api("POST", rubrics + "/default", null, null));
+        String path = rubrics + "/" + rubric.get("id").getAsString();
+        JsonObject op = new JsonObject();
+        op.addProperty("op", "replace");
+        op.addProperty("path", "/title");
+        op.addProperty("value", title);
+        JsonArray patch = new JsonArray();
+        patch.add(op);
+        // Changes are guarded by the rubric's version, sent as If-Match like the Rubrics tool does.
+        api("PATCH", path, patch.toString(), rubric.get("version").getAsString());
+    }
+
+    private APIResponse api(String method, String path, String jsonPatch, String version) {
+        RequestOptions options = RequestOptions.create().setMethod(method);
+        if (version != null) {
+            options.setHeader("If-Match", "\"" + version + "\"");
+        }
+        if (jsonPatch != null) {
+            options.setHeader("Content-Type", "application/json-patch+json").setData(jsonPatch);
+        }
+        APIResponse response = page.request().fetch(path, options);
+        assertTrue(response.ok(), method + " " + path + " failed: HTTP " + response.status() + " " + response.text());
+        return response;
+    }
+
+    private static JsonObject json(APIResponse response) {
+        return JsonParser.parseString(response.text()).getAsJsonObject();
+    }
+
+    /** In the assignment form, grades the assignment with a rubric of the site. */
+    void useRubric(String title) {
+        page.locator("input[name='rbcs-associate'][value='1']").first().check();
+        Locator list = page.locator("select[name='rbcs-rubricslist']");
+        list.selectOption(list.locator("option").filter(new Locator.FilterOptions()
+            .setHasText(title)).first().getAttribute("value"));
+    }
+
+    /** In the assignment form, lets students self-report their work with the rubric. */
+    void selfReport(SelfReport required) {
+        page.locator("#rbcs-config-studentSelfReport").check();
+        page.locator("input[name='rbcs-multiple-options-config-studentSelfReportMode'][value='" + required.value + "']").check();
+    }
+
+    /** Chooses a rating of a criterion, both counted from 0, in a rubric being filled in. */
+    static void rate(Locator rubric, int criterion, int rating) {
+        Locator item = rubric.locator(".criterion-ratings").nth(criterion).locator(".rating-item").nth(rating);
+        item.click();
+        assertThat(item).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
+    }
+
+    /** The ratings chosen in a rubric. */
+    static Locator selected(Locator rubric) {
+        return rubric.locator(".rating-item.selected");
+    }
+
+    /** Checks the rating chosen for each criterion of a rubric, in order and counted from 0. */
+    static void assertRated(Locator rubric, int... ratings) {
+        for (int criterion = 0; criterion < ratings.length; criterion++) {
+            assertThat(rubric.locator(".criterion-ratings").nth(criterion).locator(".rating-item").nth(ratings[criterion]))
+                .hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
+        }
+        assertThat(selected(rubric)).hasCount(ratings.length);
+    }
+
+    /** The self-report rubric of the student's submission form. */
+    Locator selfReportForm() {
+        Locator rubric = page.locator("main#content sakai-rubric-grading");
+        assertThat(rubric.locator(".criterion-ratings").first()).isVisible();
+        return rubric;
+    }
+
+    /** The Proceed button of the student's submission form, disabled until the self-report is complete enough. */
+    Locator proceed() {
+        return page.locator("#confirm");
+    }
+
+    /**
+     * Opens the rubric preview of a row and checks the rating chosen for each criterion, or that none is
+     * chosen when no rating is given.
+     */
+    void assertPreview(Locator row, int... ratings) {
+        assertPreviewOf(row.locator("sakai-rubric-student-button").first(), ratings);
+    }
+
+    /** Like {@link #assertPreview}, for a given rubric button. */
+    void assertPreviewOf(Locator button, int... ratings) {
+        button.locator("a").first().click();
+        Locator preview = page.locator("#rubric-preview");
+        assertThat(preview).isVisible();
+        Locator rubric = preview.locator("sakai-rubric-student");
+        assertThat(rubric.locator(".criterion-ratings").first()).isVisible();
+        assertRated(rubric, ratings);
+        preview.locator(".btn-close").click();
+        assertThat(preview).isHidden();
+    }
+
+    /** Writes the comment of a criterion, counted from 0, in a rubric being filled in. */
+    void comment(Locator rubric, int criterion, String text) {
+        Locator comment = rubric.locator("sakai-rubric-grading-comment").nth(criterion);
+        comment.locator("button[data-bs-toggle='dropdown']").click();
+        // The comment is an editor that saves when it loses the focus.
+        Locator body = comment.frameLocator("iframe").locator("body");
+        assertThat(body).isVisible();
+        body.click();
+        page.keyboard().type(text);
+        comment.locator(".buttons button").click();
+        assertThat(comment.locator("i.bi-chat-fill")).isVisible();
+    }
+}

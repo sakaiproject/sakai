@@ -369,7 +369,7 @@ final class AssignmentsUi {
 
     /** The name of the student the grader shows. */
     Locator graderStudent() {
-        return page.locator("sakai-grader h2");
+        return page.locator("sakai-grader h2#grader-label");
     }
 
     /** Shows another student in the grader through its student selector. */
