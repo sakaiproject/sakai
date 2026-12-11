@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 import org.sakaiproject.e2e.tests.PeerReviewUi.Reviewer;
@@ -37,7 +38,11 @@ import org.sakaiproject.e2e.tests.PeerReviewUi.Reviewer;
 /**
  * Assignments-Rubrics-Peer Review, Self-assess regression script: "Peer Review-Individual". Each test
  * waits for a quarter of an hour, as {@link PeerReviewUi} explains.
+ *
+ * <p>Sakai assigns the reviewers with a job of the scheduler, so these tests only run against a server
+ * whose scheduler is started, when the {@code sakai.test.peerReview} system property is {@code true}.
  */
+@EnabledIfSystemProperty(named = "sakai.test.peerReview", matches = "true")
 class AssignmentPeerReviewTest extends SakaiUiTestBase {
 
     private AssignmentsUi assignments;
