@@ -74,6 +74,10 @@ each class remain sequential. To use the same parallelism locally:
 mvn -Pe2e -Dsakai.test.forks=4 test
 ```
 
+CI skips scheduler-dependent Samigo checks because its Sakai scheduler is disabled.
+To require those checks locally, run against a server with the scheduler enabled and
+pass `-Dsakai.test.samigoScheduler=true`.
+
 CI uses Ubuntu 24.04 and installs only Chromium's headless shell and its system
 dependencies. PR builds restore the shared Maven repository cache from `master`,
 independent of POM changes, operating system, and CPU architecture. Maven downloads

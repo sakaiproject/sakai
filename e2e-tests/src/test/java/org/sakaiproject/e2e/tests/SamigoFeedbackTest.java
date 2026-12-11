@@ -17,13 +17,17 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
+import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -103,19 +107,25 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     void feedbackShowsEachComponentTheInstructorTurnsOn() {
         String title = quiz("Quiz Settings 2");
         publish(title, ON_SUBMISSION, false);
-        try (TestUser student = newStudent()) {
-            takeQuiz(student, title, false, true);
+        try (TestUser student = newStudent(); BrowserContext studentContext = newBrowserContext()) {
+            Page studentPage = studentContext.newPage();
+            SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
+            SamigoUi studentSamigo = new SamigoUi(studentPage, studentSakai);
+            studentSakai.login(student.username());
+            takeQuiz(studentSamigo, title, false, true);
+            String studentListUrl = studentPage.url();
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS);
-            Locator feedback = openFeedback(student);
+            Locator feedback = openFeedback(studentPage, studentListUrl);
             assertThat(feedback).containsText(MC_TEXT);
             assertThat(feedback).not().containsText("Answer Key");
             assertThat(feedback).not().containsText(QUESTION_FEEDBACK);
             assertThat(feedback.locator(".si-check-lg, .si-remove")).hasCount(0);
-            assertScoreIsHidden(reviewRowAfterFeedback(title));
+            studentPage.navigate(studentListUrl);
+            assertScoreIsHidden(reviewRow(studentPage, title));
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER);
-            feedback = openFeedback(student);
+            feedback = openFeedback(studentPage, studentListUrl);
             assertThat(feedback).containsText("Answer Key");
             // The wrong multiple choice answer gets a cross and the right true false answer a check.
             assertThat(feedback.locator(".si-remove")).hasCount(1);
@@ -123,17 +133,17 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             assertThat(feedback).not().containsText(QUESTION_FEEDBACK);
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL);
-            feedback = openFeedback(student);
+            feedback = openFeedback(studentPage, studentListUrl);
             assertThat(feedback).containsText(QUESTION_FEEDBACK);
             assertThat(feedback).not().containsText(SELECTION_FEEDBACK);
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL);
-            feedback = openFeedback(student);
+            feedback = openFeedback(studentPage, studentListUrl);
             assertThat(feedback).containsText(SELECTION_FEEDBACK);
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS);
             commentOnSubmission(title, student);
-            feedback = openFeedback(student);
+            feedback = openFeedback(studentPage, studentListUrl);
             assertThat(feedback).containsText(GRADER_COMMENT);
             assertThat(feedback).not().containsText("10.0 / 20.0");
             // Without question scores their boxes are empty.
@@ -144,31 +154,32 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS,
                 QUESTION_SCORES);
-            feedback = openFeedback(student);
+            feedback = openFeedback(studentPage, studentListUrl);
             assertThat(feedback).containsText("10.0 / 20.0");
             // The wrong multiple choice answer and the right true false answer.
             Locator questionScores = feedback.locator("input.adjustedScore");
             assertThat(questionScores).hasCount(2);
             assertThat(questionScores.nth(0)).hasValue(Pattern.compile("^0(\\.0+)?$"));
             assertThat(questionScores.nth(1)).hasValue(Pattern.compile("^10(\\.0+)?$"));
-            assertScoreIsHidden(reviewRowAfterFeedback(title));
+            studentPage.navigate(studentListUrl);
+            assertScoreIsHidden(reviewRow(studentPage, title));
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS,
                 QUESTION_SCORES, TOTAL_SCORE);
-            studentList(student);
-            assertThat(reviewRow(title)).containsText("10 (Highest)");
-            assertThat(statisticsLink()).hasCount(0);
+            studentPage.navigate(studentListUrl);
+            assertThat(reviewRow(studentPage, title)).containsText("10 (Highest)");
+            assertThat(statisticsLink(studentPage)).hasCount(0);
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS,
                 QUESTION_SCORES, TOTAL_SCORE, STATISTICS);
-            studentList(student);
-            assertThat(statisticsLink()).hasCount(1);
+            studentPage.navigate(studentListUrl);
+            assertThat(statisticsLink(studentPage)).hasCount(1);
 
             changeFeedback(title, NO_FEEDBACK);
-            studentList(student);
-            assertThat(feedbackLink()).hasCount(0);
-            assertThat(statisticsLink()).hasCount(0);
-            assertScoreIsHidden(reviewRow(title));
+            studentPage.navigate(studentListUrl);
+            assertThat(feedbackLink(studentPage)).hasCount(0);
+            assertThat(statisticsLink(studentPage)).hasCount(0);
+            assertScoreIsHidden(reviewRow(studentPage, title));
         }
     }
 
@@ -352,7 +363,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
 
     /** Sets the feedback of a published assessment to {@code delivery} with exactly the given components. */
     private void changeFeedback(String title, String delivery, String... components) {
-        openPublishedSettings(title);
+        samigo.openPublishedSettings(title);
         page.locator("input[name='assessmentSettingsAction:feedbackDelivery'][value='" + delivery + "']").check();
         if (components.length > 0) {
             page.locator("input[name$=':feedbackComponentOption'][value='2']").check();
@@ -367,13 +378,12 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
 
     /** Leaves a comment for the student on their submission in Total Scores. */
     private void commentOnSubmission(String title, TestUser student) {
-        sakai.login(instructor.username());
-        samigo.open(siteUrl);
         samigo.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
         Locator row = page.locator("tr").filter(new Locator.FilterOptions().setHasText(student.username())).first();
         row.locator("textarea").first().fill(GRADER_COMMENT);
         samigo.clickSubmit("Update");
         assertThat(page.locator("body")).containsText("Total Scores");
+        samigo.open(siteUrl);
     }
 
     // ---- Student -----------------------------------------------------------------------------
@@ -390,31 +400,48 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     /** Takes the quiz, answering each question right or wrong, submits it and returns to the list. */
     private void takeQuiz(TestUser student, String title, boolean mcRight, boolean tfRight) {
         sakai.login(student.username());
-        samigo.open(siteUrl);
-        samigo.begin(title);
-        samigo.question(MC_TEXT).locator("input[type='radio']").nth(mcRight ? 0 : 1).check();
-        samigo.question(TF_TEXT).locator("input[type='radio']").nth(tfRight ? 0 : 1).check();
-        samigo.submitForGrading();
-        samigo.open(siteUrl);
+        takeQuiz(samigo, title, mcRight, tfRight);
+    }
+
+    private void takeQuiz(SamigoUi attempt, String title, boolean mcRight, boolean tfRight) {
+        attempt.open(siteUrl);
+        attempt.begin(title);
+        attempt.question(MC_TEXT).locator("input[type='radio']").nth(mcRight ? 0 : 1).check();
+        attempt.question(TF_TEXT).locator("input[type='radio']").nth(tfRight ? 0 : 1).check();
+        attempt.submitForGrading();
+        attempt.open(siteUrl);
     }
 
     private Locator reviewRow(String title) {
-        return page.locator("[id='selectIndexForm:reviewTable'] tr").filter(new Locator.FilterOptions().setHasText(title)).first();
+        return reviewRow(page, title);
+    }
+
+    private static Locator reviewRow(Page target, String title) {
+        return target.locator("[id='selectIndexForm:reviewTable'] tr")
+            .filter(new Locator.FilterOptions().setHasText(title)).first();
     }
 
     private Locator feedbackLink() {
-        return page.locator("[id='selectIndexForm:reviewTable'] a[title='Review Assessment']");
+        return feedbackLink(page);
+    }
+
+    private static Locator feedbackLink(Page target) {
+        return target.locator("[id='selectIndexForm:reviewTable'] a[title='Review Assessment']");
     }
 
     private Locator statisticsLink() {
-        return page.locator("[id='selectIndexForm:reviewTable'] a").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Statistics\\s*$")));
+        return statisticsLink(page);
     }
 
-    /** Opens the student's feedback page and returns its content. */
-    private Locator openFeedback(TestUser student) {
-        studentList(student);
-        feedbackLink().first().click();
-        Locator content = page.locator(".portletBody");
+    private static Locator statisticsLink(Page target) {
+        return target.locator("[id='selectIndexForm:reviewTable'] a")
+            .filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Statistics\\s*$")));
+    }
+
+    private static Locator openFeedback(Page target, String listUrl) {
+        target.navigate(listUrl);
+        feedbackLink(target).first().click();
+        Locator content = target.locator(".portletBody");
         assertThat(content).containsText(MC_TEXT);
         return content;
     }
@@ -424,9 +451,4 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         assertThat(row.locator("td").nth(2)).not().containsText(Pattern.compile("[0-9]"));
     }
 
-    /** The submission row, after going back from the feedback page. */
-    private Locator reviewRowAfterFeedback(String title) {
-        samigo.open(siteUrl);
-        return reviewRow(title);
-    }
 }

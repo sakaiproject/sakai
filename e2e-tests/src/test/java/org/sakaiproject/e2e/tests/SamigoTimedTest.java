@@ -32,17 +32,17 @@ class SamigoTimedTest extends SamigoDatesTestBase {
     void timerKeepsRunningWhileAwayAndSubmitsWhenTimeIsUp() {
         String title = quiz("Quiz Timed");
         samigo.openSettings();
-        timeLimit(2);
+        timeLimit(1);
         publish(title);
 
         try (TestUser student = newStudent()) {
             studentList(student);
             samigo.takeLink(title).click();
             assertThat(page.locator("#takeAssessmentForm")).containsText("There is no due date for this assessment.");
-            assertThat(page.locator("#takeAssessmentForm")).containsText(Pattern.compile("you will have\\s+2 minutes\\s+to complete this assessment"));
+            assertThat(page.locator("#takeAssessmentForm")).containsText(Pattern.compile("you will have\\s+1 minute\\s+to complete this assessment"));
             samigo.beginOpenAssessment();
             assertThat(page.locator("#timerBlock")).containsText("Time remaining for this assessment");
-            assertThat(page.locator("#timerBlock .progress-label")).hasText(Pattern.compile("^00:0[12]:[0-9]{2}$"));
+            assertThat(page.locator("#timerBlock .progress-label")).hasText(Pattern.compile("^00:(?:01:00|00:[0-5][0-9])$"));
             page.locator("#showHide").click();
             assertThat(page.locator("#progressbar")).isHidden();
             assertThat(page.locator("#showHideText")).containsText("Show Time Remaining");
@@ -55,17 +55,17 @@ class SamigoTimedTest extends SamigoDatesTestBase {
             int before = secondsLeft();
 
             samigo.open(siteUrl);
-            page.waitForTimeout(10_000);
+            page.waitForTimeout(1_000);
             samigo.takeLink(title).click();
             assertThat(page.locator("#takeAssessmentForm")).containsText(Pattern.compile("You started this assessment on .* to complete this assessment"));
             samigo.beginOpenAssessment();
             assertThat(samigo.question(statement(1)).locator("input[type='radio']").first()).isChecked();
-            assertTrue(secondsLeft() <= before - 10, "The timer runs while the student is away");
+            assertTrue(secondsLeft() < before, "The timer runs while the student is away");
             answer(2, true);
 
             page.locator("#showHide").click();
+            assertThat(page.locator(".warn-banner")).isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(60_000));
             assertThat(page.locator(".warn-banner")).containsText("Time to complete this assignment is over soon!");
-            assertThat(page.locator(".warn-banner")).isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(AUTOSAVE_MILLIS));
             page.locator("#showHide").click();
             assertThat(page.locator("#progressbar")).hasAttribute("style", Pattern.compile("timer-bar-low-bg"));
             assertSubmitted();

@@ -68,6 +68,14 @@ public abstract class SakaiUiTestBase {
 
     @BeforeEach
     void createContext() {
+        context = newBrowserContext();
+        page = context.newPage();
+        fixtureRequest = playwright.request().newContext(new APIRequest.NewContextOptions()
+            .setBaseURL(SakaiEnvironment.baseUrl()).setIgnoreHTTPSErrors(true).setTimeout(15_000));
+        sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), fixtureRequest);
+    }
+
+    protected BrowserContext newBrowserContext() {
         Browser activeBrowser = browser;
         if (activeBrowser == null) {
             throw new IllegalStateException("Browser is not initialized");
@@ -79,17 +87,13 @@ public abstract class SakaiUiTestBase {
             .setLocale("en-US")
             .setTimezoneId("America/New_York");
 
-        context = activeBrowser.newContext(contextOptions);
+        BrowserContext browserContext = activeBrowser.newContext(contextOptions);
         // setLocale() only affects navigator.language/Intl in the browser; Sakai negotiates
         // its UI language server-side from the Accept-Language header, so it must be set here too.
-        context.setExtraHTTPHeaders(Map.of("Accept-Language", "en-US,en;q=0.9"));
-        context.setDefaultTimeout(15_000);
-        context.setDefaultNavigationTimeout(15_000);
-
-        page = context.newPage();
-        fixtureRequest = playwright.request().newContext(new APIRequest.NewContextOptions()
-            .setBaseURL(SakaiEnvironment.baseUrl()).setIgnoreHTTPSErrors(true).setTimeout(15_000));
-        sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), fixtureRequest);
+        browserContext.setExtraHTTPHeaders(Map.of("Accept-Language", "en-US,en;q=0.9"));
+        browserContext.setDefaultTimeout(15_000);
+        browserContext.setDefaultNavigationTimeout(15_000);
+        return browserContext;
     }
 
     @AfterEach

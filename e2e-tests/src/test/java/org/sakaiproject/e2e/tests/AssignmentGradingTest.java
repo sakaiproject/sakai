@@ -17,13 +17,15 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
-import java.time.Instant;
+import com.microsoft.playwright.Page;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
 import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -56,47 +58,37 @@ class AssignmentGradingTest extends SakaiUiTestBase {
         try (SakaiHelper.TestUser drafter = assignments.newMember(siteUrl, "asn-grade-draft", "Student", "Drafter");
              SakaiHelper.TestUser writer = assignments.newMember(siteUrl, "asn-grade-text", "Student", "Writer");
              SakaiHelper.TestUser uploader = assignments.newMember(siteUrl, "asn-grade-files", "Student", "Uploader");
-             SakaiHelper.TestUser absent = assignments.newMember(siteUrl, "asn-grade-none", "Student", "Absent")) {
+             SakaiHelper.TestUser absent = assignments.newMember(siteUrl, "asn-grade-none", "Student", "Absent");
+             StudentView student = new StudentView()) {
             assignments.open(siteUrl);
             assignments.createAssignment(title, "Inline and Attachments");
 
-            sakai.login(drafter.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assignments.submissionText("<p>Unfinished draft.</p>");
-            assignments.attach(AssignmentsUi.textFile("draft.txt", "Draft notes"));
-            assignments.button("Save Draft");
+            student.openAssignment(drafter, title);
+            student.assignments.submissionText("<p>Unfinished draft.</p>");
+            student.assignments.attach(AssignmentsUi.textFile("draft.txt", "Draft notes"));
+            student.assignments.button("Save Draft");
 
-            sakai.login(writer.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assignments.submissionText("<p>Written answer.</p>");
-            assignments.proceedAndSubmit();
+            student.openAssignment(writer, title);
+            student.assignments.submissionText("<p>Written answer.</p>");
+            student.assignments.proceedAndSubmit();
 
-            sakai.login(uploader.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assignments.attach(AssignmentsUi.pdf("part1.pdf"));
-            assignments.attach(AssignmentsUi.pdf("part2.pdf"));
-            assignments.proceedAndSubmit();
+            student.openAssignment(uploader, title);
+            student.assignments.attach(AssignmentsUi.pdf("part1.pdf"));
+            student.assignments.attach(AssignmentsUi.pdf("part2.pdf"));
+            student.assignments.proceedAndSubmit();
 
-            sakai.login("instructor1");
             assignments.openTool(siteUrl, "Gradebook");
             assertThat(page.locator(".tabulator-col[data-assignment-id]")
                 .filter(new Locator.FilterOptions().setHasText(title))).hasCount(0);
 
-            // Students can still submit until the due date, so move it close enough to wait for it.
             assignments.open(siteUrl);
             assignments.assignmentAction(title, "Edit");
             assertThat(assignments.formAlert()).containsText("Assignment " + title + " has submissions.");
             assertThat(assignments.formAlert()).containsText("You are revising an assignment after the open date.");
             assignments.option("new_assignment_send_to_gradebook", true);
-            LocalDateTime due = assignments.now().plusMinutes(1);
-            Instant dueAt = assignments.instant(due);
-            assignments.date("duedate", due);
-            assignments.date("closedate", due);
-            assignments.post();
-            assignments.waitUntil(dueAt.plusSeconds(5));
+            LocalDateTime due = assignments.now().minusHours(1);
+            assignments.date("opendate", due.minusDays(1));
+            assignments.postWithPastDueDate(due, due);
 
             assignments.assignmentAction(title, "Grade");
             assertThat(assignments.submissionRow(drafter.username()).locator("td[headers='status']"))
@@ -158,20 +150,15 @@ class AssignmentGradingTest extends SakaiUiTestBase {
                     .hasCount(1);
             }
 
-            sakai.login(writer.username());
-            assignments.open(siteUrl);
-            assertThat(assignments.cell(title, "status")).containsText("Returned");
-            assignments.openAssignment(title);
-            assertThat(page.locator("main#content")).containsText("8");
-            assignments.openTool(siteUrl, "Gradebook");
-            assertThat(page.locator("main#content tr").filter(new Locator.FilterOptions().setHasText(title)))
-                .containsText(Pattern.compile("\\b8\\b"));
+            student.open(writer);
+            assertThat(student.assignments.cell(title, "status")).containsText("Returned");
+            student.assignments.openAssignment(title);
+            assertThat(student.page.locator("main#content")).containsText("8");
+            student.assertGradebookGrade(title, "8");
 
             // Releasing grades also releases feedback given without a grade.
-            sakai.login(absent.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assertThat(page.locator("main#content")).containsText("Please hand in your work.");
+            student.openAssignment(absent, title);
+            assertThat(student.page.locator("main#content")).containsText("Please hand in your work.");
         }
     }
 
@@ -224,14 +211,12 @@ class AssignmentGradingTest extends SakaiUiTestBase {
         String title = "HW3 " + sakai.randomId();
         try (SakaiHelper.TestUser high = assignments.newMember(siteUrl, "asn-def-high", "Student", "High");
              SakaiHelper.TestUser ungraded = assignments.newMember(siteUrl, "asn-def-zero", "Student", "Zero");
-             SakaiHelper.TestUser missing = assignments.newMember(siteUrl, "asn-def-missing", "Student", "Missing")) {
+             SakaiHelper.TestUser missing = assignments.newMember(siteUrl, "asn-def-missing", "Student", "Missing");
+             StudentView student = new StudentView()) {
             assignments.open(siteUrl);
             assignments.createAssignment(title);
-            submitText(high, title, "<p>Complete answer.</p>");
-            submitText(ungraded, title, "<p>Partial answer.</p>");
-
-            sakai.login("instructor1");
-            assignments.open(siteUrl);
+            student.submitText(high, title, "<p>Complete answer.</p>");
+            student.submitText(ungraded, title, "<p>Partial answer.</p>");
             assignments.assignmentAction(title, "Grade");
             assignments.openSubmission(high.username());
             assignments.graderGrade("6");
@@ -243,15 +228,9 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assertThat(assignments.submissionRow(ungraded.username()).locator("td[headers='status']")).containsText("Graded");
             assertThat(assignments.submissionRow(missing.username()).locator("td[headers='grade']")).hasText("");
             assignments.releaseGrades();
+            assertThat(assignments.submissionRow(high.username()).locator("td[headers='gradereleased'] .si-check")).hasCount(1);
+            assertThat(assignments.submissionRow(ungraded.username()).locator("td[headers='gradereleased'] .si-check")).hasCount(1);
 
-            sakai.login(high.username());
-            assertGradebookGrade(title, "6");
-            sakai.login(ungraded.username());
-            assertGradebookGrade(title, "0");
-
-            sakai.login("instructor1");
-            assignments.open(siteUrl);
-            assignments.assignmentAction(title, "Grade");
             assignments.defaultGrade("notSubmit", "0");
             Locator missingRow = assignments.submissionRow(missing.username());
             assertThat(missingRow.locator("td[headers='grade']")).containsText("0");
@@ -259,8 +238,12 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assertThat(missingRow.locator("td[headers='gradereleased'] .si-check")).hasCount(0);
             assignments.releaseGrades();
 
-            sakai.login(missing.username());
-            assertGradebookGrade(title, "0");
+            student.sakai.login(high.username());
+            student.assertGradebookGrade(title, "6");
+            student.sakai.login(ungraded.username());
+            student.assertGradebookGrade(title, "0");
+            student.sakai.login(missing.username());
+            student.assertGradebookGrade(title, "0");
         }
     }
 
@@ -344,50 +327,47 @@ class AssignmentGradingTest extends SakaiUiTestBase {
         String title = "HW Draft Test " + sakai.randomId();
         try (SakaiHelper.TestUser texter = assignments.newMember(siteUrl, "asn-dt-text", "Student", "Texter");
              SakaiHelper.TestUser uploader = assignments.newMember(siteUrl, "asn-dt-file", "Student", "Filer");
-             SakaiHelper.TestUser saver = assignments.newMember(siteUrl, "asn-dt-save", "Student", "Saver")) {
+             SakaiHelper.TestUser saver = assignments.newMember(siteUrl, "asn-dt-save", "Student", "Saver");
+             StudentView studentView = new StudentView()) {
             assignments.open(siteUrl);
             assignments.add();
             assignments.title(title);
             assignments.instructions("<p>Hand it in before the deadline.</p>");
-            LocalDateTime due = assignments.now().plusMinutes(3);
-            Instant dueAt = assignments.instant(due);
-            Instant closeAt = assignments.instant(due.plusMinutes(1));
-            assignments.date("duedate", due);
-            assignments.date("closedate", due.plusMinutes(1));
+            LocalDateTime now = assignments.now();
+            LocalDateTime due = now.minusHours(2);
+            LocalDateTime close = now.minusHours(1);
+            LocalDateTime openClose = now.plusDays(1);
+            assignments.date("opendate", now.minusDays(1));
+            assignments.date("duedate", openClose);
+            assignments.date("closedate", openClose);
             assignments.maxPoints("10");
+            assignments.assignToSite();
             assignments.post();
 
-            sakai.login(texter.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assignments.submissionText("<p>Proceeded text.</p>");
-            assignments.button("Proceed");
+            studentView.openAssignment(texter, title);
+            studentView.assignments.submissionText("<p>Proceeded text.</p>");
+            studentView.assignments.button("Proceed");
 
-            sakai.login(uploader.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assignments.attach(AssignmentsUi.textFile("proceeded.txt", "Proceeded file"));
-            assignments.button("Proceed");
+            studentView.openAssignment(uploader, title);
+            studentView.assignments.attach(AssignmentsUi.textFile("proceeded.txt", "Proceeded file"));
+            studentView.assignments.button("Proceed");
 
-            sakai.login(saver.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assignments.submissionText("<p>Saved text.</p>");
-            assignments.attach(AssignmentsUi.textFile("saved.txt", "Saved file"));
-            assignments.button("Save Draft");
-            AssignmentsUi.assertBefore(dueAt);
+            studentView.openAssignment(saver, title);
+            studentView.assignments.submissionText("<p>Saved text.</p>");
+            studentView.assignments.attach(AssignmentsUi.textFile("saved.txt", "Saved file"));
+            studentView.assignments.button("Save Draft");
 
-            sakai.login("instructor1");
-            assignments.waitUntil(dueAt.plusSeconds(5));
-            assignments.open(siteUrl);
+            assignments.assignmentAction(title, "Edit");
+            assignments.postWithPastDueDate(due, openClose);
             assignments.assignmentAction(title, "Grade");
             assignments.openSubmission(texter.username());
             Locator grader = page.locator("sakai-grader");
             assertThat(grader).containsText("Draft");
             assertThat(grader).not().containsText("Proceeded text.");
 
-            assignments.waitUntil(closeAt.plusSeconds(5));
             assignments.open(siteUrl);
+            assignments.assignmentAction(title, "Edit");
+            assignments.postWithPastDueDate(due, close);
             assignments.assignmentAction(title, "Grade");
             for (SakaiHelper.TestUser student : List.of(texter, uploader, saver)) {
                 assertThat(assignments.submissionRow(student.username()).locator("td[headers='status']"))
@@ -411,11 +391,10 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assignments.graderReturnToList();
             assignments.releaseGrades();
 
-            sakai.login(saver.username());
-            assignments.open(siteUrl);
-            assertThat(assignments.cell(title, "status")).containsText("Returned");
-            assignments.openAssignment(title);
-            assertThat(page.locator("main#content")).containsText("7");
+            studentView.open(saver);
+            assertThat(studentView.assignments.cell(title, "status")).containsText("Returned");
+            studentView.assignments.openAssignment(title);
+            assertThat(studentView.page.locator("main#content")).containsText("7");
         }
     }
 
@@ -427,10 +406,37 @@ class AssignmentGradingTest extends SakaiUiTestBase {
         assignments.proceedAndSubmit();
     }
 
-    /** The grade a student sees for an item in the Gradebook. */
-    private void assertGradebookGrade(String title, String grade) {
-        assignments.openTool(siteUrl, "Gradebook");
-        assertThat(page.locator("main#content tr").filter(new Locator.FilterOptions().setHasText(title)))
-            .containsText(Pattern.compile("(^|\\s)" + grade + "(\\s|/|$)"));
+    private final class StudentView implements AutoCloseable {
+        private final BrowserContext context = newBrowserContext();
+        private final Page page = context.newPage();
+        private final SakaiHelper sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), context.request());
+        private final AssignmentsUi assignments = new AssignmentsUi(page, sakai);
+
+        private void open(SakaiHelper.TestUser student) {
+            sakai.login(student.username());
+            assignments.open(siteUrl);
+        }
+
+        private void openAssignment(SakaiHelper.TestUser student, String title) {
+            open(student);
+            assignments.openAssignment(title);
+        }
+
+        private void submitText(SakaiHelper.TestUser student, String title, String html) {
+            openAssignment(student, title);
+            assignments.submissionText(html);
+            assignments.proceedAndSubmit();
+        }
+
+        private void assertGradebookGrade(String title, String grade) {
+            assignments.openTool(siteUrl, "Gradebook");
+            assertThat(page.locator("main#content tr").filter(new Locator.FilterOptions().setHasText(title)))
+                .containsText(Pattern.compile("(^|\\s)" + grade + "(\\s|/|$)"));
+        }
+
+        @Override
+        public void close() {
+            context.close();
+        }
     }
 }

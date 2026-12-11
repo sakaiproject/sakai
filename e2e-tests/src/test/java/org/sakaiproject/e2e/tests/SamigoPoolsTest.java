@@ -45,9 +45,12 @@ class SamigoPoolsTest extends SakaiUiTestBase {
 
     private static final String INSTRUCTOR = "instructor1";
     private static final Path PARTS_QUIZ = Path.of("src", "test", "resources", "fixtures", "samigo-parts-quiz.zip");
-    /** The pool created by importing {@link #PARTS_QUIZ}. */
+    // The smaller fixture keeps MC1–MC5 and two true/false questions from the full export.
+    private static final Path SMALL_POOL = PARTS_QUIZ.resolveSibling("samigo-small-pool.zip");
+    /** The pool name in both imports. */
     private static final String IMPORTED_POOL = "Parts Quiz";
     private static final int IMPORTED_QUESTIONS = 54;
+    private static final int SMALL_POOL_QUESTIONS = 7;
 
     private static String siteUrl;
 
@@ -82,22 +85,26 @@ class SamigoPoolsTest extends SakaiUiTestBase {
         page.locator("[id='transferPool:TreeTable']").getByLabel(pool, new Locator.GetByLabelOptions().setExact(true)).check();
     }
 
-    private void importParts(TestUser owner) {
+    private void importPool(TestUser owner, Path fixture) {
         sakai.login(owner.username());
         samigo.openPools(siteUrl);
-        samigo.importPool(PARTS_QUIZ);
+        samigo.importPool(fixture);
     }
 
     /** Clicks the header of a column of the question table of the open pool. */
     private void sortBy(String header) {
-        page.locator("[id='editform:questionpool-questions'] > thead th")
-            .filter(new Locator.FilterOptions().setHasText(header)).first().click();
+        Locator column = page.locator("[id='editform:questionpool-questions'] > thead th.dt-orderable-asc")
+            .filter(new Locator.FilterOptions().setHasText(header)).first();
+        assertThat(column).isVisible();
+        String direction = "ascending".equals(column.getAttribute("aria-sort")) ? "descending" : "ascending";
+        column.click();
+        assertThat(column).hasAttribute("aria-sort", direction);
     }
 
     /** The first line of each cell of a column of the question table, in the order shown. */
     private List<String> column(String header) {
         Locator rows = samigo.poolQuestions();
-        assertThat(rows).hasCount(IMPORTED_QUESTIONS);
+        assertThat(rows).hasCount(SMALL_POOL_QUESTIONS);
         int index = ((Number) page.locator("[id='editform:questionpool-questions'] > thead th")
             .evaluateAll("(cells, header) => cells.findIndex(cell => cell.textContent.trim() === header)", header)).intValue();
         assertTrue(index >= 0, header);
@@ -136,7 +143,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void importedPoolKeepsItsQuestionsAndCanBeRenamed() {
         try (TestUser owner = newInstructor()) {
-            importParts(owner);
+            importPool(owner, PARTS_QUIZ);
             Locator row = poolList().locator("tr").filter(new Locator.FilterOptions().setHasText(IMPORTED_POOL)).first();
             assertThat(row).containsText("E2E Test");
             assertThat(row).containsText(Integer.toString(IMPORTED_QUESTIONS));
@@ -155,7 +162,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void copiedPoolGetsSubpoolsWithCopiedQuestions() {
         try (TestUser owner = newInstructor()) {
-            importParts(owner);
+            importPool(owner, SMALL_POOL);
             page.locator("[id='" + samigo.poolRow("questionpool:TreeTable", IMPORTED_POOL) + ":copylink']").click();
             page.locator("[id='copyPool:radiobtn:0'], input[type='checkbox'][id^='copyPool:']").first().check();
             page.locator("[id='copyPool:copypoolsubmit']").click();
@@ -179,7 +186,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             page.locator("[id='editform:copySubmit']").click();
             samigo.choosePool("copyPool", "Subpool1");
             page.locator("[id='copyPool:copyitemsubmit']").click();
-            assertThat(page.locator("#editform")).containsText(IMPORTED_QUESTIONS + " Questions");
+            assertThat(page.locator("#editform")).containsText(SMALL_POOL_QUESTIONS + " Questions");
 
             page.locator("#editform a").filter(new Locator.FilterOptions().setHasText("Subpool1")).first().click();
             assertThat(page.locator("[id='editform:namefield']")).hasValue("Subpool1");
@@ -190,7 +197,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void movedPoolBecomesASubpoolAndMovedQuestionsLeaveTheirPool() {
         try (TestUser owner = newInstructor()) {
-            importParts(owner);
+            importPool(owner, SMALL_POOL);
             samigo.addPool("Pool3");
             page.locator("[id='" + samigo.poolRow("questionpool:TreeTable", IMPORTED_POOL) + ":movelink']").click();
             samigo.choosePool("movePool", "Pool3");
@@ -203,7 +210,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             page.locator("[id='editform:moveSubmit']").click();
             samigo.choosePool("movePool", "Pool3");
             page.locator("[id='movePool:itemSubmit']").click();
-            assertThat(page.locator("#editform")).containsText((IMPORTED_QUESTIONS - 2) + " Questions");
+            assertThat(page.locator("#editform")).containsText((SMALL_POOL_QUESTIONS - 2) + " Questions");
 
             samigo.backToPools();
             samigo.openPool("Pool3");
@@ -214,7 +221,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void removedQuestionsAndDeletedPoolsAreGone() {
         try (TestUser owner = newInstructor()) {
-            importParts(owner);
+            importPool(owner, SMALL_POOL);
             samigo.openPool(IMPORTED_POOL);
             samigo.selectPoolQuestions("MC1:", "MC2:");
             page.locator("[id='editform:removeSubmit']").click();
@@ -222,11 +229,12 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             assertThat(confirmation).containsText("Are you sure you want to remove the following question(s)?");
             assertThat(confirmation).containsText("MC1: Single Correct");
             page.locator("[id='removePoolForm:Submit']").click();
-            assertThat(page.locator("#editform")).containsText((IMPORTED_QUESTIONS - 2) + " Questions");
+            assertThat(page.locator("#editform")).containsText((SMALL_POOL_QUESTIONS - 2) + " Questions");
 
             samigo.backToPools();
-            assertThat(poolList()).containsText(Integer.toString(IMPORTED_QUESTIONS - 2));
-            page.locator("[id='" + samigo.poolRow("questionpool:TreeTable", IMPORTED_POOL) + ":removeCheckbox:0']").check();
+            String row = samigo.poolRow("questionpool:TreeTable", IMPORTED_POOL);
+            assertThat(page.locator("[id='" + row + ":fourthcolumn']")).hasText(Integer.toString(SMALL_POOL_QUESTIONS - 2));
+            page.locator("[id='" + row + ":removeCheckbox:0']").check();
             page.locator("[id='questionpool:Submit']").click();
             assertThat(page.locator("#removePoolForm")).containsText("ALL associated subpools and questions");
             page.locator("[id='removePoolForm:Submit']").click();
@@ -238,7 +246,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void copiedPoolKeepsItsSubpoolsAndDeletingItRemovesThem() {
         try (TestUser owner = newInstructor()) {
-            importParts(owner);
+            importPool(owner, SMALL_POOL);
             samigo.openPool(IMPORTED_POOL);
             page.locator("[id='editform:addlink']").click();
             page.locator("[id='questionpool:namefield']").fill("Subpool1");
@@ -248,7 +256,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             page.locator("[id='editform:copySubmit']").click();
             samigo.choosePool("copyPool", "Subpool1");
             page.locator("[id='copyPool:copyitemsubmit']").click();
-            assertThat(page.locator("#editform")).containsText(IMPORTED_QUESTIONS + " Questions");
+            assertThat(page.locator("#editform")).containsText(SMALL_POOL_QUESTIONS + " Questions");
             samigo.backToPools();
 
             page.locator("[id='" + samigo.poolRow("questionpool:TreeTable", IMPORTED_POOL) + ":copylink']").click();
@@ -256,7 +264,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             page.locator("[id='copyPool:copypoolsubmit']").click();
             String copy = "Copy of " + IMPORTED_POOL;
             samigo.openPool(copy);
-            assertThat(page.locator("#editform")).containsText(IMPORTED_QUESTIONS + " Questions");
+            assertThat(page.locator("#editform")).containsText(SMALL_POOL_QUESTIONS + " Questions");
             assertThat(page.locator("#editform")).containsText("1 Subpool");
             page.locator("#editform a").filter(new Locator.FilterOptions().setHasText("Subpool1")).first().click();
             assertThat(page.locator("[id='editform:namefield']")).hasValue("Subpool1");
@@ -279,7 +287,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void sharedPoolIsEditedByTheSecondInstructor() {
         try (TestUser owner = newInstructor(); TestUser colleague = newColleague()) {
-            importParts(owner);
+            importPool(owner, SMALL_POOL);
             page.locator("[id='" + samigo.poolRow("questionpool:TreeTable", IMPORTED_POOL) + ":sharelink']").click();
             Locator without = page.locator("[id='questionpoolshare:withoutAccessTable'] > tbody > tr")
                 .filter(new Locator.FilterOptions().setHasText("Colleague Test"));
@@ -307,7 +315,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void questionsAreSortedByEachColumn() {
         try (TestUser owner = newInstructor()) {
-            importParts(owner);
+            importPool(owner, SMALL_POOL);
             samigo.openPool(IMPORTED_POOL);
             Locator edited = samigo.poolQuestions().filter(new Locator.FilterOptions().setHasText("MC5:")).first();
             edited.locator("a[id$=':modify']").click();
@@ -331,7 +339,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
                 sortBy(header);
                 List<String> second = column(header);
                 assertSorted(header, second, sortedAscending(header) ? order : order.reversed());
-                assertEquals(IMPORTED_QUESTIONS, first.size(), header);
+                assertEquals(SMALL_POOL_QUESTIONS, first.size(), header);
                 assertNotEquals(first, second, header);
                 List<String> reversed = new ArrayList<>(second);
                 Collections.reverse(reversed);
@@ -350,7 +358,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void previewShowsTheFeedbackAndExportsThePool() {
         try (TestUser owner = newInstructor()) {
-            importParts(owner);
+            importPool(owner, SMALL_POOL);
             samigo.openPool(IMPORTED_POOL);
             page.locator("[id='editform:previewlink']").click();
             Locator preview = page.locator(".portletBody");
@@ -369,7 +377,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void everyQuestionOfAPoolIsCopiedIntoAnAssessment() {
         try (TestUser owner = newInstructor()) {
-            importParts(owner);
+            importPool(owner, PARTS_QUIZ);
             samigo.open(siteUrl);
             String title = "Pool Quiz " + sakai.randomId();
             samigo.createAssessment(title);

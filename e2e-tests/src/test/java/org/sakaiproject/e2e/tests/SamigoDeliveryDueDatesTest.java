@@ -30,19 +30,23 @@ class SamigoDeliveryDueDatesTest extends SamigoDatesTestBase {
 
     @Test
     void attemptsEndAtTheDueDateUnlessThereIsAnException() {
-        LocalDateTime due = minutesFromNow(4);
-        String title = quizWithoutLateSubmissions(due);
+        LocalDateTime later = now().plusDays(1);
+        String title = quizWithoutLateSubmissions(later);
         try (Student regular = new Student(); Student excepted = new Student()) {
             publishedSettings(title);
-            exception(excepted.user, null, due.plusMinutes(5), null);
+            exception(excepted.user, null, later, null);
+            LocalDateTime due = upcomingMinute();
+            samigo.settingsDate("endDate", due);
             samigo.savePublishedSettings();
 
             regular.begin(title, true, true);
+            regular.stopAutosave();
             excepted.begin(title, true, true);
             waitUntil(due.plusSeconds(5));
             excepted.answerAndSave(true, false);
             excepted.submit();
-            regular.isThrownOut(due, NO_LATE);
+            regular.clickSubmit();
+            regular.sees(NO_LATE);
             regular.list();
             assertThat(regular.ui.takeLink(title)).hasCount(0);
 
@@ -56,11 +60,10 @@ class SamigoDeliveryDueDatesTest extends SamigoDatesTestBase {
     @Test
     @Disabled("Without a late deadline of its own, an exception accepts late submissions although the quiz does not")
     void exceptionsEndAtTheirDueDateToo() {
-        LocalDateTime due = minutesFromNow(3);
-        String title = quizWithoutLateSubmissions(due);
+        String title = quizWithoutLateSubmissions(now().plusDays(1));
         try (Student excepted = new Student()) {
-            LocalDateTime exceptionDue = due.plusMinutes(1);
             publishedSettings(title);
+            LocalDateTime exceptionDue = upcomingMinute();
             exception(excepted.user, null, exceptionDue, null);
             samigo.savePublishedSettings();
 
@@ -77,39 +80,39 @@ class SamigoDeliveryDueDatesTest extends SamigoDatesTestBase {
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(1);
-        samigo.settingsDate("endDate", now().plusDays(1));
-        acceptLateUntil(now().plusDays(2));
+        LocalDateTime start = now().minusDays(2);
+        LocalDateTime due = start.plusDays(1);
+        LocalDateTime deadline = due.plusHours(1);
+        LocalDateTime openDeadline = now().plusDays(1);
+        samigo.settingsDate("startDate", start);
+        samigo.settingsDate("endDate", openDeadline);
+        acceptLateUntil(openDeadline.plusDays(1));
         publish(title);
 
         try (Student late = new Student(); Student tooLate = new Student();
              Student exceptedLate = new Student(); Student exceptedTooLate = new Student()) {
-            LocalDateTime due = minutesFromNow(4);
-            LocalDateTime deadline = due.plusMinutes(1);
-            LocalDateTime exceptionDue = deadline.plusMinutes(1);
-            LocalDateTime exceptionDeadline = exceptionDue.plusMinutes(1);
-            publishedSettings(title);
-            samigo.settingsDate("endDate", due);
-            samigo.settingsDate("retractDate", deadline);
-            exception(exceptedLate.user, null, exceptionDue, exceptionDeadline);
-            exception(exceptedTooLate.user, null, exceptionDue, exceptionDeadline);
-            samigo.savePublishedSettings();
-
             late.begin(title, true, true);
             tooLate.begin(title, true, true);
             exceptedLate.begin(title, true, false);
             exceptedTooLate.begin(title, true, true);
-            tooLate.stopAutosave();
-            exceptedTooLate.stopAutosave();
-            waitUntil(due.plusSeconds(3));
+            publishedDates(title, due, openDeadline);
             late.submit();
-            waitUntil(deadline.plusSeconds(3));
-            tooLate.clickSubmit();
-            tooLate.sees(RETRACTED);
-            waitUntil(exceptionDue.plusSeconds(3));
+
+            publishedSettings(title);
+            samigo.settingsDate("retractDate", deadline);
+            exception(exceptedLate.user, null, due, openDeadline);
+            exception(exceptedTooLate.user, null, due, openDeadline);
+            samigo.savePublishedSettings();
+            tooLate.list();
+            assertThat(tooLate.ui.takeLink(title)).hasCount(0);
+            exceptedLate.resume(title);
             exceptedLate.submit();
-            waitUntil(exceptionDeadline.plusSeconds(3));
-            exceptedTooLate.clickSubmit();
-            exceptedTooLate.sees(RETRACTED);
+
+            publishedSettings(title);
+            editExceptionDeadline(exceptedTooLate.user, deadline.plusHours(1));
+            samigo.savePublishedSettings();
+            exceptedTooLate.list();
+            assertThat(exceptedTooLate.ui.takeLink(title)).hasCount(0);
 
             assertCounts(title, 2, 2);
             openScores(title);

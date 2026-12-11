@@ -17,16 +17,20 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.SelectOption;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
 import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -93,39 +97,51 @@ class AssignmentDatesTest extends SakaiUiTestBase {
     void nothingIsSubmittedAfterTheAcceptUntilDate() {
         String sameDate = "Close At Due " + sakai.randomId();
         String laterDate = "Close After Due " + sakai.randomId();
+        String baseUrl = SakaiEnvironment.baseUrl();
         try (SakaiHelper.TestUser waiter = assignments.newMember(siteUrl, "asn-close-wait", "Student", "Waiter");
-             SakaiHelper.TestUser latecomer = assignments.newMember(siteUrl, "asn-close-late", "Student", "Latecomer")) {
+             SakaiHelper.TestUser latecomer = assignments.newMember(siteUrl, "asn-close-late", "Student", "Latecomer");
+             BrowserContext studentContext = context.browser().newContext(new Browser.NewContextOptions()
+                 .setBaseURL(baseUrl).setIgnoreHTTPSErrors(true).setLocale("en-US")
+                 .setExtraHTTPHeaders(Map.of("Accept-Language", "en-US,en;q=0.9")))) {
+            studentContext.setDefaultTimeout(15_000);
+            studentContext.setDefaultNavigationTimeout(15_000);
             assignments.open(siteUrl);
-            LocalDateTime due = assignments.now().plusMinutes(3);
-            Instant dueAt = assignments.instant(due);
-            Instant laterAt = assignments.instant(due.plusMinutes(2));
+            LocalDateTime now = assignments.now();
+            LocalDateTime due = now.plusDays(1);
+            LocalDateTime pastDue = now.minusHours(2);
+            LocalDateTime pastClose = now.minusHours(1);
             createDated(sameDate, due, due);
-            createDated(laterDate, due, due.plusMinutes(2));
+            createDated(laterDate, due, due.plusDays(1));
 
-            sakai.login(waiter.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(sameDate);
-            assignments.submissionText("<p>Typed in time.</p>");
-            AssignmentsUi.assertBefore(dueAt);
-            assignments.waitUntil(dueAt.plusSeconds(5));
-            assignments.button("Proceed");
-            assertThat(page.locator("main#content")).containsText(CLOSED);
+            Page studentPage = studentContext.newPage();
+            SakaiHelper studentSakai = new SakaiHelper(studentPage, baseUrl, studentContext.request());
+            AssignmentsUi studentAssignments = new AssignmentsUi(studentPage, studentSakai);
+            studentSakai.login(waiter.username());
+            studentAssignments.open(siteUrl);
+            studentAssignments.openAssignment(sameDate);
+            studentAssignments.submissionText("<p>Typed in time.</p>");
+            assignments.assignmentAction(sameDate, "Edit");
+            assignments.postWithPastDueDate(pastDue, pastDue);
+            studentAssignments.button("Proceed");
+            assertThat(studentPage.locator("main#content")).containsText(CLOSED);
 
-            sakai.login(latecomer.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(sameDate);
-            // Proceed is a plain button and Submit a submit button: neither may be offered.
-            assertThat(page.locator("main#content input[value='Proceed']")).hasCount(0);
-            assertThat(page.locator("main#content input[value='Submit']")).hasCount(0);
+            studentSakai.login(latecomer.username());
+            studentAssignments.open(siteUrl);
+            studentAssignments.openAssignment(sameDate);
+            assertThat(studentPage.locator("main#content input[value='Proceed']")).hasCount(0);
+            assertThat(studentPage.locator("main#content input[value='Submit']")).hasCount(0);
 
-            sakai.login(waiter.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(laterDate);
-            assignments.submissionText("<p>Proceeded late.</p>");
-            assignments.button("Proceed");
-            assignments.waitUntil(laterAt.plusSeconds(5));
-            assignments.button("Submit");
-            assertThat(page.locator("main#content")).containsText(CLOSED);
+            assignments.assignmentAction(laterDate, "Edit");
+            assignments.postWithPastDueDate(pastDue, due);
+            studentSakai.login(waiter.username());
+            studentAssignments.open(siteUrl);
+            studentAssignments.openAssignment(laterDate);
+            studentAssignments.submissionText("<p>Proceeded late.</p>");
+            studentAssignments.button("Proceed");
+            assignments.assignmentAction(laterDate, "Edit");
+            assignments.postWithPastDueDate(pastDue, pastClose);
+            studentAssignments.button("Submit");
+            assertThat(studentPage.locator("main#content")).containsText(CLOSED);
         }
     }
 
@@ -228,9 +244,9 @@ class AssignmentDatesTest extends SakaiUiTestBase {
         String title = "Model After Close " + sakai.randomId();
         try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-model-close", "Student")) {
             assignments.open(siteUrl);
-            LocalDateTime due = assignments.now().plusMinutes(3);
-            Instant dueAt = assignments.instant(due);
-            Instant closeAt = assignments.instant(due.plusMinutes(2));
+            LocalDateTime now = assignments.now();
+            LocalDateTime due = now.plusDays(1);
+            LocalDateTime pastDue = now.minusHours(2);
             createWithModelAnswer(title, "After accept-until date", due);
 
             sakai.login(student.username());
@@ -241,20 +257,27 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.proceedAndSubmit();
             assignments.open(siteUrl);
             assignments.openAssignment(title);
-            // The page must have been loaded before the due date for the check to mean anything.
-            AssignmentsUi.assertBefore(dueAt);
             assertThat(modelAnswer()).hasCount(0);
 
-            assignments.waitUntil(dueAt.plusSeconds(5));
+            setModelAnswerDates(title, pastDue, due);
+            sakai.login(student.username());
             assignments.open(siteUrl);
             assignments.openAssignment(title);
             assertThat(modelAnswer()).hasCount(0);
 
-            assignments.waitUntil(closeAt.plusSeconds(5));
+            setModelAnswerDates(title, pastDue, now.minusHours(1));
+            sakai.login(student.username());
             assignments.open(siteUrl);
             assignments.openAssignment(title);
             assertModelAnswerShown(title);
         }
+    }
+
+    private void setModelAnswerDates(String title, LocalDateTime due, LocalDateTime close) {
+        sakai.login("instructor1");
+        assignments.open(siteUrl);
+        assignments.assignmentAction(title, "Edit");
+        assignments.postWithPastDueDate(due, close);
     }
 
     private Locator modelAnswer() {
@@ -271,6 +294,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
         assignments.add();
         assignments.title(title);
         assignments.instructions("<p>Watch the clock.</p>");
+        assignments.date("opendate", due.minusDays(2));
         assignments.date("duedate", due);
         assignments.date("closedate", acceptUntil);
         assignments.maxPoints("10");
@@ -288,6 +312,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
         assignments.title(title);
         assignments.instructions("<p>Compare with the model answer.</p>");
         if (due != null) {
+            assignments.date("opendate", due.minusDays(2));
             assignments.date("duedate", due);
             assignments.date("closedate", due.plusMinutes(2));
         }
