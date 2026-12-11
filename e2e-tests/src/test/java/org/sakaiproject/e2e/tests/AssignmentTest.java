@@ -258,7 +258,9 @@ class AssignmentTest extends SakaiUiTestBase {
                 new LocatorAssertions.IsVisibleOptions().setTimeout(15_000));
             FileChooser picker = page.waitForFileChooser(() -> page.locator("sakai-grader-file-picker button").click());
             picker.setFiles(new FilePayload("feedback.txt", "text/plain", "Feedback".getBytes(StandardCharsets.UTF_8)));
-            page.locator("#grader-save-button").click();
+            Response save = page.waitForResponse("**/direct/assignment/setGrade.json",
+                () -> page.locator("#grader-save-button").click());
+            assertEquals(200, save.status(), "Saving feedback must accept an assignment with a missing scale factor");
 
             Locator attachment = page.locator(".feedback-attachments-row").filter(new Locator.FilterOptions().setHasText("feedback.txt"));
             assertThat(attachment).isVisible();
