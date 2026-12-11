@@ -164,7 +164,10 @@ public class GradingServiceImpl implements GradingService {
     @Autowired private LocaleService localeService;
     @Autowired private ObjectProvider<LTIService> ltiServices;
 
+    // Rubrics registers this lookup at startup to avoid a circular service dependency.
+    // Before registration, it reports no associations. Volatile makes the registered lookup visible to request threads.
     private volatile LongPredicate gradebookRubricLookup = assignmentId -> false;
+
     @Autowired private ResourceLoader resourceLoader;
     @Autowired private SiteService siteService;
     @Autowired private SectionAwareness sectionAwareness;
