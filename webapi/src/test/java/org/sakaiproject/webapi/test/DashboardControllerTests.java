@@ -23,10 +23,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
 import java.util.Map;
@@ -51,6 +55,7 @@ import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.ResourceProperties;
 import org.sakaiproject.entity.api.ResourcePropertiesEdit;
+import org.sakaiproject.exception.PermissionException;
 import org.sakaiproject.portal.api.PortalConstants;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
@@ -65,7 +70,10 @@ import org.sakaiproject.util.api.FormattedText;
 import org.sakaiproject.webapi.beans.DashboardRestBean;
 import org.sakaiproject.webapi.beans.DashboardWidgetTile;
 import org.sakaiproject.webapi.controllers.DashboardController;
+import org.sakaiproject.webapi.exception.GlobalExceptionHandler;
+import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 public class DashboardControllerTests {
 
@@ -419,13 +427,50 @@ public class DashboardControllerTests {
         bean.setHeroWidthForced(Boolean.TRUE);
         bean.setShowImage(Boolean.TRUE);
 
-        dashboardController.saveSiteDashboard(siteId, bean);
+        MockMvcBuilders.standaloneSetup(dashboardController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build()
+                .perform(put("/sites/{siteId}/dashboard", siteId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new ObjectMapper().writeValueAsString(bean)))
+                .andExpect(status().isOk());
 
         ArgumentCaptor<String> configCaptor = ArgumentCaptor.forClass(String.class);
         verify(properties).addProperty(eq("dashboard-config"), configCaptor.capture());
         Map<?, ?> saved = new ObjectMapper().readValue(configCaptor.getValue(), Map.class);
         assertEquals("wide", saved.get("heroWidth"));
         assertEquals(Boolean.TRUE, saved.get("heroWidthForced"));
+    }
+
+    @Test
+    public void testSaveSiteDashboardReturnsFailureWhenSiteSaveIsDenied() throws Exception {
+
+        Session session = mock(Session.class);
+        when(session.getUserId()).thenReturn("instructor");
+        when(sessionManager.getCurrentSession()).thenReturn(session);
+
+        String siteId = "site1";
+        String siteRef = "/site/" + siteId;
+        Site site = mock(Site.class);
+        when(site.getReference()).thenReturn(siteRef);
+        when(site.getProperties()).thenReturn(mock(ResourceProperties.class));
+        when(siteService.getSite(siteId)).thenReturn(site);
+        when(securityService.unlock(SiteService.SECURE_UPDATE_SITE, siteRef)).thenReturn(true);
+        when(securityService.unlock(SiteService.SITE_VISIT, siteRef)).thenReturn(true);
+        doThrow(new PermissionException("instructor", SiteService.SECURE_UPDATE_SITE, siteRef))
+                .when(siteService).save(site);
+
+        MockMvcBuilders.standaloneSetup(dashboardController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build()
+                .perform(put("/sites/{siteId}/dashboard", siteId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"overview":"Overview","heroWidth":"wide","heroWidthForced":true,"widgetLayout":[]}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(preferencesService);
     }
 
     @Test

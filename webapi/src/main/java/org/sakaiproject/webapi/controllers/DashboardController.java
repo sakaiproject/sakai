@@ -416,54 +416,47 @@ public class DashboardController extends AbstractSakaiApiController implements E
     }
 
     @PutMapping(value = "/sites/{siteId}/dashboard")
-    public void saveSiteDashboard(@PathVariable("siteId") String siteId, @RequestBody DashboardRestBean bean) throws UserNotDefinedException {
+    public void saveSiteDashboard(@PathVariable("siteId") String siteId, @RequestBody DashboardRestBean bean)
+            throws UserNotDefinedException, IdUnusedException, PermissionException, JsonProcessingException {
 
         Session session = checkSakaiSession();
         String userId = session.getUserId();
 
-        try {
-            Site site = siteService.getSite(siteId);
-            String siteRef = site.getReference();
-            boolean siteEditable = securityService.isSuperUser()
-                    || securityService.unlock(SiteService.SECURE_UPDATE_SITE, siteRef);
-            boolean canVisitSite = securityService.isSuperUser()
-                    || securityService.unlock(SiteService.SITE_VISIT, siteRef)
-                    || securityService.unlock(SiteService.SITE_VISIT_UNPUBLISHED, siteRef);
+        Site site = siteService.getSite(siteId);
+        String siteRef = site.getReference();
+        boolean siteEditable = securityService.isSuperUser()
+                || securityService.unlock(SiteService.SECURE_UPDATE_SITE, siteRef);
+        boolean canVisitSite = securityService.isSuperUser()
+                || securityService.unlock(SiteService.SITE_VISIT, siteRef)
+                || securityService.unlock(SiteService.SITE_VISIT_UNPUBLISHED, siteRef);
 
-            if (siteEditable) {
-                try {
-                    site.setDescription(sanitizeFormattedText(bean.getOverview()));
-                    site.setShortDescription(bean.getProgramme());
-                    Map<String, Object> config = readSiteDashboardConfig(site);
-                    config.put("showImage", bean.getShowImage() == null || Boolean.TRUE.equals(bean.getShowImage()));
-                    boolean heroWidthForced = Boolean.TRUE.equals(bean.getHeroWidthForced());
-                    config.put("heroWidthForced", heroWidthForced);
-                    if (heroWidthForced) {
-                        config.put("heroWidth", normalizeHeroWidth(bean.getHeroWidth()));
-                    }
-                    config.remove("widgetLayout");
-                    config.remove("template");
-                    config.remove("overviewW");
-                    config.remove("overviewH");
-                    config.remove("imageW");
-                    config.remove("imageH");
-                    site.getProperties().addProperty(DASHBOARD_CONFIG,
-                            new ObjectMapper().writeValueAsString(config));
-                    siteService.save(site);
-                } catch (Exception e) {
-                    log.warn("Failed to save editable site dashboard properties for site {}: {}", siteId, e.toString());
-                }
+        if (siteEditable) {
+            site.setDescription(sanitizeFormattedText(bean.getOverview()));
+            site.setShortDescription(bean.getProgramme());
+            Map<String, Object> config = readSiteDashboardConfig(site);
+            config.put("showImage", bean.getShowImage() == null || Boolean.TRUE.equals(bean.getShowImage()));
+            boolean heroWidthForced = Boolean.TRUE.equals(bean.getHeroWidthForced());
+            config.put("heroWidthForced", heroWidthForced);
+            if (heroWidthForced) {
+                config.put("heroWidth", normalizeHeroWidth(bean.getHeroWidth()));
             }
+            config.remove("widgetLayout");
+            config.remove("template");
+            config.remove("overviewW");
+            config.remove("overviewH");
+            config.remove("imageW");
+            config.remove("imageH");
+            site.getProperties().addProperty(DASHBOARD_CONFIG,
+                    new ObjectMapper().writeValueAsString(config));
+            siteService.save(site);
+        }
 
-            if (canVisitSite) {
-                List<DashboardWidgetTile> layout = DashboardLayoutHelper.normalize(bean.getWidgetLayout());
-                saveUserCourseLayout(userId, siteId, layout, normalizeHeroWidth(bean.getHeroWidth()),
-                        Boolean.TRUE.equals(bean.getUpdateHeroWidth()));
-            } else {
-                log.warn("Denied course layout save for user [{}] without SITE_VISIT on site [{}]", userId, siteId);
-            }
-        } catch (Exception e) {
-            log.warn("Failed to save dashboard for site {}: {}", siteId, e.toString());
+        if (canVisitSite) {
+            List<DashboardWidgetTile> layout = DashboardLayoutHelper.normalize(bean.getWidgetLayout());
+            saveUserCourseLayout(userId, siteId, layout, normalizeHeroWidth(bean.getHeroWidth()),
+                    Boolean.TRUE.equals(bean.getUpdateHeroWidth()));
+        } else {
+            log.warn("Denied course layout save for user [{}] without SITE_VISIT on site [{}]", userId, siteId);
         }
     }
 
