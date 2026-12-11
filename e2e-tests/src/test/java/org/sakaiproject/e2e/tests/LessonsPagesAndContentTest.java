@@ -262,12 +262,58 @@ class LessonsPagesAndContentTest extends SakaiUiTestBase {
         assertThat(lessons.item("Dup parent text")).hasCount(1);
         assertThat(lessons.item("Dup child")).hasCount(1);
         lessons.openSubpage("Dup child");
+        assertThat(lessons.item("dup-original")).isVisible();
         lessons.addText("<p>dup-changed</p>");
 
         sakai.toolClick(source);
         lessons.openSubpage("Dup child");
         assertThat(page.locator(".item.textType .textbox")).containsText("dup-original");
         assertThat(page.locator(".item.textType .textbox")).not().containsText("dup-changed");
+    }
+
+    @Test
+    void crossSiteCopyLabelsEmptySubpagesAndCreatesThemLocally() {
+        String sourceSite = sakai.createFreshCourse(INSTRUCTOR, TOOLS);
+        lessons.open(sourceSite);
+        String source = newPage("Cross-site source");
+        lessons.addSubpage("Cross-site child");
+        lessons.addText("<p>Source child text</p>");
+
+        lessons.open(siteUrl);
+        newPage("Cross-site destination");
+        lessons.openCopyPicker();
+        assertThat(page.getByLabel("Use shared links to existing pages")).isVisible();
+
+        Locator sitePicker = page.locator("#sitePicker");
+        sitePicker.getByRole(AriaRole.COMBOBOX).selectOption(sakai.siteIdFromUrl(sourceSite));
+        sitePicker.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Load pages from this site")).click();
+
+        assertThat(page.getByLabel("Create empty subpages in this site")).isChecked();
+        lessons.selectCopySource(source);
+        lessons.saveReorder();
+        lessons.openSubpage("Cross-site child");
+        assertThat(lessons.items()).hasCount(0);
+    }
+
+    @Test
+    void duplicateOfGradedSubpageKeepsItsPointsInTheSameSite() {
+        String gradedSite = sakai.createFreshCourse(INSTRUCTOR, List.of("sakai\\.lessonbuildertool", "sakai.gradebookng"));
+        lessons.open(gradedSite);
+        String source = newPage("Graded copy source");
+        String child = "Graded child " + sakai.randomId();
+        lessons.addSubpage(child);
+        Locator settings = lessons.openPageSettings();
+        settings.locator("#page-gradebook").check();
+        settings.locator("#page-points").fill("10");
+        settings.locator("input[type=submit]").click();
+        assertThat(settings).isHidden();
+
+        sakai.toolClick(source);
+        lessons.createTopLevelPage("Graded copy " + sakai.randomId(), "duplicate");
+        lessons.openSubpage(child);
+        Locator copySettings = lessons.openPageSettings();
+        assertThat(copySettings.locator("#page-gradebook")).isChecked();
+        assertThat(copySettings.locator("#page-points")).hasValue("10.0");
     }
 
     @Test

@@ -5602,6 +5602,9 @@ public class SimplePageBean {
 		if (points == null || points <= 0) {
 			return true;
 		}
+		String suffix = messageLocator.getMessage("simplepage.subpage-graded-copy-suffix")
+				.replace("{0}", Long.toString(target.getPageId()));
+		String copyTitle = GradebookIfc.copiedPageTitle(target.getTitle(), suffix);
 		String siteId = getCurrentSiteId();
 		boolean add = false;
 		try {
@@ -5611,13 +5614,14 @@ public class SimplePageBean {
 			}
 			add = gradebookIfc.addExternalAssessment(gradebookUids, siteId,
 					"lesson-builder:" + target.getPageId(), null,
-					target.getTitle(), points, null, LessonBuilderConstants.TOOL_ID);
+					copyTitle, points, null, LessonBuilderConstants.TOOL_ID);
 		} catch (ConflictingAssignmentNameException cane) {
 			log.warn("Gradebook title conflict registering copied page {}: {}", target.getPageId(), cane.toString());
 		} catch (RuntimeException e) {
 			log.warn("Failed to register gradebook for copied page {}: {}", target.getPageId(), e.toString());
 		}
 		if (add) {
+			target.setTitle(copyTitle);
 			target.setGradebookPoints(points);
 			update(target);
 		}

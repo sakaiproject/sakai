@@ -208,7 +208,7 @@ public class PagePickerProducer implements ViewComponentProducer, NavigationCase
             }
         }
 
-        renderActions(form, params, itemId, returnView);
+        renderActions(form, params, itemId, returnView, !siteId.equals(currentPage.getSiteId()));
     }
 
     private void renderSitePicker(UIContainer tofill, String siteId) {
@@ -349,7 +349,8 @@ public class PagePickerProducer implements ViewComponentProducer, NavigationCase
         }
     }
 
-    private void renderActions(UIForm form, GeneralViewParameters params, Long itemId, String returnView) {
+    private void renderActions(UIForm form, GeneralViewParameters params, Long itemId, String returnView,
+            boolean copyingFromAnotherSite) {
         UIInput.make(form, "item-id", "#{simplePageBean.itemId}");
         if (Long.valueOf(-1).equals(itemId) && !params.newTopLevel) {
             UIOutput.make(form, "hr");
@@ -363,6 +364,8 @@ public class PagePickerProducer implements ViewComponentProducer, NavigationCase
                     new String[] {SimplePageBean.SUBPAGE_COPY_SHARED, SimplePageBean.SUBPAGE_COPY_DUPLICATE},
                     "#{simplePageBean.subpageCopyMode}", SimplePageBean.SUBPAGE_COPY_SHARED);
             UISelectChoice.make(form, "subpage-copy-shared", subpageCopyRadios.getFullID(), 0);
+            UIOutput.make(form, "subpage-copy-shared-label", messageLocator.getMessage(copyingFromAnotherSite
+                    ? "simplepage.subpage-copy-cross-site-blank" : "simplepage.subpage-copy-shared"));
             UISelectChoice.make(form, "subpage-copy-duplicate", subpageCopyRadios.getFullID(), 1);
         }
 

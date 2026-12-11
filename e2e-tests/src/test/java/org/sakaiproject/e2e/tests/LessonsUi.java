@@ -307,7 +307,15 @@ final class LessonsUi {
 
     /** Opens the page picker and selects the source page, which leads to the reorder step. */
     void startCopyFrom(String sourcePageTitle) {
+        openCopyPicker();
+        selectCopySource(sourcePageTitle);
+    }
+
+    void openCopyPicker() {
         openAddContent().getByText("Add items from another page").click();
+    }
+
+    void selectCopySource(String sourcePageTitle) {
         page.locator("input[type=radio][title='" + sourcePageTitle + " Select']").check();
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Use selected item").setExact(true)).click();
         assertThat(page.locator("#reorderCol1")).isVisible();

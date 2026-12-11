@@ -80,6 +80,7 @@ public class SimplePageBeanCopyTest {
 		ToolConfiguration placement = mock(ToolConfiguration.class);
 
 		when(messageLocator.getMessage(anyString())).thenReturn("error");
+		when(messageLocator.getMessage("simplepage.subpage-graded-copy-suffix")).thenReturn(" (Copy {0})");
 		when(sessionManager.getCurrentToolSession()).thenReturn(toolSession);
 		when(toolManager.getCurrentPlacement()).thenReturn(placement);
 		when(placement.getPageId()).thenReturn(TOOL_PAGE_ID);
@@ -170,7 +171,7 @@ public class SimplePageBeanCopyTest {
 		when(dao.findItemsOnPage(20L)).thenReturn(Collections.emptyList());
 		when(gradebookIfc.isGradebookGroupEnabled(SITE_ID)).thenReturn(false);
 		when(gradebookIfc.addExternalAssessment(anyList(), eq(SITE_ID), eq("lesson-builder:100"),
-				any(), eq("Graded source"), eq(10.0), any(), eq(LessonBuilderConstants.TOOL_ID)))
+				any(), eq("Graded source (Copy 100)"), eq(10.0), any(), eq(LessonBuilderConstants.TOOL_ID)))
 				.thenReturn(true);
 
 		Map<Long, Long> pageMap = new HashMap<>();
@@ -181,9 +182,10 @@ public class SimplePageBeanCopyTest {
 		SimplePage created = (SimplePage) savedObjects.get(0);
 		assertEquals(Long.valueOf(30L), created.getParent());
 		assertEquals(Long.valueOf(30L), created.getTopParent());
+		assertEquals("Graded source (Copy 100)", created.getTitle());
 		assertEquals(Double.valueOf(10.0), created.getGradebookPoints());
 		verify(gradebookIfc).addExternalAssessment(anyList(), eq(SITE_ID), eq("lesson-builder:100"),
-				any(), eq("Graded source"), eq(10.0), any(), eq(LessonBuilderConstants.TOOL_ID));
+				any(), eq("Graded source (Copy 100)"), eq(10.0), any(), eq(LessonBuilderConstants.TOOL_ID));
 	}
 
 	@Test
