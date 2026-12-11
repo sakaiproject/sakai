@@ -90,15 +90,35 @@ final class LessonsUi {
 
     /** Adds a top-level page and leaves the browser on it. */
     void createTopLevelPage(String title) {
+        createTopLevelPage(title, "");
+    }
+
+    /**
+     * Adds a top-level page, optionally copying the current page's content.
+     * {@code copyMode} is {@code ""} (blank), {@code "shared"}, or {@code "duplicate"}.
+     */
+    void createTopLevelPage(String title, String copyMode) {
         clickMoreTools("Add More Pages");
         Locator dialog = page.locator("#new-page-dialog");
         assertThat(dialog).isVisible();
         dialog.locator("#newPage").fill(title);
+        String radioId = switch (copyMode == null ? "" : copyMode) {
+            case "shared" -> "#page-copy-shared";
+            case "duplicate" -> "#page-copy-duplicate";
+            default -> "#page-copy-none";
+        };
+        dialog.locator(radioId).check();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save").setExact(true)).click();
         page.waitForLoadState(LoadState.DOMCONTENTLOADED);
         assertThat(navigationLink(title)).hasCount(1);
         sakai.toolClick(title);
         assertThat(page.locator(".neoPortletTitleWrap")).containsText(title);
+    }
+
+    void openSubpage(String title) {
+        item(title).locator("a.itemlink").first().click();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        assertThat(page.locator("#subpage-breadcrumb-div")).containsText(title);
     }
 
     private Locator openAddContent() {
@@ -336,7 +356,15 @@ final class LessonsUi {
 
     /** Opens the page picker and selects the source page, which leads to the reorder step. */
     void startCopyFrom(String sourcePageTitle) {
+        openCopyPicker();
+        selectCopySource(sourcePageTitle);
+    }
+
+    void openCopyPicker() {
         openAddContent().getByText("Add items from another page").click();
+    }
+
+    void selectCopySource(String sourcePageTitle) {
         page.locator("input[type=radio][title='" + sourcePageTitle + " Select']").check();
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Use selected item").setExact(true)).click();
         assertThat(page.locator("#reorderCol1")).isVisible();

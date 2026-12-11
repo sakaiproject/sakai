@@ -208,7 +208,7 @@ public class PagePickerProducer implements ViewComponentProducer, NavigationCase
             }
         }
 
-        renderActions(form, params, itemId, returnView);
+        renderActions(form, params, itemId, returnView, !siteId.equals(currentPage.getSiteId()));
     }
 
     private void renderSitePicker(UIContainer tofill, String siteId) {
@@ -349,15 +349,24 @@ public class PagePickerProducer implements ViewComponentProducer, NavigationCase
         }
     }
 
-    private void renderActions(UIForm form, GeneralViewParameters params, Long itemId, String returnView) {
+    private void renderActions(UIForm form, GeneralViewParameters params, Long itemId, String returnView,
+            boolean copyingFromAnotherSite) {
         UIInput.make(form, "item-id", "#{simplePageBean.itemId}");
         if (Long.valueOf(-1).equals(itemId) && !params.newTopLevel) {
             UIOutput.make(form, "hr");
             if (!StringUtils.equals(returnView, "reorder")) {
                 UIOutput.make(form, "options");
+                UIBoundBoolean.make(form, "subpage-next", "#{simplePageBean.subpageNext}", false);
+                UIBoundBoolean.make(form, "subpage-button", "#{simplePageBean.subpageButton}", false);
             }
-            UIBoundBoolean.make(form, "subpage-next", "#{simplePageBean.subpageNext}", false);
-            UIBoundBoolean.make(form, "subpage-button", "#{simplePageBean.subpageButton}", false);
+            UIOutput.make(form, "subpage-copy-options");
+            UISelect subpageCopyRadios = UISelect.make(form, "subpage-copy-select",
+                    new String[] {SimplePageBean.SUBPAGE_COPY_SHARED, SimplePageBean.SUBPAGE_COPY_DUPLICATE},
+                    "#{simplePageBean.subpageCopyMode}", SimplePageBean.SUBPAGE_COPY_SHARED);
+            UISelectChoice.make(form, "subpage-copy-shared", subpageCopyRadios.getFullID(), 0);
+            UIOutput.make(form, "subpage-copy-shared-label", messageLocator.getMessage(copyingFromAnotherSite
+                    ? "simplepage.subpage-copy-cross-site-blank" : "simplepage.subpage-copy-shared"));
+            UISelectChoice.make(form, "subpage-copy-duplicate", subpageCopyRadios.getFullID(), 1);
         }
 
         if (StringUtils.equals(returnView, "reorder")) {
@@ -389,6 +398,7 @@ public class PagePickerProducer implements ViewComponentProducer, NavigationCase
         cases.add(new NavigationCase("selectpage", new GeneralViewParameters(ReorderProducer.VIEW_ID)));
         GeneralViewParameters selectSite = new GeneralViewParameters(PagePickerProducer.VIEW_ID);
         selectSite.setSource("anotherPage");
+        selectSite.setReturnView("reorder");
         cases.add(new NavigationCase("selectsite", selectSite));
         return cases;
     }
