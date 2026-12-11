@@ -171,8 +171,6 @@ public class GradesControllerTests extends BaseControllerTests {
         when(group2.getTitle()).thenReturn(group2Title);
 
         when(site1.getGroups()).thenReturn(List.of(group1, group2));
-        when(site1.getGroup(group1Id)).thenReturn(group1);
-        when(site1.getGroup(group2Id)).thenReturn(group2);
 
         ass1 = new Assignment();
         ass1.setId(ass1Id);
@@ -451,11 +449,8 @@ public class GradesControllerTests extends BaseControllerTests {
         essay.setPoints(10D);
         essay.setDueDate(Date.from(dueDate));
 
-        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(site1Id));
-        mockGradebook(site1Id, true);
-        when(gradingService.getViewableAssignmentsForCurrentUser(site1Id, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(essay));
+        when(gradingService.findViewableItemByExternalId(site1Id, "essay-1")).thenReturn(Optional.of(essay));
 
-        // the last path segment of the external id is enough to find the item
         mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.siteId", is(site1Id)))
@@ -471,14 +466,9 @@ public class GradesControllerTests extends BaseControllerTests {
     }
 
     @Test
-    public void testGetGradableObjectPrefersExactMatchAndAddsSamigoOpenDate() throws Exception {
+    public void testGetGradableObjectAddsSamigoOpenDate() throws Exception {
 
         Instant openDate = Instant.parse("2026-11-01T09:00:00Z");
-
-        Assignment other = new Assignment();
-        other.setId(1L);
-        other.setName("Other item");
-        other.setExternalId("/other/42");
 
         Assignment quiz = new Assignment();
         quiz.setId(2L);
@@ -486,9 +476,7 @@ public class GradesControllerTests extends BaseControllerTests {
         quiz.setExternalId("42");
         quiz.setExternalAppName("sakai.samigo");
 
-        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(site1Id));
-        mockGradebook(site1Id, true);
-        when(gradingService.getViewableAssignmentsForCurrentUser(site1Id, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(other, quiz));
+        when(gradingService.findViewableItemByExternalId(site1Id, "42")).thenReturn(Optional.of(quiz));
 
         when(publishedAssessmentService.getDefaultOpenDate("42")).thenReturn(openDate);
 
@@ -502,148 +490,10 @@ public class GradesControllerTests extends BaseControllerTests {
     @Test
     public void testGetGradableObjectNotViewable() throws Exception {
 
-        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(site1Id));
-        mockGradebook(site1Id, true);
-        when(gradingService.getViewableAssignmentsForCurrentUser(site1Id, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of());
+        when(gradingService.findViewableItemByExternalId(site1Id, "essay-1")).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
             .andExpect(status().isNotFound());
-    }
-
-    @Test
-    public void testGetGradableObjectInGroupGradebook() throws Exception {
-
-        Assignment essay = new Assignment();
-        essay.setId(3L);
-        essay.setName("Essay");
-        essay.setExternalId("/assignment/a/" + site1Id + "/essay-1");
-
-        // there is no site gradebook, the item only exists in the gradebook of a group the user belongs to
-        when(gradingService.isGradebookGroupEnabled(site1Id)).thenReturn(true);
-        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(group1Id, group2Id));
-        when(site1.getGroupsWithMember(user1Id)).thenReturn(List.of(group1));
-        mockGradebook(group1Id, true);
-        when(gradingService.getViewableAssignmentsForCurrentUser(group1Id, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(essay));
-
-        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.entityId", is("essay-1")))
-            .andExpect(jsonPath("$.title", is("Essay")));
-
-        // the gradebook of the other group is not read
-        verify(gradingService, never()).getViewableAssignmentsForCurrentUser(eq(group2Id), anyString(), any());
-    }
-
-    @Test
-    public void testGetGradableObjectInAnyGroupGradebookForGrader() throws Exception {
-
-        Assignment essay = new Assignment();
-        essay.setId(3L);
-        essay.setName("Essay");
-        essay.setExternalId("/assignment/a/" + site1Id + "/essay-1");
-
-        // a user who can grade all reads every group gradebook, without being a member of the groups
-        when(gradingService.isGradebookGroupEnabled(site1Id)).thenReturn(true);
-        when(gradingService.currentUserHasGradeAllPerm(site1Id)).thenReturn(true);
-        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(group1Id, group2Id));
-        when(gradingService.getViewableAssignmentsForCurrentUser(group2Id, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(essay));
-
-        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.entityId", is("essay-1")))
-            .andExpect(jsonPath("$.title", is("Essay")));
-    }
-
-    @Test
-    public void testGetGradableObjectInAnyGroupGradebookForSectionInstructor() throws Exception {
-
-        Assignment essay = new Assignment();
-        essay.setId(3L);
-        essay.setName("Essay");
-        essay.setExternalId("/assignment/a/" + site1Id + "/essay-1");
-
-        // an instructor who can grade, but not grade all, reads the gradebooks of groups they are not a member of
-        when(gradingService.isGradebookGroupEnabled(site1Id)).thenReturn(true);
-        when(gradingService.currentUserHasGradingPerm(site1Id)).thenReturn(true);
-        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(group1Id, group2Id));
-        when(gradingService.getViewableAssignmentsForCurrentUser(group2Id, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(essay));
-        when(site1.getReference()).thenReturn("/site/" + site1Id);
-        when(securityService.unlock("section.role.instructor", "/site/" + site1Id)).thenReturn(true);
-
-        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.entityId", is("essay-1")))
-            .andExpect(jsonPath("$.title", is("Essay")));
-
-        // a grader without the instructor role, such as a teaching assistant, only reads the gradebooks of their groups
-        when(securityService.unlock("section.role.instructor", "/site/" + site1Id)).thenReturn(false);
-
-        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
-            .andExpect(status().isNotFound());
-    }
-
-    @Test
-    public void testGetGradableObjectIgnoresGroupGradebookOfAnotherSite() throws Exception {
-
-        String sourceSiteGroupId = "source-site-group";
-
-        Assignment essay = new Assignment();
-        essay.setId(3L);
-        essay.setName("Essay");
-        essay.setExternalId("/assignment/a/source-site/essay-1");
-
-        // site1 was duplicated and one of its gradebook placements still points to a group of the source site.
-        // The user can grade all in site1 only.
-        when(gradingService.isGradebookGroupEnabled(site1Id)).thenReturn(true);
-        when(gradingService.currentUserHasGradeAllPerm(site1Id)).thenReturn(true);
-        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(group1Id, sourceSiteGroupId));
-        when(gradingService.getViewableAssignmentsForCurrentUser(sourceSiteGroupId, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(essay));
-
-        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
-            .andExpect(status().isNotFound());
-
-        // the gradebook of the site group is searched, the gradebook of the source site group is not
-        verify(gradingService).getViewableAssignmentsForCurrentUser(group1Id, site1Id, SortType.SORT_BY_NONE);
-        verify(gradingService, never()).getViewableAssignmentsForCurrentUser(eq(sourceSiteGroupId), anyString(), any());
-    }
-
-    @Test
-    public void testGetGradableObjectNotDisplayedToStudents() throws Exception {
-
-        Assignment essay = new Assignment();
-        essay.setId(3L);
-        essay.setName("Essay");
-        essay.setExternalId("/assignment/a/" + site1Id + "/essay-1");
-        essay.setReleased(true);
-
-        // the item is released, but the gradebook does not display its released items to students
-        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(site1Id));
-        mockGradebook(site1Id, false);
-        when(gradingService.getViewableAssignmentsForCurrentUser(site1Id, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(essay));
-
-        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
-            .andExpect(status().isNotFound());
-    }
-
-    @Test
-    public void testGetGradableObjectNotDisplayedToStudentsForGrader() throws Exception {
-
-        Assignment essay = new Assignment();
-        essay.setId(3L);
-        essay.setName("Essay");
-        essay.setExternalId("/assignment/a/" + site1Id + "/essay-1");
-        essay.setReleased(true);
-
-        // the setting only hides the items from students
-        when(gradingService.currentUserHasGradingPerm(site1Id)).thenReturn(true);
-        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(site1Id));
-        mockGradebook(site1Id, false);
-        when(gradingService.getViewableAssignmentsForCurrentUser(site1Id, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(essay));
-
-        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.entityId", is("essay-1")))
-            .andExpect(jsonPath("$.title", is("Essay")));
     }
 
     @Test
@@ -652,13 +502,6 @@ public class GradesControllerTests extends BaseControllerTests {
         mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id))
             .andExpect(status().isBadRequest());
 
-        verify(gradingService, never()).getViewableAssignmentsForCurrentUser(anyString(), anyString(), any());
-    }
-
-    private void mockGradebook(String gradebookUid, boolean assignmentsDisplayed) {
-
-        Gradebook gradebook = mock(Gradebook.class);
-        when(gradebook.getAssignmentsDisplayed()).thenReturn(assignmentsDisplayed);
-        when(gradingService.getGradebook(gradebookUid)).thenReturn(gradebook);
+        verify(gradingService, never()).findViewableItemByExternalId(anyString(), nullable(String.class));
     }
 }

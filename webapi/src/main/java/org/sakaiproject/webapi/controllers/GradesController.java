@@ -59,7 +59,6 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.annotation.Resource;
 import java.util.*;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -383,69 +382,15 @@ public class GradesController extends AbstractSakaiApiController {
     @GetMapping(value = "/sites/{siteId}/grades/gradable-object", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<GradableObjectRestBean> getGradableObject(@PathVariable("siteId") String siteId, @RequestParam(name = "externalId", required = false) String externalId) {
 
-        String currentUserId = checkSakaiSession().getUserId();
+        checkSakaiSession();
 
         if (StringUtils.isBlank(externalId)) {
             return ResponseEntity.badRequest().build();
         }
 
-        // graders get the items they are allowed to grade, students only the released ones
-        List<Assignment> items = getViewableGradebookUids(siteId, currentUserId).stream()
-            .flatMap(gradebookUid -> gradingService.getViewableAssignmentsForCurrentUser(gradebookUid, siteId, SortType.SORT_BY_NONE).stream())
-            .collect(Collectors.toList());
-
-        // an exact match wins, then the last path segment, as assignments use a full reference as their external id
-        String tail = "/" + externalId;
-        Optional<Assignment> match = findItem(items, item -> externalId.equals(item.getExternalId()))
-            .or(() -> findItem(items, item -> externalId.equals(item.getReference())))
-            .or(() -> findItem(items, item -> StringUtils.endsWith(item.getExternalId(), tail) || StringUtils.endsWith(item.getReference(), tail)));
-
-        return match.map(item -> ResponseEntity.ok(GradableObjectRestBean.of(siteId, getEntityId(item, externalId), item, gradebookItemOpenDateService.getOpenDate(item))))
+        return gradingService.findViewableItemByExternalId(siteId, externalId)
+            .map(item -> ResponseEntity.ok(GradableObjectRestBean.of(siteId, getEntityId(item, externalId), item, gradebookItemOpenDateService.getOpenDate(item))))
             .orElseGet(() -> ResponseEntity.notFound().build());
-    }
-
-    private List<String> getViewableGradebookUids(String siteId, String userId) {
-
-        Optional<Site> siteOptional = siteService.getOptionalSite(siteId);
-
-        // only the gradebooks that already exist, as a lookup must not create one
-        List<String> gradebookUids = gradingService.getExistingGradebookUids(siteId).stream()
-            // a duplicated site can still point to a group gradebook of the source site
-            .filter(gradebookUid -> gradebookUid.equals(siteId) || siteOptional.map(site -> site.getGroup(gradebookUid) != null).orElse(false))
-            .collect(Collectors.toList());
-
-        if (gradingService.currentUserHasGradeAllPerm(siteId)) {
-            return gradebookUids;
-        }
-
-        // as in Gradebook and the group endpoints above, an instructor reads every group gradebook of the site
-        boolean isInstructor = siteOptional.map(site -> securityService.isSuperUser() || securityService.unlock("section.role.instructor", site.getReference())).orElse(false);
-
-        if (gradingService.isGradebookGroupEnabled(siteId) && !isInstructor) {
-            // a group gradebook is only for the members of its group
-            Set<String> groupIds = siteOptional.stream()
-                .flatMap(site -> site.getGroupsWithMember(userId).stream())
-                .map(Group::getId)
-                .collect(Collectors.toSet());
-
-            gradebookUids = gradebookUids.stream()
-                .filter(gradebookUid -> gradebookUid.equals(siteId) || groupIds.contains(gradebookUid))
-                .collect(Collectors.toList());
-        }
-
-        if (!gradingService.currentUserHasGradingPerm(siteId)) {
-            // a student only sees the items of a gradebook that displays its released items to students
-            gradebookUids = gradebookUids.stream()
-                .filter(gradebookUid -> gradingService.getGradebook(gradebookUid).getAssignmentsDisplayed())
-                .collect(Collectors.toList());
-        }
-
-        return gradebookUids;
-    }
-
-    private Optional<Assignment> findItem(List<Assignment> items, Predicate<Assignment> filter) {
-
-        return items.stream().filter(filter).min(Comparator.comparing(Assignment::getId));
     }
 
     private String getEntityId(Assignment item, String externalId) {
