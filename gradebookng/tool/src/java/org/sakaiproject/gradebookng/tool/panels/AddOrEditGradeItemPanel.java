@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.wicket.Component;
 import org.apache.wicket.ajax.AjaxRequestTarget;
@@ -56,6 +58,7 @@ import org.sakaiproject.rubrics.api.beans.AssociationTransferBean;
  * @author Steve Swinsburg (steve.swinsburg@gmail.com)
  *
  */
+@Slf4j
 public class AddOrEditGradeItemPanel extends BasePanel {
 
 	private static final long serialVersionUID = 1L;
@@ -201,12 +204,22 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 		long requestedRubricId = NumberUtils.toLong(rubricParams.get(RubricsConstants.RBCS_LIST));
 		if (requestedRubricId > 0 && assignment.getId() != null) {
 			Optional<String> scoreTool = businessService.getGradebookScoreToolTitle(currentSiteId, assignment);
-			if (scoreTool.isPresent() && rubricsService.getAssociationForToolAndItem(
-					RubricsConstants.RBCS_TOOL_GRADEBOOKNG, assignment.getId().toString(), currentSiteId)
-					.map(AssociationTransferBean::getRubricId).filter(id -> id == requestedRubricId).isEmpty()) {
-				error(MessageFormat.format(getString("info.rubric_lti_item"), scoreTool.get()));
-				target.addChildren(form, FeedbackPanel.class);
-				return;
+			if (scoreTool.isPresent()) {
+				Optional<Long> existingRubricId;
+				try {
+					existingRubricId = rubricsService.getAssociationForToolAndItem(RubricsConstants.RBCS_TOOL_GRADEBOOKNG,
+							assignment.getId().toString(), currentSiteId).map(AssociationTransferBean::getRubricId);
+				} catch (RuntimeException e) {
+					log.warn("Could not check rubric association for Gradebook item {} in site {}", assignment.getId(), currentSiteId, e);
+					error(getString("error.rubric_lti_lookup"));
+					target.addChildren(form, FeedbackPanel.class);
+					return;
+				}
+				if (existingRubricId.filter(id -> id == requestedRubricId).isEmpty()) {
+					error(MessageFormat.format(getString("info.rubric_lti_item"), scoreTool.get()));
+					target.addChildren(form, FeedbackPanel.class);
+					return;
+				}
 			}
 		}
 

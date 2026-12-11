@@ -775,7 +775,9 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
             item.setExternalAppName("IMS-AGS");
             item.setExternalId("30|1");
             when(ltiService.getGradebookScoreTool(siteId, "IMS-AGS", "30|1", null))
-                    .thenReturn(Optional.of(new LTIService.GradebookScoreTool(30L, "Test tool")));
+                    .thenReturn(Optional.empty(), Optional.of(new LTIService.GradebookScoreTool(30L, "Test tool")));
+            assertThrows(AssessmentInUseException.class,
+                    () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L));
             gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L);
             assertThrows(AssessmentInUseException.class,
                     () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 31L));

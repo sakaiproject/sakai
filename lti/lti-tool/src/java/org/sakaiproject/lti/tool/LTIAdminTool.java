@@ -1877,6 +1877,18 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 		String id = reqProps.getProperty(LTIService.LTI_ID);
 		String toolId = reqProps.getProperty(LTIService.LTI_TOOL_ID);
 
+		String returnUrl = Base64DoubleUrlEncodeSafe.decodeDoubleSafe(reqProps.getProperty("returnUrl"));
+		SakaiLineItem sakaiLineItem = returnUrl == null ? null : (SakaiLineItem) state.getAttribute(STATE_LINE_ITEM);
+		if (id == null && sakaiLineItem != null) {
+			String lineItemFailure = checkNewLineItemAdoption(state, reqProps, LTIUtil.toLongNull(toolId), sakaiLineItem);
+			if (lineItemFailure != null) {
+				state.removeAttribute(STATE_LINE_ITEM);
+				addAlert(state, lineItemFailure);
+				switchPanel(state, "Error");
+				return false;
+			}
+		}
+
 		// Encrypt the lti_content secret(SAK-46566)
 		String newSecret = reqProps.getProperty(LTIService.LTI_SECRET);
 		if (LTIService.SECRET_HIDDEN.equals(newSecret)) {
@@ -1927,8 +1939,6 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 			}
 		}
 
-		// Decode the returnUrl - this handles encoded, plaintext, or already encoded
-		String returnUrl = Base64DoubleUrlEncodeSafe.decodeDoubleSafe(reqProps.getProperty("returnUrl"));
 		String flow = data.getParameters().getString(FLOW_PARAMETER);
 		if (returnUrl != null) {
 			String newPanelState = "Error-not set";
@@ -1955,7 +1965,6 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 				}
 			}
 
-			SakaiLineItem sakaiLineItem = (SakaiLineItem) state.getAttribute(STATE_LINE_ITEM);
 			state.removeAttribute(STATE_LINE_ITEM);
 			Long toolKey = Long.valueOf(toolId);
 			String lineItemFailure = handleLineItem(state, sakaiLineItem, toolKey, content);
@@ -2028,6 +2037,22 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 
 		switchPanel(state, "ToolSite");
 		return true;
+	}
+
+	private String checkNewLineItemAdoption(SessionState state, Properties content, Long toolId, SakaiLineItem lineItem) {
+		if (lineItem == null || toolId == null) {
+			return null;
+		}
+		String title = StringUtils.defaultIfEmpty(StringUtils.trimToNull(content.getProperty(LTIService.LTI_TITLE)), lineItem.label);
+		if (title == null) {
+			return null;
+		}
+		try {
+			LineItemUtil.checkNewLineItemAdoption(getSiteId(state), toolId, title);
+		} catch (AssessmentInUseException e) {
+			return rb.getFormattedMessage("error.contentitem.rubric.conflict.before.insert", title);
+		}
+		return null;
 	}
 
 	// In Sakai-21 when producing a content item for assignments, we will let
@@ -2446,6 +2471,16 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 					continue;
 				}
 
+				JSONObject lineItem = getObject(item, DeepLinkResponse.LINEITEM);
+				SakaiLineItem sakaiLineItem = lineItem == null ? null : LineItemUtil.parseLineItem(lineItem.toString());
+				if (!FLOW_PARAMETER_ASSIGNMENT.equals(flow)) {
+					String lineItemFailure = checkNewLineItemAdoption(state, reqProps, toolKey, sakaiLineItem);
+					if (lineItemFailure != null) {
+						failures.add(lineItemFailure);
+						continue;
+					}
+				}
+
 				// Time to store our content item
 				log.debug("Inserting LTILinkItem toolKey={}", toolKey);
 
@@ -2474,25 +2509,15 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 				}
 				item.put("launch", contentUrl);
 
-				JSONObject lineItem = getObject(item, DeepLinkResponse.LINEITEM);
-
-				// Create the grade column if necessary - We do it right here instead of using state
-				SakaiLineItem sakaiLineItem = null;
-				if ( lineItem != null ) {
-					String lineItemStr = lineItem.toString();
-					try {
-						sakaiLineItem = (SakaiLineItem) new ObjectMapper().readValue(lineItemStr, SakaiLineItem.class);
-						if ( FLOW_PARAMETER_ASSIGNMENT.equals(flow) ) {
-							state.setAttribute(STATE_LINE_ITEM, sakaiLineItem);
-						} else {
-							String lineItemFailure = handleLineItem(state, sakaiLineItem, toolKey, content);
-							if (lineItemFailure != null) {
-								failures.add(lineItemFailure);
-								continue;
-							}
-						}
-					} catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
-						log.warn("Could not parse input as SakaiLineItem {}",lineItemStr);
+				if (FLOW_PARAMETER_ASSIGNMENT.equals(flow)) {
+					if (sakaiLineItem != null) {
+						state.setAttribute(STATE_LINE_ITEM, sakaiLineItem);
+					}
+				} else {
+					String lineItemFailure = handleLineItem(state, sakaiLineItem, toolKey, content);
+					if (lineItemFailure != null) {
+						failures.add(lineItemFailure);
+						continue;
 					}
 				}
 
@@ -2550,6 +2575,22 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 					continue;
 				}
 
+				JSONObject lineItem = getObject(item, ContentItem.LINEITEM);
+				SakaiLineItem sakaiLineItem = lineItem == null ? null : LineItemUtil.parseLineItem(lineItem.toString());
+				if (sakaiLineItem != null) {
+					Double scoreMaximum = ContentItem.getScoreMaximum(lineItem);
+					if (scoreMaximum != null) {
+						sakaiLineItem.scoreMaximum = scoreMaximum;
+					}
+				}
+				if (!FLOW_PARAMETER_ASSIGNMENT.equals(flow)) {
+					String lineItemFailure = checkNewLineItemAdoption(state, reqProps, toolKey, sakaiLineItem);
+					if (lineItemFailure != null) {
+						failures.add(lineItemFailure);
+						continue;
+					}
+				}
+
 				// Time to store our content item
 				log.debug("Inserting LTILinkItem toolKey={}", toolKey);
 
@@ -2578,27 +2619,15 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 				}
 				item.put("launch", contentUrl);
 
-				// Extract the lineItem material
-				String label = reqProps.getProperty(LTIService.LTI_TITLE);
-				JSONObject lineItem = getObject(item, ContentItem.LINEITEM);
-				SakaiLineItem sakaiLineItem = null;
-				if ( lineItem != null ) {
-					String lineItemStr = lineItem.toString();
-					try {
-						sakaiLineItem = (SakaiLineItem) new ObjectMapper().readValue(lineItemStr, SakaiLineItem.class);
-						Double scoreMaximum = ContentItem.getScoreMaximum(lineItem);
-						if ( scoreMaximum != null ) sakaiLineItem.scoreMaximum = scoreMaximum;
-						if ( FLOW_PARAMETER_ASSIGNMENT.equals(flow) ) {
-							state.setAttribute(STATE_LINE_ITEM, sakaiLineItem);
-						} else {
-							String lineItemFailure = handleLineItem(state, sakaiLineItem, toolKey, content);
-							if (lineItemFailure != null) {
-								failures.add(lineItemFailure);
-								continue;
-							}
-						}
-					} catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
-						log.warn("Could not parse input as SakaiLineItem {}",lineItemStr);
+				if (FLOW_PARAMETER_ASSIGNMENT.equals(flow)) {
+					if (sakaiLineItem != null) {
+						state.setAttribute(STATE_LINE_ITEM, sakaiLineItem);
+					}
+				} else {
+					String lineItemFailure = handleLineItem(state, sakaiLineItem, toolKey, content);
+					if (lineItemFailure != null) {
+						failures.add(lineItemFailure);
+						continue;
 					}
 				}
 
