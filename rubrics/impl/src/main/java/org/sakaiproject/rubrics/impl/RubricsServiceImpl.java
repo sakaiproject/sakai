@@ -2302,6 +2302,11 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
             return true;
         }
 
+        // Peer and self reviews use draft records in their own workflow. The request flag alone does not identify them.
+        if (eval.getStatus() != EvaluationStatus.RETURNED && !(isPeer && isAssignmentPeerOrSelfEvaluation(eval))) {
+            return false;
+        }
+
         if (isEvaluee(siteId)) {
             if (eval.getEvaluatedItemOwnerType() == EvaluatedItemOwnerType.USER) {
                 if (currentUserId.equals(eval.getEvaluatedItemOwnerId())) {//evals made to my submission
@@ -2322,6 +2327,16 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         }
 
         return false;
+    }
+
+    private boolean isAssignmentPeerOrSelfEvaluation(Evaluation eval) {
+        String itemId = eval.getEvaluatedItemId();
+        boolean review = itemId != null && (itemId.equals(eval.getEvaluatedItemOwnerId())
+            || itemId.equals(eval.getCreatorId())
+            || (eval.getEvaluatedItemOwnerType() == EvaluatedItemOwnerType.GROUP && itemId.equals(eval.getEvaluatorId())));
+        return review && associationRepository.findById(eval.getAssociationId())
+            .filter(association -> RubricsConstants.RBCS_TOOL_ASSIGNMENT_GRADES.equals(association.getToolId()))
+            .isPresent();
     }
 
     private boolean canGrade(EvaluationTransferBean eval, String siteId) {
