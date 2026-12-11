@@ -17,6 +17,7 @@ package org.sakaiproject.component.impl;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
 
@@ -38,6 +39,7 @@ import org.sakaiproject.util.Xml;
  */
 @Slf4j
 public class ToolConfigurationService {
+    private boolean useToolGroup;
     /**
      * File name within sakai.home for the tool order file.
      */
@@ -47,6 +49,14 @@ public class ToolConfigurationService {
      * loaded tool orders - map keyed by category of List of tool id strings.
      */
     private Map<String, List<String>> m_toolOrders = new HashMap<>();
+    private Map<String, List<String>> m_toolGroups = new HashMap<>(); // Map = [group1,{tool1,tool2,tool3}],[group2,{tool2,tool4}],[group3,{tool1,tool5}]
+
+    private Map<String, List<String>> m_toolGroupCategories = new HashMap<>(); // Map = [course,{group1, group2,group3}],[project,{group1, group3, group4}]
+
+    private Map<String, List<String>> m_toolGroupRequired = new HashMap<>();
+
+    private Map<String, List<String>> m_toolGroupSelected = new HashMap<>();
+
     /**
      * Required tools - map keyed by category to List of tool id strings.
      */
@@ -71,6 +81,10 @@ public class ToolConfigurationService {
     public ToolConfigurationService() {
     }
 
+    void setUseToolGroup(boolean useToolGroup) {
+        this.useToolGroup = useToolGroup;
+    }
+
     void setToolOrderFile(String toolOrderFile) {
         this.toolOrderFile = toolOrderFile;
     }
@@ -84,20 +98,67 @@ public class ToolConfigurationService {
         if (toolOrderFile != null) {
             File f = new File(toolOrderFile);
             if (f.exists()) {
-                try (InputStream stream = new FileInputStream(f)) {
-                    loadToolOrder(stream);
-                } catch (Exception e) {
-                    log.warn("Trouble loading tool order from {}", toolOrderFile, e);
+                FileInputStream fis = null;
+                try {
+                    fis = new FileInputStream(f);
+                    if (!useToolGroup) {  // default, legacy toolOrder.xml format
+                        loadToolOrder(fis);
+                    } else {                    // optional format with tool groups
+                        loadToolGroups(fis);
+                    }
+                } catch (Exception t) {
+                    log.warn("init(): trouble loading tool order from : " + toolOrderFile, t);
+                } finally {
+                    if (fis != null) {
+                        try {
+                            fis.close();
+                        } catch (IOException e) {
+                            log.warn("Failure closing file.", e);
+                        }
+                    }
                 }
             } else {
-                // Start with the distributed defaults from the classpath.
-                try (InputStream stream = defaultToolOrderResource.getInputStream()) {
-                    loadToolOrder(stream);
-                } catch (Exception e) {
-                    log.warn("Trouble loading tool order from default toolOrder.xml", e);
+                // start with the distributed defaults from the classpath
+                try {
+                    if (!useToolGroup) { // default, legacy toolOrder.xml format
+                        loadToolOrder(defaultToolOrderResource.getInputStream());
+                    } else {                    // optional format with tool groups{
+                        loadToolGroups(defaultToolOrderResource.getInputStream());
+                    }
+                } catch (Exception t) {
+                    log.warn("init(): trouble loading tool order from default toolOrder.xml", t);
                 }
             }
         }
+
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public List<String> getToolGroup(String groupName) {
+        if (groupName != null) {
+            List<String> groups = m_toolGroups.get(groupName);
+            if (groups != null) {
+                log.debug("getToolGroup: " + groups.toString());
+                return groups;
+            }
+        }
+        return new Vector<>();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public List<String> getCategoryGroups(String category) {
+        if (category != null) {
+            List<String> groups = m_toolGroupCategories.get(category);
+            if (groups != null) {
+                log.debug("getCategoryGroups: " + groups.toString());
+                return groups;
+            }
+        }
+        return new Vector<>();
     }
 
     /**
@@ -182,6 +243,104 @@ public class ToolConfigurationService {
         }
 
         return new HashMap<>();
+    }/*
+     * Load tools by group, from toolOrder.xml file with optional groups defined
+     */
+
+    void loadToolGroups(InputStream in) {
+        Document doc = Xml.readDocumentFromStream(in);
+        Element root = doc.getDocumentElement();
+        if (!root.getTagName().equals("toolGroups")) {
+            log.info("loadToolGroups: invalid root element (expecting \"toolGroups\"): " + root.getTagName());
+            return;
+        }
+
+        NodeList groupNodes = root.getElementsByTagName("group");
+        if (groupNodes != null) {
+            for (int k = 0; k < groupNodes.getLength(); k++) {
+                Node g_node = groupNodes.item(k);
+                if (g_node.getNodeType() != Node.ELEMENT_NODE) continue;
+                Element g_element = (Element) g_node;
+                String groupName = StringUtils.trimToNull(g_element.getAttribute("name"));
+                //
+                if ((groupName != null)) {
+                    // group of this name already in map?
+                    List<String> groupList = m_toolGroups.get(groupName);
+                    if (groupList == null) {
+                        groupList = new Vector<>();
+                        m_toolGroups.put(groupName, groupList);
+                    }
+                    // add tools
+                    NodeList tools = g_element.getElementsByTagName("tool");
+                    final int toolCount = tools.getLength();
+                    for (int j = 0; j < toolCount; j++) {
+                        Element toolElement = (Element) tools.item(j);
+                        // add this tool
+                        String toolId = toolElement.getAttribute("id");
+                        groupList.add(toolId);
+                        String req = StringUtils.trimToNull(toolElement.getAttribute("required"));
+                        if ((req != null) && (Boolean.TRUE.toString().equalsIgnoreCase(req))) {
+                            List<String> reqList = m_toolGroupRequired.get(groupName);
+                            if (reqList == null) {
+                                reqList = new ArrayList<>();
+                                m_toolGroupRequired.put(groupName, reqList);
+                            }
+                            reqList.add(toolId);
+                        }
+                        String sel = StringUtils.trimToNull(toolElement.getAttribute("selected"));
+                        if ((sel != null) && (Boolean.TRUE.toString().equalsIgnoreCase(sel))) {
+                            List<String> selList = m_toolGroupSelected.get(groupName);
+                            if (selList == null) {
+                                selList = new ArrayList<>();
+                                m_toolGroupSelected.put(groupName, selList);
+                            }
+                            selList.add(toolId);
+                        }
+                    }
+                    // add group to category(s)
+                    String groupCategories = StringUtils.trimToNull(g_element.getAttribute("category"));
+                    if (groupCategories != null) {
+                        List<String> list = new ArrayList<>(Arrays.asList(groupCategories.split(",")));
+                        //noinspection ForLoopReplaceableByForEach
+                        for (Iterator<String> itr = list.iterator(); itr.hasNext(); ) {
+                            String catName = itr.next();
+                            List<String> groupCategoryList = m_toolGroupCategories.get(catName);
+                            if (groupCategoryList == null) {
+                                groupCategoryList = new ArrayList<>();
+                                m_toolGroupCategories.put(catName, groupCategoryList);
+                            }
+                            groupCategoryList.add(groupName);
+                        }
+                    }
+                }
+            }
+        }
+    }/*
+     * Returns true if selected tool is contained in pre-initialized list of selected items
+     * @parms toolId id of the selected tool
+     */
+
+    public boolean toolGroupIsSelected(String groupName, String toolId) {
+        List<String> selList = m_toolGroupSelected.get(groupName);
+        if (selList == null) {
+            return false;
+        } else {
+            int result = selList.indexOf(toolId);
+            return result >= 0;
+        }
+    }/*
+     * Returns true if selected tool is contained in pre-initialized list of required items
+     * @parms toolId id of the selected tool
+     */
+
+    public boolean toolGroupIsRequired(String groupName, String toolId) {
+        List<String> reqList = m_toolGroupRequired.get(groupName);
+        if (reqList == null) {
+            return false;
+        } else {
+            int result = reqList.indexOf(toolId);
+            return result >= 0;
+        }
     }
 
     /**

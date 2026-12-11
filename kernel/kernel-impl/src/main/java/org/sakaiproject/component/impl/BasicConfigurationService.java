@@ -220,6 +220,7 @@ public class BasicConfigurationService implements ServerConfigurationService, Ap
         log.info("init()");
 
         // Initialise the tool configuration service
+        toolConfigurationService.setUseToolGroup(getConfig("config.sitemanage.useToolGroup", false));
         toolConfigurationService.init();
     }
 
@@ -680,6 +681,22 @@ public class BasicConfigurationService implements ServerConfigurationService, Ap
         return getRegExPatterns(list);
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    public List<String> getToolGroup(String groupName)
+    {
+        return toolConfigurationService.getToolGroup(groupName);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public List<String> getCategoryGroups(String category)
+    {
+        return toolConfigurationService.getCategoryGroups(category);
+    }
+
 
     /**
      * {@inheritDoc}
@@ -732,6 +749,24 @@ public class BasicConfigurationService implements ServerConfigurationService, Ap
     public Map<String, String> getToolToCategoryMap(String category)
     {
         return toolConfigurationService.getToolToCategoryMap(category);
+    }
+
+    /*
+     * Returns true if selected tool is contained in pre-initialized list of selected items
+     * @params toolId id of the selected tool
+     */
+    public boolean toolGroupIsSelected(String groupName, String toolId) 
+    {
+        return toolConfigurationService.toolGroupIsSelected(groupName, toolId);
+    }
+
+    /*
+     * Returns true if selected tool is contained in pre-initialized list of required items
+     * @parms toolId id of the selected tool
+     */
+    public boolean toolGroupIsRequired(String groupName, String toolId) 
+    {
+        return toolConfigurationService.toolGroupIsRequired(groupName, toolId);
     }
 
     /**
