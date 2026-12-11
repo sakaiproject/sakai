@@ -435,10 +435,12 @@ public class DashboardController extends AbstractSakaiApiController implements E
             site.setShortDescription(bean.getProgramme());
             Map<String, Object> config = readSiteDashboardConfig(site);
             config.put("showImage", bean.getShowImage() == null || Boolean.TRUE.equals(bean.getShowImage()));
-            boolean heroWidthForced = Boolean.TRUE.equals(bean.getHeroWidthForced());
-            config.put("heroWidthForced", heroWidthForced);
-            if (heroWidthForced) {
-                config.put("heroWidth", normalizeHeroWidth(bean.getHeroWidth()));
+            if (Boolean.TRUE.equals(bean.getUpdateSiteHeroWidth())) {
+                boolean heroWidthForced = Boolean.TRUE.equals(bean.getHeroWidthForced());
+                config.put("heroWidthForced", heroWidthForced);
+                if (heroWidthForced) {
+                    config.put("heroWidth", normalizeHeroWidth(bean.getHeroWidth()));
+                }
             }
             config.remove("widgetLayout");
             config.remove("template");

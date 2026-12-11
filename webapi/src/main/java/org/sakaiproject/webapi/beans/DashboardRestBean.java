@@ -34,6 +34,8 @@ public class DashboardRestBean {
     private String heroWidth = "full";
     /** When true, site heroWidth applies to every user; personal prefs are ignored. */
     private Boolean heroWidthForced = Boolean.FALSE;
+    /** When true, update the site's force setting and, if forced, its hero width. */
+    private Boolean updateSiteHeroWidth = Boolean.FALSE;
     /** When true, persist heroWidth to the caller's personal course layout prefs. */
     private Boolean updateHeroWidth = Boolean.FALSE;
     /** Whether the course image is shown in the hero. */

@@ -254,10 +254,10 @@ export class SakaiCourseDashboard extends SakaiElement {
     }
 
     const forced = Boolean(this.data.heroWidthForced);
-    const clearingForce = this._siteEditable && Boolean(this.heroWidthForcedBackup) && !forced;
     const heroWidthToSave = this._normalizeHeroWidth(this.data.heroWidth);
     const heroWidthBeforeSave = this.heroWidthBackup;
-    const heroWidthForcedBeforeSave = this.heroWidthForcedBackup;
+    const heroWidthForcedBeforeSave = Boolean(this.heroWidthForcedBackup);
+    const clearingForce = this._siteEditable && heroWidthForcedBeforeSave && !forced;
     const data = {
       widgetLayout: this.data.widgetLayout,
       heroWidth: heroWidthToSave,
@@ -271,7 +271,10 @@ export class SakaiCourseDashboard extends SakaiElement {
       data.overview = this.data.overview;
       data.programme = this.data.programme;
       data.showImage = Boolean(this.data.showImage);
-      data.heroWidthForced = forced;
+      if (forced !== heroWidthForcedBeforeSave || (forced && heroWidthToSave !== heroWidthBeforeSave)) {
+        data.updateSiteHeroWidth = true;
+        data.heroWidthForced = forced;
+      }
     }
 
     const url = `/api/sites/${this.siteId}/dashboard`;
@@ -300,7 +303,7 @@ export class SakaiCourseDashboard extends SakaiElement {
       this.data = {
         ...this.data,
         heroWidth: this._normalizeHeroWidth(heroWidthBeforeSave),
-        heroWidthForced: Boolean(heroWidthForcedBeforeSave),
+        heroWidthForced: heroWidthForcedBeforeSave,
       };
       this._heroWidthDirty = false;
     });

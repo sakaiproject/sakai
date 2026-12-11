@@ -26,6 +26,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -357,7 +358,7 @@ public class DashboardControllerTests {
     }
 
     @Test
-    public void testSaveSiteDashboardPreservesSiteHeroWidthUnlessForced() throws Exception {
+    public void testSaveSiteDashboardIgnoresSiteHeroWidthWithoutExplicitUpdate() throws Exception {
 
         Session session = mock(Session.class);
         when(session.getUserId()).thenReturn("instructor");
@@ -371,7 +372,7 @@ public class DashboardControllerTests {
         when(site.getProperties()).thenReturn(properties);
         when(site.getReference()).thenReturn("/site/site1");
         when(properties.getProperty("dashboard-config"))
-                .thenReturn("{\"showImage\":true,\"heroWidth\":\"full\",\"heroWidthForced\":false}");
+                .thenReturn("{\"showImage\":true,\"heroWidth\":\"full\",\"heroWidthForced\":true}");
         when(securityService.isSuperUser()).thenReturn(false);
         when(securityService.unlock(eq(SiteService.SECURE_UPDATE_SITE), anyString())).thenReturn(true);
         when(securityService.unlock(eq(SiteService.SITE_VISIT), anyString())).thenReturn(true);
@@ -384,16 +385,21 @@ public class DashboardControllerTests {
         bean.setProgramme("Programme");
         bean.setWidgetLayout(List.of(DashboardWidgetTile.of("announcements")));
         bean.setHeroWidth("narrow");
-        bean.setHeroWidthForced(Boolean.FALSE);
         bean.setShowImage(Boolean.TRUE);
 
+        bean.setHeroWidthForced(Boolean.FALSE);
+        dashboardController.saveSiteDashboard(siteId, bean);
+        bean.setHeroWidthForced(Boolean.TRUE);
         dashboardController.saveSiteDashboard(siteId, bean);
 
         ArgumentCaptor<String> configCaptor = ArgumentCaptor.forClass(String.class);
-        verify(properties).addProperty(eq("dashboard-config"), configCaptor.capture());
-        Map<?, ?> saved = new ObjectMapper().readValue(configCaptor.getValue(), Map.class);
-        assertEquals("full", saved.get("heroWidth"));
-        assertEquals(Boolean.FALSE, saved.get("heroWidthForced"));
+        verify(properties, times(2)).addProperty(eq("dashboard-config"), configCaptor.capture());
+        ObjectMapper mapper = new ObjectMapper();
+        for (String savedConfig : configCaptor.getAllValues()) {
+            Map<?, ?> saved = mapper.readValue(savedConfig, Map.class);
+            assertEquals("full", saved.get("heroWidth"));
+            assertEquals(Boolean.TRUE, saved.get("heroWidthForced"));
+        }
     }
 
     @Test
@@ -425,6 +431,7 @@ public class DashboardControllerTests {
         bean.setWidgetLayout(List.of(DashboardWidgetTile.of("announcements")));
         bean.setHeroWidth("wide");
         bean.setHeroWidthForced(Boolean.TRUE);
+        bean.setUpdateSiteHeroWidth(Boolean.TRUE);
         bean.setShowImage(Boolean.TRUE);
 
         MockMvcBuilders.standaloneSetup(dashboardController)
@@ -466,7 +473,7 @@ public class DashboardControllerTests {
                 .perform(put("/sites/{siteId}/dashboard", siteId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"overview":"Overview","heroWidth":"wide","heroWidthForced":true,"widgetLayout":[]}
+                                {"overview":"Overview","heroWidth":"wide","heroWidthForced":true,"updateSiteHeroWidth":true,"widgetLayout":[]}
                                 """))
                 .andExpect(status().isForbidden());
 
