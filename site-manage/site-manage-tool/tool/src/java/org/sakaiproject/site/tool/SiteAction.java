@@ -6530,6 +6530,7 @@ public class SiteAction extends PagedResourceActionII {
 		// set tool registration list
 		if (!"copy".equals(type))
 		{
+			state.removeAttribute(STATE_TOOL_HOME_SELECTED);
 			setToolRegistrationList(state, type, false);
 		}
 	}

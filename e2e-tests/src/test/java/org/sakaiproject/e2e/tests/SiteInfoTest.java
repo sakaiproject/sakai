@@ -60,6 +60,21 @@ class SiteInfoTest extends SakaiUiTestBase {
         assertThat(dashboard).isChecked();
         assertThat(overview).not().isChecked();
 
+        overview.check();
+        next.click();
+        Locator back = page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Back").setExact(true));
+        back.click();
+        assertThat(overview).isChecked();
+
+        back.click();
+        back.click();
+        page.locator("#project").check();
+        page.locator("#submitBuildOwn").click();
+        page.locator("#title").fill("Dashboard defaults " + sakai.randomId());
+        next.click();
+        assertThat(dashboard).isChecked();
+        assertThat(overview).not().isChecked();
+
         next.click();
         next.click();
         page.locator("#addSite").click();
