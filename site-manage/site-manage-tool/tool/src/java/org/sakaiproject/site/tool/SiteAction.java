@@ -368,7 +368,6 @@ public class SiteAction extends PagedResourceActionII {
 
 	private static final String STATE_TOOL_HOME_SELECTED = "toolHomeSelected";
 
-	private static final String UNGROUPED_TOOL_TITLE = "systoolgroups.ungrouped";
 	private static final String LTI_TOOL_TITLE		 = "systoolgroups.lti";
 
     //********************
@@ -6556,18 +6555,15 @@ public class SiteAction extends PagedResourceActionII {
 
 /** 
  * Set the state variables for tool registration list basd on current site type, save to STATE_TOOL_GROUP_LIST.  This list should include
- * all tool types - normal, home, multiples and lti.  Note that if the toolOrder.xml is in the original format, this list will consist of
- * all tools in a single group
+ * core tools, including Overview and multiple instances, plus any external tools.
  * @param state
  * @param site
  */
 private Map<String, List<MyTool>> getTools(SessionState state, String type, Site site) {
 
-	boolean isNewToolOrderType = serverConfigurationService.getBoolean("config.sitemanage.useToolGroup", false);
 	String targetSiteType = siteTypeUtil.getTargetSiteType(type);
-	// Older tool orders can omit the synthetic Overview entry.
-	boolean defaultHome = isNewToolOrderType
-		|| !serverConfigurationService.getToolOrder(targetSiteType).contains(TOOL_ID_HOME)
+	// Keep Overview checked by default when Worksite Setup adds it to the configured tool list.
+	boolean defaultHome = !serverConfigurationService.getToolOrder(targetSiteType).contains(TOOL_ID_HOME)
 		|| serverConfigurationService.getDefaultTools(targetSiteType).contains(TOOL_ID_HOME);
 	boolean checkHome = BooleanUtils.toBooleanDefaultIfNull((Boolean) state.getAttribute(STATE_TOOL_HOME_SELECTED), defaultHome);
 	boolean requireCourseNavPlacement = serverConfigurationService.getBoolean("site-manage.requireCourseNavPlacement", true);
@@ -6577,23 +6573,7 @@ private Map<String, List<MyTool>> getTools(SessionState state, String type, Site
 
 	File moreInfoDir = new File(moreInfoPath);
 	
-	// if this is legacy format toolOrder.xml file, get all tools by siteType
-	if (!isNewToolOrderType) {
-		toolGroup.put(defaultGroupName, getOrderedToolList(state, defaultGroupName, type, checkHome));
-	} else {	
-		// get all the groups that are available for this site type
-		List<String> groups = serverConfigurationService.getCategoryGroups(siteTypeUtil.getTargetSiteType(type));
-		for (String groupId : groups) {
-			String groupName = getGroupName(groupId);
-			List<MyTool> toolList = getGroupedToolList(groupId, groupName, type, checkHome, moreInfoDir);
-			if (!toolList.isEmpty()) toolGroup.put(groupName, toolList);
-		}
-
-		// add ungroups tools to end of toolGroup list
-		String ungroupedName = getGroupName(UNGROUPED_TOOL_TITLE);
-		List<MyTool> ungroupedList = getUngroupedTools(ungroupedName, toolGroup, state, moreInfoDir, site);
-		if (!ungroupedList.isEmpty()) toolGroup.put(ungroupedName, ungroupedList);
-	}
+	toolGroup.put(defaultGroupName, getOrderedToolList(state, defaultGroupName, type, checkHome));
 
 	// add external tools to end of toolGroup list
 	String externaltoolgroupname = getGroupName(LTI_TOOL_TITLE);
@@ -6708,55 +6688,6 @@ private Map<String, List<MyTool>> getTools(SessionState state, String type, Site
 		return toolsInOrderedList;
 	}
 
-	// SAK-23811
-	private List<MyTool> getGroupedToolList(String groupId, String groupName, String type, boolean checkhome, File moreInfoDir ) {
-		List toolsInGroup = new ArrayList();
-		MyTool newTool = null;
-		List toolList = serverConfigurationService.getToolGroup(groupId);
-		// empty list
-		if (toolList != null) {
-			for(Iterator<String> iter = toolList.iterator(); iter.hasNext();) {
-					String id = iter.next();
-					String relativeWebPath = null;
-					if (id.equals(TOOL_ID_HOME)) { // SAK-23208
-						newTool = new MyTool();
-						newTool.id = id;
-						newTool.title = rb.getString("java.home");
-						newTool.description = rb.getString("java.home");
-						newTool.selected = checkhome;
-						newTool.required = serverConfigurationService.toolGroupIsRequired(groupId,TOOL_ID_HOME);
-						newTool.multiple = false;
-					} else {
-						Tool tr = toolManager.getTool(id);
-						if (tr != null) 
-						{
-								String toolId = tr.getId();
-								if (isSiteTypeInToolCategory(siteTypeUtil.getTargetSiteType(type), tr) && !toolManager.isStealthed(toolId) ) // SAK 23808
-								{
-									newTool = new MyTool();
-									newTool.title = tr.getTitle();
-									newTool.id = toolId;
-									newTool.description = tr.getDescription();
-									newTool.group = groupName;
-									newTool.moreInfo =  getMoreInfoUrl(moreInfoDir, toolId);
-									newTool.required = serverConfigurationService.toolGroupIsRequired(groupId,toolId);
-									newTool.selected = serverConfigurationService.toolGroupIsSelected(groupId,toolId);
-									// does tool allow multiples and if so are they already defined?
-									newTool.multiple = isMultipleInstancesAllowed(toolId); // SAK-16600 - this flag will allow action for template#3 to massage list into new format
-								}
-						}
-					}
-					if (newTool != null) {
-						toolsInGroup.add(newTool);
-						newTool = null;
-					}
-			}
-		}
-		log.debug(groupName + ": loaded " + Integer.valueOf(toolsInGroup.size()).toString() + " tools");
-		return toolsInGroup;
-		
-	}
-
 	/*
 	 * Given groupId, return localized name from tools.properties
 	 */
@@ -6841,56 +6772,6 @@ private Map<String, List<MyTool>> getTools(SessionState state, String type, Site
 	}
 
 
-	/* SAK 16600  if toolGroup mode is active; and toolGroups don't use all available tools, put remaining tools into 
-	 * 'ungrouped' group having name 'GroupName'
-	 * @param	moreInfoDir		file pointer to directory of MoreInfo content
-	 * @param	site				current site
-	 * @return	list of MyTool items 
-	 */
-	private List<MyTool> getUngroupedTools(String ungroupedName, Map<String, List<MyTool>> toolsByGroup, SessionState state, File moreInforDir, Site site) {
-		// Get all tools for site
-		List ungroupedToolsOld = (List) state.getAttribute(STATE_TOOL_REGISTRATION_LIST);
-		
-		// copy the list of tools to avoid ConcurrentModificationException
-		List<MyTool> ungroupedTools = new Vector<MyTool>();
-		if ( ungroupedToolsOld != null )
-			ungroupedTools.addAll(ungroupedToolsOld);
-		
-		// get all the tool groups that are available for this site  
-		for (Iterator<String> toolgroupitr = toolsByGroup.keySet().iterator(); toolgroupitr.hasNext();) {
-			String groupName = toolgroupitr.next();
-			List toolList = toolsByGroup.get(groupName);
-			for (Iterator toollistitr = toolList.iterator(); toollistitr.hasNext();) {
-				MyTool ungroupedTool = (MyTool) toollistitr.next();
-				if (ungroupedTools.contains(ungroupedTool)) { 
-					// remove all tools that are in a toolGroup list
-					ungroupedTools.remove(ungroupedTool);
-				}
-			}
-		}
-		// remove all toolMultiples
-		Map toolMultiples = getToolGroupMultiples(state, ungroupedTools);
-		if (toolMultiples != null) {
-			for(Iterator tmiter = toolMultiples.keySet().iterator(); tmiter.hasNext();) {
-				String toolId = (String) tmiter.next();
-				List multiToolList = (List) toolMultiples.get(toolId);
-				for (Iterator toollistitr = multiToolList.iterator(); toollistitr.hasNext();) {
-					MyTool multitoolId = (MyTool) toollistitr.next();
-					if (ungroupedTools.contains(multitoolId)){
-						ungroupedTools.remove(multitoolId);
-					}
-				}
-			}
-		}
-		
-		// assign group name to all remaining tools
-		for (Iterator listitr = ungroupedTools.iterator(); listitr.hasNext(); ) {
-			MyTool tool = (MyTool) listitr.next();
-			tool.group = ungroupedName;
-		}
-		return ungroupedTools;		
-	}
-	
 	/* SAK 16600  Create  list of ltitools to add to toolgroups; set selected for those
 	// tools already added to a sites with properties read to add to toolsByGroup list
 	 * @param	groupName		name of the current group

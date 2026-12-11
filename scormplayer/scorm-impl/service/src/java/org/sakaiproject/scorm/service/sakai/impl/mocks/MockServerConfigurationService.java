@@ -48,12 +48,6 @@ public class MockServerConfigurationService implements ServerConfigurationServic
     }
 
     @Override
-    public List<String> getCategoryGroups( String category )
-    {
-        throw new UnsupportedOperationException( "Not supported yet." );
-    }
-
-    @Override
     public <T> T getConfig( String name, T defaultValue )
     {
         throw new UnsupportedOperationException( "Not supported yet." );
@@ -221,12 +215,6 @@ public class MockServerConfigurationService implements ServerConfigurationServic
     }
 
     @Override
-    public List<String> getToolGroup( String category )
-    {
-        throw new UnsupportedOperationException( "Not supported yet." );
-    }
-
-    @Override
     public List<String> getToolOrder( String category )
     {
         throw new UnsupportedOperationException( "Not supported yet." );
@@ -258,18 +246,6 @@ public class MockServerConfigurationService implements ServerConfigurationServic
 
     @Override
     public void registerListener( ConfigurationListener configurationListener )
-    {
-        throw new UnsupportedOperationException( "Not supported yet." );
-    }
-
-    @Override
-    public boolean toolGroupIsRequired( String groupName, String toolId )
-    {
-        throw new UnsupportedOperationException( "Not supported yet." );
-    }
-
-    @Override
-    public boolean toolGroupIsSelected( String groupName, String toolId )
     {
         throw new UnsupportedOperationException( "Not supported yet." );
     }
