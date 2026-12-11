@@ -23,6 +23,7 @@ import java.text.NumberFormat;
 import java.text.ParseException;
 import java.util.Locale;
 
+import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.messaging.api.UserMessagingService;
 import org.sakaiproject.plus.api.PlusService;
 import org.sakaiproject.section.api.SectionAwareness;
@@ -93,6 +94,11 @@ public class GradingTestConfiguration extends SakaiTestConfiguration {
     @Bean(name = "org.sakaiproject.section.api.SectionAwareness")
     public SectionAwareness sectionAwareness() {
         return mock(SectionAwareness.class);
+    }
+
+    @Bean(name = "org.sakaiproject.lti.api.LTIService")
+    public LTIService ltiService() {
+        return mock(LTIService.class);
     }
 
     @Bean(name = "org.sakaiproject.plus.api.PlusService")

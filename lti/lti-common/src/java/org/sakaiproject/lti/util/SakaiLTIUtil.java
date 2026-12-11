@@ -76,6 +76,7 @@ import org.sakaiproject.entity.api.ResourceProperties;
 import org.sakaiproject.event.cover.UsageSessionService;
 import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.PermissionException;
+import org.sakaiproject.grading.api.AssessmentInUseException;
 import org.sakaiproject.grading.api.model.Gradebook;
 import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.lti.api.LTIExportService.ExportType;
@@ -2835,9 +2836,6 @@ public class SakaiLTIUtil {
 				return "Could not determine content title key="+content.get(LTIService.LTI_ID);
 			}
 			gradebookColumn = getGradebookColumn(site, userId, title, lineItem, tool_id, content);
-			if (LineItemUtil.wouldAdoptRubricColumn(gradebookColumn, tool_id)) {
-				return LineItemUtil.RUBRIC_COLUMN_CONFLICT;
-			}
 		} else {
 			gradebookColumn = LineItemUtil.getColumnByKeyDAO(siteId, tool_id, lineitem_key);
 			if ( gradebookColumn == null || gradebookColumn.getName() == null ) {
@@ -2902,6 +2900,14 @@ public class SakaiLTIUtil {
 		GradingService gradingService = (GradingService) ComponentManager
 				.get("org.sakaiproject.grading.api.GradingService");
 		String gradebookUid = gradebookColumn.getGradebookUid() != null ? gradebookColumn.getGradebookUid() : siteId;
+
+		if (lineitem_key == null) {
+			try {
+				gradingService.checkExternalGradeSourceAdoption(siteId, gradebookColumn, tool_id);
+			} catch (AssessmentInUseException e) {
+				return e.getMessage();
+			}
+		}
 
 		// Fall through to send the grade to a gradebook column
 		// Now read, set, or delete the grade...

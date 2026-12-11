@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.never;
@@ -67,6 +68,8 @@ import org.sakaiproject.authz.api.AuthzGroupService;
 import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.event.api.EventTrackingService;
 import org.sakaiproject.event.api.NotificationService;
+import org.sakaiproject.grading.api.AssessmentInUseException;
+import org.sakaiproject.grading.api.GradingService;
 import org.sakaiproject.rubrics.api.RubricsConstants;
 import org.sakaiproject.rubrics.api.RubricsService;
 import org.sakaiproject.rubrics.api.RubricsConflictException;
@@ -131,6 +134,7 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
     @Autowired private ReturnedEvaluationRepository returnedEvaluationRepository;
     @Autowired private RubricRepository rubricRepository;
     @Autowired private RubricsService rubricsService;
+    @Autowired private GradingService gradingService;
     @Autowired private SecurityService securityService;
     @Autowired private SessionManager sessionManager;
     @Autowired private SessionFactory sessionFactory;
@@ -909,6 +913,20 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
             weighted.setVersion(rubricsService.updateCriterion(criterion, siteId).getRubricVersion());
         }
         assertEquals(11D, rubricsService.getRubric(weighted.getId()).orElseThrow().getMaxPoints(), 0);
+    }
+
+    @Test
+    public void doesNotSaveGradebookRubricWhenGradebookRejectsTheAttachment() {
+        switchToInstructor();
+        RubricTransferBean rubric = rubricsService.createDefaultRubric(siteId);
+        String toolId = RubricsConstants.RBCS_TOOL_GRADEBOOKNG;
+        String itemId = "53245";
+        Map<String, String> params = Map.of(RubricsConstants.RBCS_ASSOCIATE, "1",
+                RubricsConstants.RBCS_LIST, rubric.getId().toString());
+        doThrow(new AssessmentInUseException("LTI controls the grade")).when(gradingService).checkGradebookRubricAttachment(53245L);
+
+        assertThrows(AssessmentInUseException.class, () -> rubricsService.saveRubricAssociation(toolId, itemId, params));
+        assertTrue(rubricsService.getRubricAssociation(toolId, itemId).isEmpty());
     }
 
     @Test

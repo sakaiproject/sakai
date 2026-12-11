@@ -94,15 +94,18 @@ public class LTIServiceToolLinksTest extends AbstractTransactionalJUnit4SpringCo
         content(tool, null, "Global link", null);
         String key = tool.getId() + "|" + placement.getId();
 
-        assertEquals(Optional.of("Test tool"), ltiService.getGradebookScoreToolTitle("site-a", "IMS-AGS", key, null));
-        assertEquals(Optional.of("Test tool"), ltiService.getGradebookScoreToolTitle("site-a", "IMS-AGS", key + "|resource|grade|", null));
-        assertEquals(Optional.of("Test tool"), ltiService.getGradebookScoreToolTitle("site-a", "IMS-AGS", null, key));
-        assertEquals(Optional.empty(), ltiService.getGradebookScoreToolTitle("site-b", "IMS-AGS", key, null));
-        assertEquals(Optional.empty(), ltiService.getGradebookScoreToolTitle("site-a", null, key, null));
+        assertEquals(Optional.of(new LTIService.GradebookScoreTool(tool.getId(), "Test tool")),
+                ltiService.getGradebookScoreTool("site-a", "IMS-AGS", key, null));
+        assertEquals(Optional.of(new LTIService.GradebookScoreTool(tool.getId(), "Test tool")),
+                ltiService.getGradebookScoreTool("site-a", "IMS-AGS", key + "|resource|grade|", null));
+        assertEquals(Optional.of(new LTIService.GradebookScoreTool(tool.getId(), "Test tool")),
+                ltiService.getGradebookScoreTool("site-a", "IMS-AGS", null, key));
+        assertEquals(Optional.empty(), ltiService.getGradebookScoreTool("site-b", "IMS-AGS", key, null));
+        assertEquals(Optional.empty(), ltiService.getGradebookScoreTool("site-a", null, key, null));
 
         contents.delete(placement);
         sessionFactory.getCurrentSession().flush();
-        assertEquals(Optional.empty(), ltiService.getGradebookScoreToolTitle("site-a", "IMS-AGS", key, null));
+        assertEquals(Optional.empty(), ltiService.getGradebookScoreTool("site-a", "IMS-AGS", key, null));
     }
 
     @Test
