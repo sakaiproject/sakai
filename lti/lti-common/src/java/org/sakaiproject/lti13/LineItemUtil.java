@@ -50,6 +50,8 @@ import org.sakaiproject.site.api.Site;
 import org.sakaiproject.util.foorm.Foorm;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.lti.api.LTIService;
+import org.sakaiproject.rubrics.api.RubricsConstants;
+import org.sakaiproject.rubrics.api.RubricsService;
 import org.sakaiproject.component.cover.ServerConfigurationService;
 
 import org.sakaiproject.grading.api.GradingService;
@@ -73,6 +75,7 @@ public class LineItemUtil {
 	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
 	public static final String GB_EXTERNAL_APP_NAME = "IMS-AGS";
+	public static final String RUBRIC_COLUMN_CONFLICT = "The matching Gradebook item already has a Sakai rubric. Use a different line item title.";
 	public static final String ASSIGNMENTS_EXTERNAL_APP_NAME = "Assignments"; // Avoid circular references
 	/** Tool id stored in {@code GB_GRADABLE_OBJECT_T.EXTERNAL_APP_NAME} for gradebook columns owned by Assignments. */
 	public static final String ASSIGNMENT_GRADES_TOOL_ID = "sakai.assignment.grades";
@@ -265,18 +268,39 @@ public class LineItemUtil {
 			return null;
 		}
 
-		String externalId = StringUtils.trimToNull(gradebookColumn.getExternalId());
+		return getPreferredToolContentKey(gradebookColumn.getExternalId(), gradebookColumn.getExternalData());
+	}
+
+	private static String getPreferredToolContentKey(String externalId, String externalData) {
+		externalId = StringUtils.trimToNull(externalId);
 		if (hasValidExternalIdFormat(externalId)) {
 			String[] parts = externalId.split(ID_SEPARATOR_REGEX, -1);
 			return parts[0] + ID_SEPARATOR + parts[1];
 		}
 
-		String externalData = StringUtils.trimToNull(gradebookColumn.getExternalData());
+		externalData = StringUtils.trimToNull(externalData);
 		if (hasValidExternalDataFormat(externalData)) {
 			return externalData;
 		}
 
 		return null;
+	}
+
+	public static Long getGradebookScoreToolId(String externalAppName, String externalId, String externalData) {
+		if (!GB_EXTERNAL_APP_NAME.equals(externalAppName)) {
+			return null;
+		}
+		String key = getPreferredToolContentKey(externalId, externalData);
+		return key == null ? null : LTIUtil.toLongNull(StringUtils.substringBefore(key, ID_SEPARATOR));
+	}
+
+	public static boolean wouldAdoptRubricColumn(Assignment column, Long toolId) {
+		if (column == null || column.getId() == null
+				|| toolId.equals(getGradebookScoreToolId(column.getExternalAppName(), column.getExternalId(), column.getExternalData()))) {
+			return false;
+		}
+		RubricsService rubrics = ComponentManager.get(RubricsService.class);
+		return rubrics != null && rubrics.hasAssociatedRubric(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, column.getId().toString());
 	}
 
 	private static Map<String, String> parseLineItemMetadata(String lineItemMetadata, Assignment gradebookColumn) {
@@ -405,6 +429,9 @@ public class LineItemUtil {
 			}
 		}
 
+		if (wouldAdoptRubricColumn(gradebookColumn, tool_id)) {
+			throw new IllegalArgumentException(RUBRIC_COLUMN_CONFLICT);
+		}
 		if ( gradebookColumn == null ) gradebookColumn = new Assignment();
 
 		pushAdvisor();

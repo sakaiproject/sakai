@@ -19,6 +19,7 @@ import java.text.MessageFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.apache.wicket.Component;
 import org.apache.wicket.ajax.AjaxRequestTarget;
@@ -194,6 +195,16 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 	private void createGradeItem(final AjaxRequestTarget target, final Form<?> form, final boolean createAnother) {
 		final Assignment assignment = (Assignment) form.getModelObject();
 
+		Map<String, String> rubricParams = getRubricParameters("");
+		if (!rubricParams.isEmpty()) {
+			Optional<String> scoreTool = businessService.getGradebookScoreToolTitle(currentSiteId, assignment);
+			if (scoreTool.isPresent()) {
+				error(MessageFormat.format(getString("info.rubric_lti_item"), scoreTool.get()));
+				target.addChildren(form, FeedbackPanel.class);
+				return;
+			}
+		}
+
 		boolean validated = true;
 
 		// PRE VALIDATION
@@ -250,7 +261,6 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 				else {
 					assignmentId = AddOrEditGradeItemPanel.this.businessService.addAssignment(currentGradebookUid, currentSiteId, assignment);
 				}
-				Map<String, String> rubricParams = getRubricParameters("");
 				if (!rubricParams.isEmpty()) {
 					rubricsService.saveRubricAssociation(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, assignmentId.toString(), rubricParams);
 				}

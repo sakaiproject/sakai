@@ -2835,6 +2835,9 @@ public class SakaiLTIUtil {
 				return "Could not determine content title key="+content.get(LTIService.LTI_ID);
 			}
 			gradebookColumn = getGradebookColumn(site, userId, title, lineItem, tool_id, content);
+			if (LineItemUtil.wouldAdoptRubricColumn(gradebookColumn, tool_id)) {
+				return LineItemUtil.RUBRIC_COLUMN_CONFLICT;
+			}
 		} else {
 			gradebookColumn = LineItemUtil.getColumnByKeyDAO(siteId, tool_id, lineitem_key);
 			if ( gradebookColumn == null || gradebookColumn.getName() == null ) {

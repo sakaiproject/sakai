@@ -100,6 +100,7 @@ import org.sakaiproject.grading.api.PermissionDefinition;
 import org.sakaiproject.grading.api.SortType;
 import org.sakaiproject.grading.api.model.Gradebook;
 import org.sakaiproject.grading.api.model.GradingEvent;
+import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
@@ -2815,6 +2816,12 @@ public class GradebookNgBusinessService {
 	public String getExternalAppName(String externalAppId) {
 		Tool externalTool = toolManager.getTool(externalAppId);
 		return externalTool != null ? externalTool.getTitle() : externalAppId;
+	}
+
+	public Optional<String> getGradebookScoreToolTitle(String siteId, Assignment assignment) {
+		LTIService ltiService = ComponentManager.get(LTIService.class);
+		return ltiService == null ? Optional.empty() : ltiService.getGradebookScoreToolTitle(siteId,
+				assignment.getExternalAppName(), assignment.getExternalId(), assignment.getExternalData());
 	}
 
 	public String getExternalSubmissionId(String externalId, String userId) {
