@@ -1869,7 +1869,7 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 		doContentPutInternal(data, context, reqProps);
 	}
 
-	private void doContentPutInternal(RunData data, Context context, Properties reqProps) {
+	private boolean doContentPutInternal(RunData data, Context context, Properties reqProps) {
 		String peid = ((JetspeedRunData) data).getJs_peid();
 		SessionState state = ((JetspeedRunData) data).getPortletSessionState(peid);
 		state.removeAttribute(STATE_POST);
@@ -1895,7 +1895,7 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 			switchPanel(state, "Error");
 			state.setAttribute(STATE_POST, reqProps);
 			state.setAttribute(STATE_CONTENT_ID, id);
-			return;
+			return false;
 		} else if (retval instanceof Boolean) {
 			//If it's true retrieve the previous content?
 			if ((Boolean) retval == true) {
@@ -1905,11 +1905,13 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 					switchPanel(state, "Error");
 					state.setAttribute(STATE_POST, reqProps);
 					state.setAttribute(STATE_CONTENT_ID, id);
-					return;
+					return false;
 				}
 			} else {
-				// TODO: returns false, should it do anyhing else?
 				log.error("insertToolContent returned false for {}", id);
+				addAlert(state, rb.getString("error.contentitem.content.insert"));
+				switchPanel(state, "Error");
+				return false;
 			}
 		} else {
 			// the return value is the content key Long value
@@ -1921,7 +1923,7 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 				switchPanel(state, "Error");
 				state.setAttribute(STATE_POST, reqProps);
 				state.setAttribute(STATE_CONTENT_ID, id);
-				return;
+				return false;
 			}
 		}
 
@@ -1960,7 +1962,7 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 			if (lineItemFailure != null) {
 				addAlert(state, lineItemFailure);
 				switchPanel(state, "Error");
-				return;
+				return false;
 			}
 
 			//Append the LTI item description to the URL so Lessons can use it.
@@ -1972,7 +1974,7 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 			log.debug("flow={} newPanelState={} to returnUrl={}", flow, newPanelState, returnUrl);
 			switchPanel(state, newPanelState);
 			state.setAttribute(STATE_REDIRECT_URL, returnUrl);
-			return;
+			return true;
 		}
 
 		String success = null;
@@ -2007,9 +2009,9 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 				} else if ("1".equals(prefix)) {
 					switchPanel(state, "Error");
 				}
-				return;
-			} else if (retval instanceof Boolean) {
-				if (((Boolean) retval).booleanValue()) {
+				return "0".equals(prefix);
+			} else if (retval instanceof Boolean linked) {
+				if (linked) {
 					if (ToolUtils.isInlineRequest(data.getRequest())) {
 						switchPanel(state, "ToolSite");
 					} else {
@@ -2018,13 +2020,14 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 				} else {
 					switchPanel(state, "Error");
 				}
-				return;
+				return linked;
 			}
 
 			state.setAttribute(STATE_SUCCESS, rb.getString("success.link.add"));
 		}
 
 		switchPanel(state, "ToolSite");
+		return true;
 	}
 
 	// In Sakai-21 when producing a content item for assignments, we will let
@@ -2268,7 +2271,10 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 
 		// Time to store our content item and redirect back to our helpee
 		log.debug("Content Item complete toolKey={}", toolKey);
-		doContentPutInternal(data, context, reqProps);
+		if (!doContentPutInternal(data, context, reqProps)) {
+			switchPanel(state, errorPanel);
+			return;
+		}
 
 		String redirectPanel = "Redirect";
 		if (sakaiSession != null) {

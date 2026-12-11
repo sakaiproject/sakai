@@ -16,6 +16,7 @@
 package org.sakaiproject.lti.util;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,6 +37,7 @@ import org.junit.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.sakaiproject.assignment.api.AssignmentConstants;
+import org.sakaiproject.assignment.api.AssignmentReferenceReckoner;
 import org.sakaiproject.assignment.api.AssignmentService;
 import org.sakaiproject.assignment.api.model.Assignment;
 import org.sakaiproject.assignment.api.model.AssignmentSubmission;
@@ -43,6 +45,8 @@ import org.sakaiproject.assignment.api.model.AssignmentSubmissionSubmitter;
 import org.sakaiproject.authz.cover.SecurityService;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.component.cover.ServerConfigurationService;
+import org.sakaiproject.lti.api.LTIService;
+import org.sakaiproject.lti13.LineItemUtil;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
@@ -108,6 +112,22 @@ public class SakaiLTIUtilHandleAssignmentTest {
 		sessionManager.close();
 		securityService.close();
 		serverConfigurationService.close();
+	}
+
+	@Test
+	public void resolvesLegacyGradingOwnershipFromTheAssignmentReference() {
+		Assignment assignment = ltiAssignment(false, false);
+		assignment.setContentId(17);
+		when(assignmentService.getAssignmentsForContext(SITE_ID)).thenReturn(List.of(assignment));
+		LTIService lti = mock(LTIService.class);
+		componentManager.when(() -> ComponentManager.get(LTIService.class)).thenReturn(lti);
+		when(lti.getContent(17L, SITE_ID)).thenReturn(Map.of(LTIService.LTI_TOOL_ID, 30L, LTIService.LTI_ID, 17L));
+
+		String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
+		assertEquals(Long.valueOf(30), LineItemUtil.getGradebookScoreToolId(SITE_ID, "IMS-AGS", assignmentRef, "legacy"));
+		assertEquals(Long.valueOf(30), LineItemUtil.getGradebookScoreToolId(SITE_ID, "Assignments", assignmentRef, null));
+		assertEquals(Long.valueOf(31), LineItemUtil.getGradebookScoreToolId(SITE_ID, "IMS-AGS", assignmentRef, "31|17"));
+		assertNull(LineItemUtil.getGradebookScoreToolId("copied-site", "IMS-AGS", assignmentRef, null));
 	}
 
 	@Test
