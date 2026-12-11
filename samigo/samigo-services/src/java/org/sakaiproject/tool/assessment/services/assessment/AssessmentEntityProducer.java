@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -512,6 +513,10 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 
 		if (mcx != null || (transversalMap != null && !transversalMap.isEmpty()) ) {
 			Set<Entry<String, String>> entrySet = transversalMap.entrySet();
+			// Description attachments are rewritten by the copy operation after a successful copy.
+			Set<Entry<String, String>> descriptionLinks = entrySet.stream()
+					.filter(entry -> !entry.getKey().matches("/content/attachment/[^/]+/"))
+					.collect(Collectors.toCollection(LinkedHashSet::new));
 
 			AssessmentService service = new AssessmentService();
 		
@@ -536,7 +541,7 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 				if(StringUtils.isNotBlank(assessmentDesc)){
 					log.debug("before migrate assessmentDesc: {}", assessmentDesc);
 					String migratedText = service.copyContentHostingAttachments(assessmentDesc, toContext);
-					assessmentDesc = org.sakaiproject.util.cover.LinkMigrationHelper.migrateAllLinks(entrySet, migratedText);
+					assessmentDesc = linkMigrationHelper.migrateAllLinks(descriptionLinks, migratedText);
 					log.debug("after migrate assessmentDesc: {}", assessmentDesc);
 					if(!assessmentDesc.equals(assessment.getDescription())){
 						//need to save since a ref has been updated:
@@ -552,7 +557,7 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 					if(StringUtils.isNotBlank(sectionDesc)){
 						log.debug("before migrate sectionDesc: {}", sectionDesc);
 						String migratedText = service.copyContentHostingAttachments(sectionDesc, toContext);
-						sectionDesc = org.sakaiproject.util.cover.LinkMigrationHelper.migrateAllLinks(entrySet, migratedText);
+						sectionDesc = linkMigrationHelper.migrateAllLinks(descriptionLinks, migratedText);
 						log.debug("after migrate sectionDesc: {}", sectionDesc);
 						if(!sectionDesc.equals(section.getDescription())){
 							//need to save since a ref has been updated:
@@ -835,6 +840,7 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
         // Typically audio/video <source>, <img src>, or <a href> to content
 	Elements media = htmlDoc.select("[src], a[href]");
 
+	String attachmentPath = "/access/content/attachment/";
 	for (org.jsoup.nodes.Element el : media) {
 		String link = el.hasAttr("src") ? el.attr("abs:src") : el.attr("href");
 		if (StringUtils.isBlank(link)) {
@@ -844,8 +850,8 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 		// URLs below may include spaces, so URLDecode to turn back into a Sakai content ID
 		try {
 			// embedded fckeditor attachments
-			if (link.contains("/access/content/attachment/")) {
-				String linkRef = link.replace(link.substring(0, link.indexOf("/attachment/")), "");
+			if (link.contains(attachmentPath)) {
+				String linkRef = "/attachment/" + StringUtils.substringAfter(link, attachmentPath);
 				linkRef = StringUtils.substringBefore(StringUtils.substringBefore(linkRef, "?"), "#");
 				linkRef = URLDecoder.decode(linkRef, "UTF-8");
 				result.add(linkRef);

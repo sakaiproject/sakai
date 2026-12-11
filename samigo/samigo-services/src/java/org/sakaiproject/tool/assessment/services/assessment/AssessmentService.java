@@ -22,6 +22,7 @@
 package org.sakaiproject.tool.assessment.services.assessment;
 
 import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +40,8 @@ import java.util.TreeSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -91,7 +95,7 @@ import org.sakaiproject.tool.assessment.services.ItemService;
 import org.sakaiproject.tool.assessment.services.PersistenceService;
 import org.sakaiproject.tool.assessment.services.QuestionPoolService;
 import org.sakaiproject.tool.assessment.util.TextFormat;
-import org.sakaiproject.tool.cover.ToolManager;
+import org.sakaiproject.tool.api.ToolManager;
 
 /**
  * The AssessmentService calls the service locator to reach the manager on the
@@ -109,6 +113,9 @@ public class AssessmentService {
 	private static final Predicate<Map.Entry<String, String>> ENTRY_IS_SAM_CORE = entry ->
 			Strings.CS.startsWith(entry.getKey(), CoreAssessmentEntityProvider.ENTITY_PREFIX + "/")
 					&& Strings.CS.startsWith(entry.getValue(), CoreAssessmentEntityProvider.ENTITY_PREFIX + "/");
+
+	private static final Pattern INLINE_RESOURCE_URL =
+			Pattern.compile("(?i)(\\s(?:src|href)\\s*=\\s*([\"']))(.*?)\\2", Pattern.DOTALL);
 
 	private SecurityService securityService;
 	private GradingService gradingService;
@@ -1015,16 +1022,17 @@ public class AssessmentService {
 			// create a copy of the resource
 			ContentResource cr = AssessmentService.getContentHostingService().getResource(resourceId);
 			String escapedName = escapeResourceName(filename);
+			ToolManager toolManager = ComponentManager.get(ToolManager.class);
 			if (StringUtils.isNotBlank(toContext)) {
 				cr_copy = AssessmentService.getContentHostingService().addAttachmentResource(escapedName, 
 						toContext, 
-						ToolManager.getTool("sakai.samigo").getTitle(), cr
+						toolManager.getTool("sakai.samigo").getTitle(), cr
 						.getContentType(), cr.streamContent(), cr.getProperties());
 			}
 			else {
 				cr_copy = AssessmentService.getContentHostingService().addAttachmentResource(escapedName, 
-						ToolManager.getCurrentPlacement().getContext(), 
-						ToolManager.getTool("sakai.samigo").getTitle(), cr
+						toolManager.getCurrentPlacement().getContext(),
+						toolManager.getTool("sakai.samigo").getTitle(), cr
 						.getContentType(), cr.streamContent(), cr.getProperties());
 			}
 		} catch (Exception e) {
@@ -1328,9 +1336,16 @@ public class AssessmentService {
 	  
 	  public String copyContentHostingAttachments(String text, String toContext) {
 			if(text != null){
-				Set<String> attachments = new HashSet<String>();
-				collectContentHostingAttachmentUrls(text, "src=\"", attachments);
-				collectContentHostingAttachmentUrls(text, "href=\"", attachments);
+				Set<String> attachments = new LinkedHashSet<>();
+				Matcher urls = INLINE_RESOURCE_URL.matcher(text);
+				while (urls.find()) {
+					String url = urls.group(3);
+					if (!url.startsWith("data:") && url.contains("/access/content/")
+							&& !url.contains("/access/content/user/")) {
+						attachments.add(url);
+					}
+				}
+				Map<String, String> copiedUrls = new HashMap<>();
 				if (attachments.size() > 0) {
 					log.info("Found " + attachments.size() + " attachments buried in question or answer text");
 					SecurityAdvisor securityAdvisor = new SecurityAdvisor(){
@@ -1351,8 +1366,8 @@ public class AssessmentService {
 							String pathOnly = StringUtils.substringBefore(StringUtils.substringBefore(afterContent, "?"), "#");
 							String suffix = afterContent.substring(pathOnly.length());
 							String resourceIdOrig = "/" + pathOnly;
-							String resourceId = URLDecoder.decode(resourceIdOrig).trim();
-							String filename = StringUtils.substringAfterLast(resourceIdOrig, "/");
+							String resourceId = URLDecoder.decode(resourceIdOrig, StandardCharsets.UTF_8).trim();
+							String filename = StringUtils.substringAfterLast(resourceId, "/");
 
 							ContentResource cr = null;
 							try {
@@ -1367,11 +1382,14 @@ public class AssessmentService {
 
 							if (cr != null && StringUtils.isNotEmpty(filename)) {
 								ContentResource crCopy = createCopyOfContentResource(cr.getId(), filename, toContext);
+								if (crCopy == null) {
+									continue;
+								}
 								String newAttachment = StringUtils.substringBefore(attachment, "/access/content/")
-										+ "/access/content"
-										+ StringUtils.substringAfter(crCopy.getReference(), "/content")
+										+ "/access/content/"
+										+ StringUtils.substringAfter(crCopy.getUrl(true), "/content/")
 										+ suffix;
-								text = StringUtils.replace(text, attachment, newAttachment);
+								copiedUrls.put(attachment, newAttachment);
 							}
 						}
 					}
@@ -1382,21 +1400,13 @@ public class AssessmentService {
 						securityService.popAdvisor(securityAdvisor);
 					}
 				}
+				if (!copiedUrls.isEmpty()) {
+					return urls.reset().replaceAll(match -> Matcher.quoteReplacement(
+							match.group(1) + copiedUrls.getOrDefault(match.group(3), match.group(3)) + match.group(2)));
+				}
 			}
 			return text;
 		}
-
-	private void collectContentHostingAttachmentUrls(String text, String attributePrefix, Set<String> attachments) {
-		String[] sources = StringUtils.splitByWholeSeparator(text, attributePrefix);
-		for (String source : sources) {
-			String theHref = StringUtils.substringBefore(source, "\"");
-			if (!StringUtils.startsWith(theHref, "data:")
-					&& StringUtils.contains(theHref, "/access/content/")
-					&& !StringUtils.contains(theHref, "/access/content/user/")) {
-				attachments.add(theHref);
-			}
-		}
-	}
 
 	/**
 	 * Get the set of question pools referenced in an assessment
