@@ -21,6 +21,7 @@
 
 package org.sakaiproject.tool.assessment.services.assessment;
 
+import java.io.InputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
@@ -1023,17 +1024,11 @@ public class AssessmentService {
 			ContentResource cr = AssessmentService.getContentHostingService().getResource(resourceId);
 			String escapedName = escapeResourceName(filename);
 			ToolManager toolManager = ComponentManager.get(ToolManager.class);
-			if (StringUtils.isNotBlank(toContext)) {
-				cr_copy = AssessmentService.getContentHostingService().addAttachmentResource(escapedName, 
-						toContext, 
-						toolManager.getTool("sakai.samigo").getTitle(), cr
-						.getContentType(), cr.streamContent(), cr.getProperties());
-			}
-			else {
-				cr_copy = AssessmentService.getContentHostingService().addAttachmentResource(escapedName, 
-						toolManager.getCurrentPlacement().getContext(),
-						toolManager.getTool("sakai.samigo").getTitle(), cr
-						.getContentType(), cr.streamContent(), cr.getProperties());
+			String targetContext = StringUtils.isNotBlank(toContext) ? toContext : toolManager.getCurrentPlacement().getContext();
+			String toolTitle = toolManager.getTool("sakai.samigo").getTitle();
+			try (InputStream source = cr.streamContent()) {
+				cr_copy = AssessmentService.getContentHostingService().addAttachmentResource(
+						escapedName, targetContext, toolTitle, cr.getContentType(), source, cr.getProperties());
 			}
 		} catch (Exception e) {
 			log.warn("Could not copy resource " + resourceId + ", " + e.getMessage());
@@ -1334,79 +1329,64 @@ public class AssessmentService {
 
 	  }
 	  
-	  public String copyContentHostingAttachments(String text, String toContext) {
-			if(text != null){
-				Set<String> attachments = new LinkedHashSet<>();
-				Matcher urls = INLINE_RESOURCE_URL.matcher(text);
-				while (urls.find()) {
-					String url = urls.group(3);
-					if (!url.startsWith("data:") && url.contains("/access/content/")
-							&& !url.contains("/access/content/user/")) {
-						attachments.add(url);
-					}
-				}
-				Map<String, String> copiedUrls = new HashMap<>();
-				if (attachments.size() > 0) {
-					log.info("Found " + attachments.size() + " attachments buried in question or answer text");
-					SecurityAdvisor securityAdvisor = new SecurityAdvisor(){
-						@Override
-						public SecurityAdvice isAllowed(String arg0, String arg1,
-								String arg2) {
-							if(ContentHostingService.AUTH_RESOURCE_READ.equals(arg1)){
-								return SecurityAdvice.ALLOWED;
-							}else{
-								return SecurityAdvice.PASS;
-							}
-						}
-					};
-					try{
-						securityService.pushAdvisor(securityAdvisor);
-						for (String attachment : attachments) {
-							String afterContent = StringUtils.substringAfter(attachment, "/access/content/");
-							String pathOnly = StringUtils.substringBefore(StringUtils.substringBefore(afterContent, "?"), "#");
-							String suffix = afterContent.substring(pathOnly.length());
-							String resourceIdOrig = "/" + pathOnly;
-							String resourceId = URLDecoder.decode(resourceIdOrig, StandardCharsets.UTF_8).trim();
-							String filename = StringUtils.substringAfterLast(resourceId, "/");
+	public String copyContentHostingAttachments(String text, String toContext) {
+		if (text == null) {
+			return null;
+		}
 
-							ContentResource cr = null;
-							try {
-								cr = AssessmentService.getContentHostingService().getResource(resourceId);
-							} catch (IdUnusedException e) {
-								log.warn("Could not find resource (" + resourceId + ") that was embedded in a question or answer");
-							} catch (TypeException e) {
-								log.warn("TypeException for resource (" + resourceId + ") that was embedded in a question or answer", e);
-							} catch (PermissionException e) {
-								log.warn("No permission for resource (" + resourceId + ") that was embedded in a question or answer");
-							}
-
-							if (cr != null && StringUtils.isNotEmpty(filename)) {
-								ContentResource crCopy = createCopyOfContentResource(cr.getId(), filename, toContext);
-								if (crCopy == null) {
-									continue;
-								}
-								String newAttachment = StringUtils.substringBefore(attachment, "/access/content/")
-										+ "/access/content/"
-										+ StringUtils.substringAfter(crCopy.getUrl(true), "/content/")
-										+ suffix;
-								copiedUrls.put(attachment, newAttachment);
-							}
-						}
-					}
-					catch(Exception e){
-						log.error(e.getMessage());
-					}
-					finally{
-						securityService.popAdvisor(securityAdvisor);
-					}
-				}
-				if (!copiedUrls.isEmpty()) {
-					return urls.reset().replaceAll(match -> Matcher.quoteReplacement(
-							match.group(1) + copiedUrls.getOrDefault(match.group(3), match.group(3)) + match.group(2)));
-				}
+		Set<String> attachments = new LinkedHashSet<>();
+		Matcher urls = INLINE_RESOURCE_URL.matcher(text);
+		while (urls.find()) {
+			String url = urls.group(3);
+			if (!url.startsWith("data:") && url.contains("/access/content/")
+					&& !url.contains("/access/content/user/")) {
+				attachments.add(url);
 			}
+		}
+		if (attachments.isEmpty()) {
 			return text;
 		}
+
+		log.info("Found {} attachment URLs in question or answer text", attachments.size());
+		Map<String, String> copiedPaths = new HashMap<>();
+		Map<String, String> copiedUrls = new HashMap<>();
+		for (String attachment : attachments) {
+			String afterContent = StringUtils.substringAfter(attachment, "/access/content/");
+			String pathOnly = StringUtils.substringBefore(StringUtils.substringBefore(afterContent, "?"), "#");
+			String resourceId;
+			try {
+				resourceId = URLDecoder.decode("/" + pathOnly, StandardCharsets.UTF_8).trim();
+			} catch (IllegalArgumentException e) {
+				log.warn("Unable to decode attachment path {}: {}", pathOnly, e.getMessage());
+				continue;
+			}
+
+			String copiedPath = copiedPaths.get(resourceId);
+			if (copiedPath == null) {
+				String filename = StringUtils.substringAfterLast(resourceId, "/");
+				if (filename.isEmpty()) {
+					continue;
+				}
+				ContentResource copy = createCopyOfContentResource(resourceId, filename, toContext);
+				if (copy == null) {
+					continue;
+				}
+				copiedPath = StringUtils.substringAfter(copy.getUrl(true), "/content/");
+				copiedPaths.put(resourceId, copiedPath);
+			}
+
+			String suffix = afterContent.substring(pathOnly.length());
+			String newAttachment = StringUtils.substringBefore(attachment, "/access/content/")
+					+ "/access/content/" + copiedPath + suffix;
+			copiedUrls.put(attachment, newAttachment);
+		}
+
+		if (copiedUrls.isEmpty()) {
+			return text;
+		}
+		return urls.reset().replaceAll(match -> Matcher.quoteReplacement(
+				match.group(1) + copiedUrls.getOrDefault(match.group(3), match.group(3)) + match.group(2)));
+	}
 
 	/**
 	 * Get the set of question pools referenced in an assessment

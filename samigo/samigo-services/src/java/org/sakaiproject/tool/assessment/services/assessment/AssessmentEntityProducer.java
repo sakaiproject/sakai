@@ -883,7 +883,7 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 				log.info("Found inline public asset: {} adding to attachment list as: {}", link, linkRef);
 			}
 
-		} catch (UnsupportedEncodingException|UserNotDefinedException e) {
+		} catch (UnsupportedEncodingException | UserNotDefinedException | IllegalArgumentException e) {
 			log.warn("Unable to add link {} to attachment list: {}", link, e.getMessage());
 		}
 

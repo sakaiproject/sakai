@@ -25,6 +25,7 @@ import org.sakaiproject.content.api.ContentHostingService;
 import org.sakaiproject.content.api.ContentResource;
 import org.sakaiproject.entity.api.ResourceProperties;
 import org.sakaiproject.exception.IdUnusedException;
+import org.sakaiproject.exception.OverQuotaException;
 import org.sakaiproject.tool.api.Tool;
 import org.sakaiproject.tool.api.ToolManager;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
@@ -33,6 +34,7 @@ import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class AssessmentServiceTest {
@@ -50,25 +52,34 @@ public class AssessmentServiceTest {
         String guideUrl = "/access/content/attachment/source/Samigo/original/My%20Guide.pdf";
         String copiedGuideUrl = "/access/content/attachment/destination/Samigo/copied/My%20Guide.pdf";
         ContentResource failed = mock(ContentResource.class);
-        when(failed.getId()).thenReturn(failedResource);
+        InputStream failedSource = mock(InputStream.class);
+        InputStream alternateFailedSource = mock(InputStream.class);
+        when(failed.streamContent()).thenReturn(failedSource, alternateFailedSource);
         when(contentHosting.getResource(failedResource)).thenReturn(failed);
         ContentResource guide = mock(ContentResource.class);
-        when(guide.getId()).thenReturn(guideResource);
+        InputStream guideSource = mock(InputStream.class);
+        when(guide.streamContent()).thenReturn(guideSource);
         when(contentHosting.getResource(guideResource)).thenReturn(guide);
         when(contentHosting.getResource(guideResource + ".old")).thenThrow(new IdUnusedException(guideResource + ".old"));
+
+        when(contentHosting.addAttachmentResource(eq("Unavailable.pdf"), eq("destination"), eq("Tests & Quizzes"),
+                nullable(String.class), nullable(InputStream.class), nullable(ResourceProperties.class)))
+                .thenThrow(new OverQuotaException("/attachment/destination"));
 
         ContentResource copy = mock(ContentResource.class);
         when(copy.getUrl(true)).thenReturn(copiedGuideUrl);
         when(contentHosting.addAttachmentResource(eq("My Guide.pdf"), eq("destination"), eq("Tests & Quizzes"),
                 nullable(String.class), nullable(InputStream.class), nullable(ResourceProperties.class))).thenReturn(copy);
 
-        String failedLink = "<a href=\"/access/content" + failedResource + "\">Unavailable</a>";
+        String failedLinks = "<a href=\"/access/content" + failedResource + "\">Unavailable</a>"
+                + "<a href=\"/access/content" + failedResource + "#page=2\">Also unavailable</a>";
+        String malformedLink = "<a href='/access/content/attachment/source/bad%ZZ.pdf'>Malformed</a>";
         String missingLink = "<a href='" + guideUrl + ".old'>Old guide</a>";
         String suffix = "?download=1&amp;preview=1#page=2";
-        String html = failedLink + "<a href=\"" + guideUrl + suffix + "\">Guide</a>"
-                + "<img src=\"" + guideUrl + "\">" + missingLink + "<p>" + guideUrl + "</p>";
-        String expected = failedLink + "<a href=\"" + copiedGuideUrl + suffix + "\">Guide</a>"
-                + "<img src=\"" + copiedGuideUrl + "\">" + missingLink + "<p>" + guideUrl + "</p>";
+        String html = failedLinks + malformedLink + "<a href=\"" + guideUrl + suffix + "\">Guide</a>"
+                + "<img src=\"" + guideUrl + "#figure\">" + missingLink + "<p>" + guideUrl + "</p>";
+        String expected = failedLinks + malformedLink + "<a href=\"" + copiedGuideUrl + suffix + "\">Guide</a>"
+                + "<img src=\"" + copiedGuideUrl + "#figure\">" + missingLink + "<p>" + guideUrl + "</p>";
 
         ComponentManager.testingMode = true;
         ContentHostingService previousContentHosting = ComponentManager.get(ContentHostingService.class);
@@ -79,6 +90,10 @@ public class AssessmentServiceTest {
             AssessmentService assessmentService = new AssessmentService(null, mock(SecurityService.class));
 
             assertEquals(expected, assessmentService.copyContentHostingAttachments(html, "destination"));
+            verify(guide).streamContent();
+            verify(guideSource).close();
+            verify(failedSource).close();
+            verify(alternateFailedSource).close();
         } finally {
             ComponentManager.loadComponent(ContentHostingService.class, previousContentHosting);
             ComponentManager.loadComponent(ToolManager.class, previousToolManager);
