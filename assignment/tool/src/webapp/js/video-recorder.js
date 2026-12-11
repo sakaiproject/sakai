@@ -11,6 +11,12 @@ const sakaiVideoRecorder = {
   recorderStartButton: document.getElementById('btn-start-recording'),
   recorderStopButton: document.getElementById('btn-stop-recording'),
 
+
+  setProceedEnabled (enabled) {
+    const proceedButton = document.getElementById('confirm');
+    if (proceedButton) proceedButton.disabled = !enabled;
+  },
+
   getBase64 (file) {
     return new Promise( (resolve, reject) => {
       const reader = new FileReader();
@@ -40,6 +46,10 @@ const sakaiVideoRecorder = {
     let fileObject = new File([sakaiVideoRecorder.recorder.getBlob()], "video.webm", {type: sakaiVideoRecorder.mimeType});
     sakaiVideoRecorder.getBase64(fileObject).then(
       (data) => sakaiVideoRecorder.recordingHiddenInput.value = data
+    ).catch(
+      (error) => alert('Unable to process your recording. Please record it again.')
+    ).finally(
+      () => sakaiVideoRecorder.setProceedEnabled(true)
     );
 
     sakaiVideoRecorder.recorder.camera.stop();
@@ -64,6 +74,7 @@ const sakaiVideoRecorder = {
           type: 'video',
           mimeType: sakaiVideoRecorder.mimeType
         });
+        sakaiVideoRecorder.setProceedEnabled(false);
         sakaiVideoRecorder.recorder.startRecording();
         // release camera on stopRecording
         sakaiVideoRecorder.recorder.camera = camera;
