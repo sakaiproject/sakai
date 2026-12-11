@@ -88,6 +88,7 @@ public class SitesController extends AbstractSakaiApiController {
         checkSakaiSession();
 
         List<String> pinnedSites = portalService.getPinnedSites();
+        List<String> hiddenSites = getHiddenSites();
         List<UserNotificationTransferBean> notifications = userMessagingService.getNotifications();
 
         return Map.of(
@@ -95,6 +96,10 @@ public class SitesController extends AbstractSakaiApiController {
                     return Map.<String, Object>of("id", as.getEid(), "name", as.getTitle());
                 }).collect(Collectors.toList()),
             "sites", siteService.getUserSites().stream().map(s -> {
+
+                    if (hiddenSites.contains(s.getId())) {
+                        return null;
+                    }
 
                     if (pinned.isPresent() && pinned.get().equals(Boolean.TRUE) && !pinnedSites.contains(s.getId())) {
                         return null;
