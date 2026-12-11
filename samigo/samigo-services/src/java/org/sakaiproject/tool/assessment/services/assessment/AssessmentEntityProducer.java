@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -519,6 +520,10 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 
 		if (mcx != null || (transversalMap != null && !transversalMap.isEmpty()) ) {
 			Set<Entry<String, String>> entrySet = transversalMap.entrySet();
+			// Description attachments are rewritten by the copy operation after a successful copy.
+			Set<Entry<String, String>> descriptionLinks = entrySet.stream()
+					.filter(entry -> !entry.getKey().matches("/content/attachment/[^/]+/"))
+					.collect(Collectors.toCollection(LinkedHashSet::new));
 
 			AssessmentService service = new AssessmentService();
 		
@@ -537,32 +542,35 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 			for (AssessmentData assessment : assessmentList) {
 				//get initialized assessment
 				AssessmentFacade assessmentFacade = (AssessmentFacade) service.getAssessment(assessment.getAssessmentId());
+				if (assessmentFacade == null) {
+					continue;
+				}
 				boolean needToUpdate = false;
 
-				String assessmentDesc = assessmentFacade.getDescription();
+				String assessmentDesc = assessment.getDescription();
 				if(StringUtils.isNotBlank(assessmentDesc)){
 					log.debug("before migrate assessmentDesc: {}", assessmentDesc);
-					assessmentDesc = org.sakaiproject.util.cover.LinkMigrationHelper.migrateAllLinks(entrySet, assessmentDesc);
+					String migratedText = service.copyDescriptionAttachments(assessmentDesc, toContext);
+					assessmentDesc = linkMigrationHelper.migrateAllLinks(descriptionLinks, migratedText);
 					log.debug("after migrate assessmentDesc: {}", assessmentDesc);
-					if(!assessmentDesc.equals(assessmentFacade.getDescription())){
+					if(!assessmentDesc.equals(assessment.getDescription())){
 						//need to save since a ref has been updated:
 						needToUpdate = true;
 						assessmentFacade.setDescription(assessmentDesc);
 					}
 				}
 
-				List sectionList = assessmentFacade.getSectionArray();
-				for(int i = 0; i < sectionList.size(); i++){
-					SectionFacade section = (SectionFacade) sectionList.get(i);
+				for (Object sectionEntry : assessmentFacade.getSectionArray()) {
+					SectionFacade section = (SectionFacade) sectionEntry;
 					String sectionDesc = section.getDescription();
-					if(StringUtils.isNotBlank(sectionDesc)){
+					if (StringUtils.isNotBlank(sectionDesc)) {
 						log.debug("before migrate sectionDesc: {}", sectionDesc);
-						sectionDesc = org.sakaiproject.util.cover.LinkMigrationHelper.migrateAllLinks(entrySet, sectionDesc);
-						log.debug("after migrate sectionDesc: {}", sectionDesc);
-						if(!sectionDesc.equals(section.getDescription())){
-							//need to save since a ref has been updated:
+						String copiedText = service.copyDescriptionAttachments(sectionDesc, toContext);
+						String migratedText = linkMigrationHelper.migrateAllLinks(descriptionLinks, copiedText);
+						log.debug("after migrate sectionDesc: {}", migratedText);
+						if (!migratedText.equals(sectionDesc)) {
+							section.setDescription(migratedText);
 							needToUpdate = true;
-							section.setDescription(sectionDesc);
 						}
 					}
 
@@ -837,33 +845,42 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
         List<String> result = new ArrayList<>();
 	org.jsoup.nodes.Document htmlDoc = Jsoup.parse(qText);
 
-        // Typically audio or video <source> or <img>
-	Elements media = htmlDoc.select("[src]");
+        // Typically audio/video <source>, <img src>, or <a href> to content
+	Elements media = htmlDoc.select("[src], a[href]");
 
-	for (org.jsoup.nodes.Element src : media) {
-		String link = src.attr("abs:src");
-
-		// embedded fckeditor attachments
-		if (link.contains("/access/content/attachment/")) {
-			String linkRef = link.replace(link.substring(0, link.indexOf("/attachment/")), "");
-			result.add(linkRef);
-			log.info("Found inline attachment asset: {} adding to attachment list as: {}", link, linkRef);
+	String attachmentPath = "/access/content/attachment/";
+	for (org.jsoup.nodes.Element el : media) {
+		String link = el.hasAttr("src") ? el.attr("abs:src") : el.attr("href");
+		if (StringUtils.isBlank(link)) {
 			continue;
 		}
 
+		String path = StringUtils.substringBefore(StringUtils.substringBefore(link, "?"), "#");
 		// URLs below may include spaces, so URLDecode to turn back into a Sakai content ID
 		try {
+			// embedded fckeditor attachments
+			if (path.contains(attachmentPath)) {
+				String linkRef = "/attachment/" + StringUtils.substringAfter(path, attachmentPath);
+				linkRef = URLDecoder.decode(linkRef, "UTF-8");
+				result.add(linkRef);
+				log.info("Found inline attachment asset: {} adding to attachment list as: {}", link, linkRef);
+				continue;
+			}
+
 			// cross-site references
-			if (link.contains("/access/content/group/") && !link.contains(siteId)) {
-				String linkRef = URLDecoder.decode(link.replace(link.substring(0, link.indexOf("/group/")), ""), "UTF-8");
+			if (path.contains("/access/content/group/") && !path.contains(siteId)) {
+				String linkRef = URLDecoder.decode("/group/" + StringUtils.substringAfter(path, "/access/content/group/"), "UTF-8");
 				result.add(linkRef);
 				log.info("Found inline cross-site asset: {} adding to attachment list as: {}", link, linkRef);
 			}
 
 			// references to user workspace files: map the user eid in the path to id
-			if (link.contains("/access/content/user/")) {
-				String linkRef = URLDecoder.decode(link.replace(link.substring(0, link.indexOf("/user/")), ""), "UTF-8");
-				String linkParts[] = linkRef.split("/", 4);
+			if (path.contains("/access/content/user/")) {
+				String linkRef = URLDecoder.decode("/user/" + StringUtils.substringAfter(path, "/access/content/user/"), "UTF-8");
+				String[] linkParts = linkRef.split("/", 4);
+				if (linkParts.length < 4 || StringUtils.isBlank(linkParts[2]) || StringUtils.isBlank(linkParts[3])) {
+					continue;
+				}
 				String userId = userDirectoryService.getUserId(linkParts[2]);
 				linkRef = "/user/" + userId + "/" + linkParts[3];
 				result.add(linkRef);
@@ -871,13 +888,13 @@ public class AssessmentEntityProducer implements EntityTransferrer, EntityProduc
 			}
 
 			// references to public files
-			if (link.contains("/access/content/public/")) {
-				String linkRef = URLDecoder.decode(link.replace(link.substring(0, link.indexOf("/public/")), ""), "UTF-8");
+			if (path.contains("/access/content/public/")) {
+				String linkRef = URLDecoder.decode("/public/" + StringUtils.substringAfter(path, "/access/content/public/"), "UTF-8");
 				result.add(linkRef);
 				log.info("Found inline public asset: {} adding to attachment list as: {}", link, linkRef);
 			}
 
-		} catch (UnsupportedEncodingException|UserNotDefinedException e) {
+		} catch (UnsupportedEncodingException | UserNotDefinedException | IllegalArgumentException e) {
 			log.warn("Unable to add link {} to attachment list: {}", link, e.getMessage());
 		}
 
