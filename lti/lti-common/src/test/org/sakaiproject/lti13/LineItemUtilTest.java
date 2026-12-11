@@ -15,11 +15,25 @@
  */
 package org.sakaiproject.lti13;
 import static org.junit.Assert.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
 
 import org.junit.Before;
 import org.junit.Test;
 
+import org.mockito.MockedStatic;
+import org.sakaiproject.authz.cover.SecurityService;
+import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.grading.api.Assignment;
+import org.sakaiproject.grading.api.GradingService;
+import org.sakaiproject.grading.api.SortType;
+import org.sakaiproject.rubrics.api.RubricsConstants;
+import org.sakaiproject.rubrics.api.RubricsService;
 import org.sakaiproject.lti13.util.SakaiLineItem;
 import org.sakaiproject.lti13.LineItemUtil;
 
@@ -28,6 +42,34 @@ public class LineItemUtilTest {
 
 	@Before
 	public void setUp() throws Exception {
+	}
+
+	@Test
+	public void rejectsAdoptionOfARubricColumnBeforeUpdatingIt() {
+		GradingService grading = mock(GradingService.class);
+		RubricsService rubrics = mock(RubricsService.class);
+		Assignment column = new Assignment();
+		column.setId(42L);
+		column.setName("Presentation");
+		column.setPoints(10D);
+		when(grading.getAssignments("course", "course", SortType.SORT_BY_NONE)).thenReturn(List.of(column));
+		when(rubrics.hasAssociatedRubric(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, "42")).thenReturn(true);
+
+		SakaiLineItem lineItem = new SakaiLineItem();
+		lineItem.label = column.getName();
+		lineItem.scoreMaximum = 20D;
+		try (MockedStatic<ComponentManager> components = mockStatic(ComponentManager.class);
+				MockedStatic<SecurityService> security = mockStatic(SecurityService.class)) {
+			components.when(() -> ComponentManager.get(GradingService.class.getName())).thenReturn(grading);
+			components.when(() -> ComponentManager.get(RubricsService.class)).thenReturn(rubrics);
+
+			assertThrows(IllegalArgumentException.class, () -> LineItemUtil.createLineItem("course", 30L, null, lineItem));
+		}
+
+		assertNull(column.getExternalId());
+		assertEquals(Double.valueOf(10D), column.getPoints());
+		verify(grading).getAssignments("course", "course", SortType.SORT_BY_NONE);
+		verifyNoMoreInteractions(grading);
 	}
 
 	@Test

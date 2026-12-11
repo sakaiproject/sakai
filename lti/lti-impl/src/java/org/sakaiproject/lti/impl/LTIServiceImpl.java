@@ -66,6 +66,7 @@ import org.sakaiproject.lti.api.LtiBearerSessionConstants;
 import org.sakaiproject.lti.api.LtiBearerSessions;
 import org.sakaiproject.lti.api.LTIExportService.ExportType;
 import org.sakaiproject.lti.api.LTIService;
+import org.sakaiproject.lti13.LineItemUtil;
 import org.sakaiproject.lti.api.LTISubstitutionsFilter;
 import org.sakaiproject.lti.api.LTIToolPermissionService;
 import org.sakaiproject.lti.api.model.LtiContent;
@@ -1942,6 +1943,18 @@ public class LTIServiceImpl implements LTIService {
 	public LtiToolBean getToolAsBean(Long key, String siteId) {
 		Map<String, Object> toolMap = getTool(key, siteId);
 		return toolMap != null ? LtiToolBean.of(toolMap) : null;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<String> getGradebookScoreToolTitle(String siteId, String externalAppName, String externalId, String externalData) {
+		Long toolId = LineItemUtil.getGradebookScoreToolId(externalAppName, externalId, externalData);
+		if (toolId == null || StringUtils.isBlank(siteId)) {
+			return Optional.empty();
+		}
+		ToolLinkFilter placements = new ToolLinkFilter(siteId, false, toolId, Map.of(), null, '=', List.of(siteId));
+		return contentRepository.countToolLinks(placements) == 0
+			? Optional.empty() : toolRepository.findById(toolId).map(LtiTool::getTitle);
 	}
 
 	@Override

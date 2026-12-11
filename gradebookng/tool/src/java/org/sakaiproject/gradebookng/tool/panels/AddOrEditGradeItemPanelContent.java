@@ -299,6 +299,10 @@ public class AddOrEditGradeItemPanelContent extends BasePanel {
 				log.warn("Failed to get rubric association for gradebook assignment {}: {}", assignment.getId(), e.toString());
 			}
 		}
+		businessService.getGradebookScoreToolTitle(getCurrentSiteId(), assignment).ifPresent(toolTitle -> {
+			sakaiRubricAssociation.setVisible(false);
+			warn(MessageFormat.format(getString("info.rubric_lti_item"), toolTitle));
+		});
 		add(sakaiRubricAssociation);
 
 		// released
