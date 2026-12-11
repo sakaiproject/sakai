@@ -1640,14 +1640,15 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         if (toolId != null && itemId != null && evaluatedItemId != null) {
             ToolItemRubricAssociation association = associationRepository.findByToolIdAndItemId(toolId, itemId)
                 .orElseThrow(() -> new IllegalArgumentException("No association for toolId " + toolId + " and itemId " + itemId));
-            optEvaluation = evaluationRepository.findByAssociationIdAndEvaluatedItemId(association.getId(), evaluatedItemId);
+            optEvaluation = evaluationRepository.findByAssociationIdAndEvaluatedItemId(association.getId(), evaluatedItemId)
+                .filter(eval -> canViewEvaluation(eval, siteId, false));
         }
 
         // Count points
         double points = 0;
         String studentName = "";
         String itemName = "";
-        boolean showEvaluated = optEvaluation.isPresent() && canViewEvaluation(optEvaluation.get(), siteId, false);
+        boolean showEvaluated = optEvaluation.isPresent();
 
         if (showEvaluated) {
             Evaluation eval = optEvaluation.get();
@@ -2330,13 +2331,12 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
     }
 
     private boolean isAssignmentPeerOrSelfEvaluation(Evaluation eval) {
-        String itemId = eval.getEvaluatedItemId();
-        boolean review = itemId != null && (itemId.equals(eval.getEvaluatedItemOwnerId())
-            || itemId.equals(eval.getCreatorId())
-            || (eval.getEvaluatedItemOwnerType() == EvaluatedItemOwnerType.GROUP && itemId.equals(eval.getEvaluatorId())));
-        return review && associationRepository.findById(eval.getAssociationId())
-            .filter(association -> RubricsConstants.RBCS_TOOL_ASSIGNMENT_GRADES.equals(association.getToolId()))
-            .isPresent();
+        // A review's item identifies its author or assessor group. An instructor grade identifies a submission.
+        return eval.getCreatorId() != null
+            && isEvaluationActor(eval.getEvaluatedItemId(), eval.getEvaluatedItemOwnerType(), eval.getOwnerId(), eval.getCreatorId())
+            && associationRepository.findById(eval.getAssociationId())
+                .filter(association -> RubricsConstants.RBCS_TOOL_ASSIGNMENT_GRADES.equals(association.getToolId()))
+                .isPresent();
     }
 
     private boolean canGrade(EvaluationTransferBean eval, String siteId) {
