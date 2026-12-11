@@ -143,7 +143,8 @@ class AssignmentSelfReportTest extends SakaiUiTestBase {
     @Test
     void instructorGradesBesideTheSelfReport() {
         String title = "Self Graded " + sakai.randomId();
-        try (SakaiHelper.TestUser first = assignments.newMember(siteUrl, "asn-selfg-1", "Student", "Graded");
+        try (SakaiHelper.TestUser classicGrader = assignments.newMember(siteUrl, "asn-selfg-grader", "Instructor", "Classic");
+             SakaiHelper.TestUser first = assignments.newMember(siteUrl, "asn-selfg-1", "Student", "Graded");
              SakaiHelper.TestUser second = assignments.newMember(siteUrl, "asn-selfg-2", "Student", "Classic")) {
             assignments.open(siteUrl);
             createSelfReport(title, RubricsUi.SelfReport.ALL_CRITERIA);
@@ -172,27 +173,26 @@ class AssignmentSelfReportTest extends SakaiUiTestBase {
             assertThat(released(first)).hasCount(1);
             rubrics.assertPreview(assignments.submissionRow(first.username()).locator("td[headers='grade']"), 2, 3);
 
+            // The grader choice is a preference of the user, so it is changed for an instructor of this test only.
+            sakai.login(classicGrader.username());
             sakai.setAssignmentGrader(false);
-            try {
-                page.reload();
-                assignments.submissionRow(second.username()).locator("td[headers='studentname'] a").first().click();
-                page.locator("[data-bs-target='#submission-rubric']").click();
-                Locator classic = page.locator("#submission-rubric");
-                Locator classicSelfReport = classic.locator("sakai-rubric-student[is-peer-or-self]");
-                RubricsUi.assertRated(classicSelfReport, 2, 4);
-                assertThat(classicSelfReport).containsText("All of it.");
-                Locator classicGrading = classic.locator("sakai-rubric-grading");
-                RubricsUi.rate(classicGrading, 0, 1);
-                RubricsUi.rate(classicGrading, 1, 4);
-                assertThat(page.locator("input#grade")).hasValue("21");
-                sakai.submitForm(() -> page.locator("#save-and-return").click());
-                assertThat(page.locator("main#content")).containsText("Comments and/or grade have been saved.");
-                sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
-                assertThat(released(second)).hasCount(1);
-                rubrics.assertPreview(assignments.submissionRow(second.username()).locator("td[headers='grade']"), 1, 4);
-            } finally {
-                sakai.setAssignmentGrader(true);
-            }
+            assignments.open(siteUrl);
+            assignments.assignmentAction(title, "Grade");
+            assignments.submissionRow(second.username()).locator("td[headers='studentname'] a").first().click();
+            page.locator("[data-bs-target='#submission-rubric']").click();
+            Locator classic = page.locator("#submission-rubric");
+            Locator classicSelfReport = classic.locator("sakai-rubric-student[is-peer-or-self]");
+            RubricsUi.assertRated(classicSelfReport, 2, 4);
+            assertThat(classicSelfReport).containsText("All of it.");
+            Locator classicGrading = classic.locator("sakai-rubric-grading");
+            RubricsUi.rate(classicGrading, 0, 1);
+            RubricsUi.rate(classicGrading, 1, 4);
+            assertThat(page.locator("input#grade")).hasValue("21");
+            sakai.submitForm(() -> page.locator("#save-and-return").click());
+            assertThat(page.locator("main#content")).containsText("Comments and/or grade have been saved.");
+            sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
+            assertThat(released(second)).hasCount(1);
+            rubrics.assertPreview(assignments.submissionRow(second.username()).locator("td[headers='grade']"), 1, 4);
 
             assignments.openTool(siteUrl, "Gradebook");
             Locator filter = page.locator("#studentFilterInput");

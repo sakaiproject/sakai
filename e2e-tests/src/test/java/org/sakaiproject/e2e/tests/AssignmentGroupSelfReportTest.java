@@ -141,7 +141,8 @@ class AssignmentGroupSelfReportTest extends SakaiUiTestBase {
         String title = "Group Graded " + id;
         String graded = "Graded Group " + id;
         String classic = "Classic Group " + id;
-        try (SakaiHelper.TestUser submitter = assignments.newMember(siteUrl, "asn-gselfg-1", "Student", "Submitter");
+        try (SakaiHelper.TestUser classicGrader = assignments.newMember(siteUrl, "asn-gselfg-grader", "Instructor", "Classic");
+             SakaiHelper.TestUser submitter = assignments.newMember(siteUrl, "asn-gselfg-1", "Student", "Submitter");
              SakaiHelper.TestUser partner = assignments.newMember(siteUrl, "asn-gselfg-2", "Student", "Partner");
              SakaiHelper.TestUser other = assignments.newMember(siteUrl, "asn-gselfg-3", "Student", "Other")) {
             sakai.addGroup(siteUrl, graded, submitter.username(), partner.username());
@@ -174,28 +175,27 @@ class AssignmentGroupSelfReportTest extends SakaiUiTestBase {
             assertThat(groupRow(graded).locator("td[headers=gradereleased] .si-check")).hasCount(1);
             rubrics.assertPreview(groupRow(graded).locator("td[headers='grade']"), 2, 3);
 
+            // The grader choice is a preference of the user, so it is changed for an instructor of this test only.
+            sakai.login(classicGrader.username());
             sakai.setAssignmentGrader(false);
-            try {
-                page.reload();
-                groupRow(classic).locator("td[headers='studentname'] a").first().click();
-                page.locator("[data-bs-target='#submission-rubric']").click();
-                Locator rubricTab = page.locator("#submission-rubric");
-                Locator classicSelfReport = rubricTab.locator("sakai-rubric-student[is-peer-or-self]");
-                RubricsUi.assertRated(classicSelfReport, 2, 4);
-                assertThat(classicSelfReport).containsText("All of it.");
-                Locator classicGrading = rubricTab.locator("sakai-rubric-grading");
-                RubricsUi.rate(classicGrading, 0, 1);
-                RubricsUi.rate(classicGrading, 1, 4);
-                // The first grade field is the group's; the others override it for single members.
-                assertThat(page.locator("input#grade").first()).hasValue("21");
-                sakai.submitForm(() -> page.locator("#save-and-return").click());
-                assertThat(page.locator("main#content")).containsText("Comments and/or grade have been saved.");
-                sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
-                assertThat(groupRow(classic).locator("td[headers=gradereleased] .si-check")).hasCount(1);
-                rubrics.assertPreview(groupRow(classic).locator("td[headers='grade']"), 1, 4);
-            } finally {
-                sakai.setAssignmentGrader(true);
-            }
+            assignments.open(siteUrl);
+            assignments.assignmentAction(title, "Grade");
+            groupRow(classic).locator("td[headers='studentname'] a").first().click();
+            page.locator("[data-bs-target='#submission-rubric']").click();
+            Locator rubricTab = page.locator("#submission-rubric");
+            Locator classicSelfReport = rubricTab.locator("sakai-rubric-student[is-peer-or-self]");
+            RubricsUi.assertRated(classicSelfReport, 2, 4);
+            assertThat(classicSelfReport).containsText("All of it.");
+            Locator classicGrading = rubricTab.locator("sakai-rubric-grading");
+            RubricsUi.rate(classicGrading, 0, 1);
+            RubricsUi.rate(classicGrading, 1, 4);
+            // The first grade field is the group's; the others override it for single members.
+            assertThat(page.locator("input#grade").first()).hasValue("21");
+            sakai.submitForm(() -> page.locator("#save-and-return").click());
+            assertThat(page.locator("main#content")).containsText("Comments and/or grade have been saved.");
+            sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
+            assertThat(groupRow(classic).locator("td[headers=gradereleased] .si-check")).hasCount(1);
+            rubrics.assertPreview(groupRow(classic).locator("td[headers='grade']"), 1, 4);
 
             // Self-assessment-Group 3.15-3.16: the rubric of the group is in the summary of each member.
             assignments.openTool(siteUrl, "Gradebook");

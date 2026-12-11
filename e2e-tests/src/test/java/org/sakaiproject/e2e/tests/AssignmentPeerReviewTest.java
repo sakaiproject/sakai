@@ -68,7 +68,8 @@ class AssignmentPeerReviewTest extends SakaiUiTestBase {
         String id = sakai.randomId();
         String once = "Peer Review 1 " + id;
         String twice = "Peer Review 2 " + id;
-        try (SakaiHelper.TestUser ann = assignments.newMember(siteUrl, "asn-peer-a", "Student", "Ann");
+        try (SakaiHelper.TestUser classicGrader = assignments.newMember(siteUrl, "asn-peer-grader", "Instructor", "Classic");
+             SakaiHelper.TestUser ann = assignments.newMember(siteUrl, "asn-peer-a", "Student", "Ann");
              SakaiHelper.TestUser ben = assignments.newMember(siteUrl, "asn-peer-b", "Student", "Ben");
              SakaiHelper.TestUser cid = assignments.newMember(siteUrl, "asn-peer-c", "Student", "Cid")) {
             List<Reviewer> reviewers = List.of(
@@ -154,29 +155,28 @@ class AssignmentPeerReviewTest extends SakaiUiTestBase {
 
             // Peer Review-Individual 2.15-2.18: the classic grader shows each review in the rubric tab.
             Reviewer classicStudent = reviewers.get(1);
+            // The grader choice is a preference of the user, so it is changed for an instructor of this test only.
+            sakai.login(classicGrader.username());
             sakai.setAssignmentGrader(false);
-            try {
-                page.reload();
-                assignments.submissionRow(classicStudent.user().username()).locator("td[headers='studentname'] a").first().click();
-                page.locator("[data-bs-target='#submission-rubric']").click();
-                Locator rubricTab = page.locator("#submission-rubric");
-                for (Reviewer other : reviewers) {
-                    if (other != classicStudent) {
-                        peer.assertReview(rubricTab.locator("#peer-reviews"), other.name(), other);
-                    }
+            assignments.open(siteUrl);
+            assignments.assignmentAction(twice, "Grade");
+            assignments.submissionRow(classicStudent.user().username()).locator("td[headers='studentname'] a").first().click();
+            page.locator("[data-bs-target='#submission-rubric']").click();
+            Locator rubricTab = page.locator("#submission-rubric");
+            for (Reviewer other : reviewers) {
+                if (other != classicStudent) {
+                    peer.assertReview(rubricTab.locator("#peer-reviews"), other.name(), other);
                 }
-                Locator classicGrading = rubricTab.locator("sakai-rubric-grading:not([is-peer-or-self])");
-                RubricsUi.rate(classicGrading, 0, 1);
-                RubricsUi.rate(classicGrading, 1, 4);
-                assertThat(page.locator("input#grade").first()).hasValue("21");
-                sakai.submitForm(() -> page.locator("#save-and-return").click());
-                assertThat(page.locator("main#content")).containsText("Comments and/or grade have been saved.");
-                sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
-                assertThat(released(classicStudent)).hasCount(1);
-                rubrics.assertPreview(column(assignments.submissionRow(classicStudent.user().username()), "grade"), 1, 4);
-            } finally {
-                sakai.setAssignmentGrader(true);
             }
+            Locator classicGrading = rubricTab.locator("sakai-rubric-grading:not([is-peer-or-self])");
+            RubricsUi.rate(classicGrading, 0, 1);
+            RubricsUi.rate(classicGrading, 1, 4);
+            assertThat(page.locator("input#grade").first()).hasValue("21");
+            sakai.submitForm(() -> page.locator("#save-and-return").click());
+            assertThat(page.locator("main#content")).containsText("Comments and/or grade have been saved.");
+            sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
+            assertThat(released(classicStudent)).hasCount(1);
+            rubrics.assertPreview(column(assignments.submissionRow(classicStudent.user().username()), "grade"), 1, 4);
 
             // Peer Review-Individual 1.19-1.21: the instructor's rubric in the Gradebook and for the student.
             assignments.openTool(siteUrl, "Gradebook");

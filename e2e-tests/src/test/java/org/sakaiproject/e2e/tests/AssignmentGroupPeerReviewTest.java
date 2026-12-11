@@ -80,7 +80,8 @@ class AssignmentGroupPeerReviewTest extends SakaiUiTestBase {
         String title = "Group Peer Review " + id;
         String groupA = "Peer Group A " + id;
         String groupB = "Peer Group B " + id;
-        try (SakaiHelper.TestUser ada = assignments.newMember(siteUrl, "asn-gpeer-a1", "Student", "Ada");
+        try (SakaiHelper.TestUser classicGrader = assignments.newMember(siteUrl, "asn-gpeer-grader", "Instructor", "Classic");
+             SakaiHelper.TestUser ada = assignments.newMember(siteUrl, "asn-gpeer-a1", "Student", "Ada");
              SakaiHelper.TestUser abe = assignments.newMember(siteUrl, "asn-gpeer-a2", "Student", "Abe");
              SakaiHelper.TestUser bea = assignments.newMember(siteUrl, "asn-gpeer-b1", "Student", "Bea");
              SakaiHelper.TestUser bob = assignments.newMember(siteUrl, "asn-gpeer-b2", "Student", "Bob")) {
@@ -151,26 +152,25 @@ class AssignmentGroupPeerReviewTest extends SakaiUiTestBase {
             rubrics.assertPreview(column(groupRow(groupA), "grade"), 2, 3);
 
             // The classic grader shows the review in the rubric tab.
+            // The grader choice is a preference of the user, so it is changed for an instructor of this test only.
+            sakai.login(classicGrader.username());
             sakai.setAssignmentGrader(false);
-            try {
-                page.reload();
-                column(groupRow(groupB), "studentname").locator("a").first().click();
-                page.locator("[data-bs-target='#submission-rubric']").click();
-                Locator rubricTab = page.locator("#submission-rubric");
-                peer.assertReview(rubricTab.locator("#peer-reviews"), groupA, reviewerOfB);
-                Locator classicGrading = rubricTab.locator("sakai-rubric-grading");
-                RubricsUi.rate(classicGrading, 0, 1);
-                RubricsUi.rate(classicGrading, 1, 4);
-                // The first grade field is the group's; the others override it for single members.
-                assertThat(page.locator("input#grade").first()).hasValue("21");
-                sakai.submitForm(() -> page.locator("#save-and-return").click());
-                assertThat(page.locator("main#content")).containsText("Comments and/or grade have been saved.");
-                sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
-                assertThat(column(groupRow(groupB), "gradereleased").locator(".si-check")).hasCount(1);
-                rubrics.assertPreview(column(groupRow(groupB), "grade"), 1, 4);
-            } finally {
-                sakai.setAssignmentGrader(true);
-            }
+            assignments.open(siteUrl);
+            assignments.assignmentAction(title, "Grade");
+            column(groupRow(groupB), "studentname").locator("a").first().click();
+            page.locator("[data-bs-target='#submission-rubric']").click();
+            Locator rubricTab = page.locator("#submission-rubric");
+            peer.assertReview(rubricTab.locator("#peer-reviews"), groupA, reviewerOfB);
+            Locator classicGrading = rubricTab.locator("sakai-rubric-grading");
+            RubricsUi.rate(classicGrading, 0, 1);
+            RubricsUi.rate(classicGrading, 1, 4);
+            // The first grade field is the group's; the others override it for single members.
+            assertThat(page.locator("input#grade").first()).hasValue("21");
+            sakai.submitForm(() -> page.locator("#save-and-return").click());
+            assertThat(page.locator("main#content")).containsText("Comments and/or grade have been saved.");
+            sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
+            assertThat(column(groupRow(groupB), "gradereleased").locator(".si-check")).hasCount(1);
+            rubrics.assertPreview(column(groupRow(groupB), "grade"), 1, 4);
 
             // Every member of a group gets the grade of the group in the Gradebook.
             assignments.openTool(siteUrl, "Gradebook");
