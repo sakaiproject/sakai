@@ -24,9 +24,12 @@ package org.sakaiproject.test;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Properties;
+import java.util.UUID;
 
 import org.junit.AfterClass;
+import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.component.cover.TestComponentManagerContainer;
+import org.sakaiproject.util.ResourceLoader;
 
 /**
  * Base class for kernel integration tests, provides methods to bring up the Component manager
@@ -46,6 +49,10 @@ public class SakaiKernelTestBase {
 	 * The test component manager container
 	 */
 	protected static TestComponentManagerContainer testComponentManagerContainer;
+	private static String previousSakaiHome;
+	private static String previousSakaiTest;
+	private static String previousTestDatabase;
+	private static boolean propertiesSaved;
 
 	/**
 	 * get the a bean from the component manager
@@ -78,12 +85,18 @@ public class SakaiKernelTestBase {
 	 * @throws IOException
 	 */
 	protected static void oneTimeSetup(String sakaiHomeResources, String additional, Properties properties) throws IOException {
+		previousSakaiHome = System.getProperty("sakai.home");
+		previousSakaiTest = System.getProperty("sakai.test");
+		previousTestDatabase = System.getProperty("sakai.test.database");
+		propertiesSaved = true;
 		//Set this property for testing
 		System.setProperty("sakai.test", "src/test/resources/");
 		if (sakaiHomeResources != null) {
-			// TODO Better to store existing sakai.home setting for restoration in the tear down? 
 			TestComponentManagerContainer.setSakaiHome("src/test/resources/" + sakaiHomeResources);
 		}
+
+		// Named HSQLDB memory databases can outlive a Spring context in a shared JVM.
+		System.setProperty("sakai.test.database", "kernel-" + UUID.randomUUID());
 		
 		if (additional != null) {
 			String[] additionalConfig = additional.split(";");
@@ -126,9 +139,27 @@ public class SakaiKernelTestBase {
 	 */
 	@AfterClass
 	public static void oneTimeTearDown() {
-		if (testComponentManagerContainer != null) {
-			testComponentManagerContainer.getComponentManager().close();
+		try {
+			if (testComponentManagerContainer != null) {
+				ComponentManager.shutdown();
+			}
+		} finally {
+			testComponentManagerContainer = null;
+			ResourceLoader.clearCachedServices();
+			if (propertiesSaved) {
+				restoreProperty("sakai.home", previousSakaiHome);
+				restoreProperty("sakai.test", previousSakaiTest);
+				restoreProperty("sakai.test.database", previousTestDatabase);
+				propertiesSaved = false;
+			}
 		}
 	}
 
+	private static void restoreProperty(String name, String value) {
+		if (value == null) {
+			System.clearProperty(name);
+		} else {
+			System.setProperty(name, value);
+		}
+	}
 }

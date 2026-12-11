@@ -21,7 +21,7 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 
 public class EagerIgniteSpringBean extends IgniteSpringBean implements InitializingBean, SmartInitializingSingleton {
 
-    private static boolean started = false;
+    private boolean started = false;
 
     @Override
     public void afterSingletonsInstantiated() {

@@ -31,26 +31,33 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.ClassRule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
 import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.opensearch.client.RequestOptions;
 import org.opensearch.client.indices.PutMappingRequest;
+import org.opensearch.common.settings.Settings;
 import org.opensearch.common.xcontent.XContentType;
+import org.opensearch.http.HttpServerTransport;
+import org.opensearch.node.Node;
 import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.event.api.Event;
@@ -72,6 +79,7 @@ import org.sakaiproject.site.api.ToolConfiguration;
 import org.sakaiproject.thread_local.api.ThreadLocalManager;
 import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.user.api.UserDirectoryService;
+import org.sakaiproject.util.BasicConfigItem;
 
 import com.github.javafaker.Faker;
 import lombok.extern.slf4j.Slf4j;
@@ -93,6 +101,12 @@ import lombok.extern.slf4j.Slf4j;
 @RunWith(MockitoJUnitRunner.class)
 @Slf4j
 public class ElasticSearchTest {
+    @ClassRule
+    public static final TemporaryFolder searchHome = TemporaryFolder.builder().assureDeletion().build();
+
+    private static Node searchNode;
+    private static int searchPort;
+
     ElasticSearchService elasticSearchService;
 
     @Mock
@@ -146,10 +160,36 @@ public class ElasticSearchTest {
     String resourceName = faker.name().name() + " key keyboard";
     SearchSecurityFilter filter = new SearchSecurityFilter();
 
+    @BeforeClass
+    public static void startSearchNode() {
+        Settings settings = Settings.builder()
+                .put("path.home", searchHome.getRoot().getAbsolutePath())
+                .put("node.name", "search-test")
+                .put("cluster.name", searchHome.getRoot().getName())
+                .put("network.host", "127.0.0.1")
+                .put("http.port", 0)
+                .put("transport.port", 0)
+                .put("transport.type", "netty4")
+                .put("discovery.type", "single-node")
+                .build();
+        searchNode = new ElasticSearchService().initializeSearchNode(settings);
+        assertNotNull("The shared OpenSearch node must start", searchNode);
+        searchPort = searchNode.injector().getInstance(HttpServerTransport.class)
+                .boundAddress().publishAddress().getPort();
+    }
+
+    @AfterClass
+    public static void stopSearchNode() throws IOException {
+        if (searchNode != null) {
+            searchNode.close();
+        }
+    }
+
     @After
     public void tearDown() {
-        elasticSearchService.destroy();
-        elasticSearchIndexBuilder.destroy();
+        if (elasticSearchIndexBuilder != null) {
+            elasticSearchIndexBuilder.destroy();
+        }
         threadLocalManager.clear();
     }
 
@@ -206,18 +246,20 @@ public class ElasticSearchTest {
         when(siteService.getSite(site.getId())).thenReturn(site);
         sites.add(site);
         when(serverConfigurationService.getBoolean("search.enable", false)).thenReturn(true);
-        when(serverConfigurationService.getConfigData().getItems()).thenReturn(Collections.emptyList());
-        long pid = ProcessHandle.current().pid();
-        when(serverConfigurationService.getServerId()).thenReturn("node-" + pid);
-        when(serverConfigurationService.getServerName()).thenReturn("cluster-" + pid);
-
-        when(serverConfigurationService.getSakaiHomePath()).thenReturn(System.getProperty("java.io.tmpdir") + "/" + new Date().getTime());
+        when(serverConfigurationService.getBoolean("search.clientNode", false)).thenReturn(true);
+        when(serverConfigurationService.getConfigData().getItems()).thenReturn(List.of(
+                BasicConfigItem.makeConfigItem("elasticsearch.http.port", searchPort, "test"),
+                BasicConfigItem.makeConfigItem("elasticsearch.transport.port", 0, "test")));
+        when(serverConfigurationService.getServerId()).thenReturn("search-test");
+        when(serverConfigurationService.getServerName()).thenReturn(searchHome.getRoot().getName());
+        when(serverConfigurationService.getSakaiHomePath()).thenReturn(searchHome.getRoot().getAbsolutePath());
         siteIds.add(siteId);
         when(siteService.getSites(SiteService.SelectionType.ANY, null, null, null, SiteService.SortType.NONE, null)).thenReturn(sites);
         when(siteService.isSpecialSite(siteId)).thenReturn(false);
         elasticSearchIndexBuilder = new SiteElasticSearchIndexBuilder();
         elasticSearchIndexBuilder.setName(ElasticSearchIndexBuilder.DEFAULT_INDEX_BUILDER_NAME);
-        elasticSearchIndexBuilder.setIndexName(ElasticSearchIndexBuilder.DEFAULT_INDEX_NAME);
+        // Reuse the node while giving each method its own documents and mappings.
+        elasticSearchIndexBuilder.setIndexName(ElasticSearchIndexBuilder.DEFAULT_INDEX_NAME + "-" + UUID.randomUUID());
         elasticSearchIndexBuilder.setTestMode(true);
         elasticSearchIndexBuilder.setOnlyIndexSearchToolSites(false);
         elasticSearchIndexBuilder.setExcludeUserSites(false);
@@ -335,7 +377,6 @@ public class ElasticSearchTest {
         elasticSearchService.setNotificationService(notificationService);
         elasticSearchService.setThreadLocalManager(threadLocalManager);
         elasticSearchService.setSiteService(siteService);
-        elasticSearchService.setLocalNode(true);
         elasticSearchService.init();
 
         elasticSearchIndexBuilder.registerEntityContentProducer(entityContentProducer);
