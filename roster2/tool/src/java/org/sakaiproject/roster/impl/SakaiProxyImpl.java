@@ -51,7 +51,6 @@ import java.util.Observable;
 import java.util.Observer;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -59,7 +58,6 @@ import jakarta.annotation.Resource;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.time.StopWatch;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
@@ -1177,25 +1175,12 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             Event event = (Event) arg;
             String eventName = event.getEvent();
 
-            //When a user changes the name pronunciation, the changes need to be reflected in roster
-            if (ProfileConstants.EVENT_PROFILE_NAME_PRONUN_UPDATE.equals(eventName)) {
-                StopWatch watch = null;
-                if (log.isDebugEnabled()) {
-                    watch = new StopWatch();
-                    watch.start();
-                }
-                String userId = StringUtils.remove(event.getResource(), "/profile/");
-                log.debug("The user {} has updated the name pronunciation in the profile, clearing the caches of the sites that the user belongs to.", userId);
-                List<Site> userSites = siteService.getUserSites();
-                if (userSites != null && !userSites.isEmpty()) {
-                    for (Site site : userSites) {
-                        log.debug("Attempting to cleaning up the roster cache of the site {}", site.getId());
-                        this.removeSiteRosterCache(site.getId());
-                    }
-                }
-                if (log.isDebugEnabled()) {
-                    watch.stop();
-                    log.debug("The caches of the sites have been cleared, {} sites, total time spent {} ms", userSites.size(), TimeUnit.MILLISECONDS.toSeconds(watch.getTime()));
+            if (SakaiPersonManager.PROFILE_UPDATE.equals(eventName)
+                    || ProfileConstants.EVENT_PROFILE_NAME_PRONUN_UPDATE.equals(eventName)) {
+                String userId = StringUtils.substringAfterLast(event.getResource(), Entity.SEPARATOR);
+                if (StringUtils.isNotBlank(userId)) {
+                    log.debug("Profile updated for user {}, clearing roster caches for their sites", userId);
+                    siteService.getUserSites(false, userId, true).forEach(site -> removeSiteRosterCache(site.getId()));
                 }
                 return;
             }
@@ -1228,6 +1213,7 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             Site site = getSite(siteId);
             if (site != null) {
                 Set<Role> roles = site.getRoles();
+                roles.forEach(role -> membershipsCache.evict(siteId + "#" + role.getId()));
                 site.getGroups().stream().map(Group::getId).forEach(gId -> {
                     membershipsCache.evict(siteId + "#" + gId);
                     roles.forEach(r -> membershipsCache.evict(siteId + "#" + gId + "#" + r.getId()));
