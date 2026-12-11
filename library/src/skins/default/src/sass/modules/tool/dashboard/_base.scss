@@ -109,30 +109,15 @@ sakai-editor div {
   gap: 0;
   min-width: 0;
   min-height: 0;
-  height: 100%;
   background: var(--sakai-background-color-1, #fff);
   border: 1px solid var(--sakai-border-color, #ddd);
   border-radius: var(--sakai-course-dashboard-radius);
   overflow: hidden;
 }
 
-.course-dashboard-hero[data-hero-width="full"],
-.course-dashboard-hero[data-hero-auto-height] {
-  height: auto;
-  max-height: none;
-  align-self: start;
-}
-
-.course-dashboard-hero[data-hero-width="full"] {
-  grid-column: 1 / -1;
-}
-
-.course-dashboard-hero[data-hero-width="wide"] {
-  grid-column: span 2;
-}
-
-.course-dashboard-hero[data-hero-width="narrow"] {
-  grid-column: span 1;
+.course-dashboard-hero-content {
+  flex: none;
+  min-width: 0;
 }
 
 .course-dashboard-hero-chrome {
@@ -186,12 +171,10 @@ sakai-editor div {
 
 .course-dashboard-hero-media {
   display: grid;
-  flex: 1 1 auto;
   gap: var(--sakai-course-dashboard-hero-gap);
   grid-template-columns: minmax(0, 1fr);
   padding: var(--sakai-course-dashboard-hero-gap);
   min-width: 0;
-  min-height: 0;
 }
 
 .course-dashboard-hero-image,
@@ -204,26 +187,13 @@ sakai-editor div {
   min-width: 0;
 }
 
-sakai-course-header {
-  display: block;
-  height: 100%;
-}
-
 .course-dashboard-image-block {
   border-radius: var(--sakai-course-dashboard-radius);
   background: var(--sakai-background-color-2, #f4f4f4);
   overflow: hidden;
-  height: 100%;
 
   sakai-course-header {
-    overflow: hidden;
-    border-radius: inherit;
-    height: 100%;
-  }
-
-  .course-dashboard-header-media,
-  #container {
-    height: 100%;
+    display: block;
   }
 
   img {
@@ -239,30 +209,26 @@ sakai-course-header {
 }
 
 .course-dashboard-hero[data-show-image][data-overview-empty] {
-  .course-dashboard-hero-media {
-    position: relative;
-    isolation: isolate;
-    padding: 0;
-    gap: 0;
-    overflow: hidden;
+  position: relative;
+  isolation: isolate;
 
-    &::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background-image: var(--course-dashboard-hero-image);
-      background-size: cover;
-      background-position: center;
-      filter: blur(1.5rem);
-      transform: scale(1.12);
-      z-index: 0;
-      pointer-events: none;
-    }
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--course-dashboard-hero-image) center / cover;
+    filter: blur(1.5rem);
+    transform: scale(1.12);
+    z-index: -1;
+    pointer-events: none;
   }
 
-  .course-dashboard-hero-image {
-    position: relative;
-    z-index: 1;
+  .course-dashboard-hero-content {
+    margin-block: auto;
+  }
+
+  .course-dashboard-hero-media {
+    padding: 0;
   }
 
   .course-dashboard-image-block {
@@ -271,128 +237,23 @@ sakai-course-header {
   }
 }
 
-.course-dashboard-hero[data-show-image][data-overview-empty]:not([data-hero-auto-height]) {
-  height: 100%;
+.course-dashboard-hero[data-hero-width="full"][data-show-image][data-overview-empty] .course-dashboard-hero-image {
+  width: min(100%, var(--sakai-course-dashboard-image-solo-max-width));
+  justify-self: center;
+}
 
+.course-dashboard-hero:not([data-hero-width="full"]):not([data-overview-empty]) {
   .course-dashboard-hero-media {
-    flex: 1 1 auto;
-    height: 100%;
-    display: flex;
-    align-items: center;
+    gap: 0;
+    padding: 0;
   }
 
-  .course-dashboard-hero-image {
-    width: 100%;
-    height: auto;
+  .course-dashboard-hero-overview {
+    padding: var(--sakai-course-dashboard-hero-gap);
   }
 
-  .course-dashboard-image-block,
-  sakai-course-header,
-  .course-dashboard-header-media,
-  #container {
-    width: 100%;
-    height: auto;
-  }
-
-  .course-dashboard-image-block img {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-}
-
-.course-dashboard-hero[data-hero-width="full"][data-show-image][data-overview-empty] {
-  height: auto;
-  max-height: none;
-  align-self: start;
-
-  .course-dashboard-hero-media {
-    flex: 0 0 auto;
-    display: flex;
-    justify-content: center;
-    align-items: stretch;
-  }
-
-  .course-dashboard-hero-image {
-    width: min(100%, var(--sakai-course-dashboard-image-solo-max-width));
-    height: auto;
-  }
-
-  .course-dashboard-image-block,
-  sakai-course-header,
-  .course-dashboard-header-media,
-  #container {
-    width: 100%;
-    height: auto;
-  }
-
-  .course-dashboard-image-block img {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-}
-
-.course-dashboard-hero[data-show-image][data-overview-empty][data-hero-auto-height]:not([data-hero-width="full"]) {
-  height: auto;
-  max-height: none;
-  align-self: start;
-
-  .course-dashboard-hero-media {
-    flex: 0 0 auto;
-  }
-
-  .course-dashboard-hero-image {
-    width: 100%;
-    height: auto;
-  }
-
-  .course-dashboard-image-block,
-  sakai-course-header,
-  .course-dashboard-header-media,
-  #container {
-    width: 100%;
-    height: auto;
-  }
-
-  .course-dashboard-image-block img {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-}
-
-.course-dashboard-hero[data-hero-width="wide"] .course-dashboard-hero-media,
-.course-dashboard-hero[data-hero-width="narrow"] .course-dashboard-hero-media {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.course-dashboard-hero[data-hero-width="wide"]:not([data-overview-empty]) .course-dashboard-hero-media,
-.course-dashboard-hero[data-hero-width="narrow"]:not([data-overview-empty]) .course-dashboard-hero-media {
-  gap: 0;
-  padding: 0;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.course-dashboard-hero[data-hero-width="wide"]:not([data-overview-empty]) .course-dashboard-hero-overview,
-.course-dashboard-hero[data-hero-width="narrow"]:not([data-overview-empty]) .course-dashboard-hero-overview {
-  padding: var(--sakai-course-dashboard-hero-gap);
-}
-
-.course-dashboard-hero[data-hero-width="wide"]:not([data-overview-empty]) .course-dashboard-image-block,
-.course-dashboard-hero[data-hero-width="narrow"]:not([data-overview-empty]) .course-dashboard-image-block {
-  border-radius: 0;
-  height: auto;
-
-  sakai-course-header,
-  .course-dashboard-header-media,
-  #container {
-    height: auto;
-  }
-
-  img {
-    width: 100%;
-    height: auto;
+  .course-dashboard-image-block {
+    border-radius: 0;
   }
 }
 

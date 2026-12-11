@@ -17,6 +17,11 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.WaitUntilState;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.MethodOrderer;
@@ -39,23 +44,58 @@ class DashboardTest extends SakaiUiTestBase {
 
     @Test
     @Order(2)
-    void canEditAndSaveDashboard() {
+    void canForceHeroWidthAndDisplayAnImageThatLoadsAfterTheDashboard() {
         sakai.login("instructor1");
-
+        sakai.addMemberToSite(sakaiUrl, "student0011", "Student");
+        page.setViewportSize(1600, 900);
         sakai.gotoPath(sakaiUrl);
-
         sakai.toolClick("Dashboard");
 
-        com.microsoft.playwright.Locator editButton = page.locator("#course-dashboard-edit");
-        assertThat(editButton).isVisible();
-        editButton.click();
+        Locator hero = page.locator(".course-dashboard-hero");
+        assertThat(hero).hasAttribute("data-hero-width", "full");
 
-        com.microsoft.playwright.Locator saveButton = page.locator("#course-dashboard-save");
-        if (saveButton.count() > 0) {
-            saveButton.click();
+        page.locator("#course-dashboard-edit").click();
+        Locator width = hero.locator("select");
+        assertThat(width).hasValue("full");
+        width.selectOption("wide");
+        page.locator("#course-dashboard-force-hero-width").check();
+        page.waitForResponse(response -> response.url().endsWith("/dashboard")
+                && "PUT".equals(response.request().method()) && response.ok(),
+                () -> page.locator("#course-dashboard-save").click());
+
+        String imageUrl = "**/webcomponents/images/central_park_lamp.jpg";
+        List<Route> pendingImages = new ArrayList<>();
+        page.route(imageUrl, pendingImages::add);
+        page.reload(new Page.ReloadOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+        assertThat(hero).hasAttribute("data-hero-width", "wide");
+        page.waitForCondition(() -> !pendingImages.isEmpty());
+
+        for (Route imageRequest : pendingImages) {
+            imageRequest.fulfill(new Route.FulfillOptions().setContentType("image/svg+xml").setBody("""
+                    <svg xmlns="http://www.w3.org/2000/svg" width="509" height="293">
+                        <rect width="509" height="293" fill="green"/>
+                    </svg>
+                    """));
         }
+        Locator image = hero.locator("img");
+        page.waitForCondition(() -> Boolean.TRUE.equals(image.evaluate("""
+                image => {
+                    const bounds = image.getBoundingClientRect();
+                    const hero = image.closest(".course-dashboard-hero").getBoundingClientRect();
+                    return image.naturalWidth === 509 && bounds.height > 420
+                        && bounds.top >= hero.top && bounds.bottom <= hero.bottom;
+                }
+                """)));
+        page.unroute(imageUrl);
 
-        assertThat(page.locator("main#content")).isVisible();
+        sakai.login("student0011");
+        sakai.gotoPath(sakaiUrl);
+        sakai.toolClick("Dashboard");
+
+        assertThat(hero).hasAttribute("data-hero-width", "wide");
+        page.locator("#course-dashboard-edit").click();
+        assertThat(width).hasCount(0);
+        assertThat(page.locator("#course-dashboard-force-hero-width")).hasCount(0);
     }
 
     @Test
