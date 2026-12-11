@@ -41,6 +41,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongPredicate;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -1504,8 +1505,9 @@ public class GradingServiceImpl implements GradingService {
             final String currentUserId = sessionManager.getCurrentSessionUserId();
 
             // Pre-filter external assignments for visibility in batch
+            // Providers look items up by the site that owns them, and a group gradebook uid is a group id
             final Map<String, Boolean> externalVisibilityMap = getBatchExternalAssignmentVisibility(
-                gradebook.getUid(), allAssignments, currentUserId);
+                siteId, allAssignments, currentUserId);
 
             for (GradebookAssignment assign : allAssignments) {
                 if (assign.isExternallyMaintained()) {
@@ -1533,11 +1535,83 @@ public class GradingServiceImpl implements GradingService {
         return new ArrayList<>(assignmentsToReturn);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Assignment> findViewableItemByExternalId(String siteId, String externalId) {
+
+        if (StringUtils.isBlank(externalId)) {
+            return Optional.empty();
+        }
+
+        // graders get the items they are allowed to grade, students only the released ones
+        List<Assignment> items = getViewableGradebookUids(siteId).stream()
+            .flatMap(gradebookUid -> getViewableAssignmentsForCurrentUser(gradebookUid, siteId, SortType.SORT_BY_NONE).stream())
+            .toList();
+
+        Optional<Assignment> exactMatch = findItem(items, item -> externalId.equals(item.getExternalId()))
+            .or(() -> findItem(items, item -> externalId.equals(item.getReference())));
+        if (exactMatch.isPresent() || externalId.contains("/")) {
+            return exactMatch;
+        }
+
+        String tail = "/" + externalId;
+        return findItem(items, item -> StringUtils.endsWith(item.getExternalId(), tail)
+            || StringUtils.endsWith(item.getReference(), tail));
+    }
+
+    private List<String> getViewableGradebookUids(String siteId) {
+
+        Optional<Site> siteOptional = siteService.getOptionalSite(siteId);
+
+        List<String> gradebookUids = getExistingGradebookUids(siteId).stream()
+            // Duplicated sites can retain placements that point to the source site's group gradebooks.
+            .filter(gradebookUid -> gradebookUid.equals(siteId) || siteOptional.map(site -> site.getGroup(gradebookUid) != null).orElse(false))
+            .toList();
+
+        if (currentUserHasGradeAllPerm(siteId)) {
+            return gradebookUids;
+        }
+
+        // Section instructors can search every group gradebook in the site.
+        boolean isInstructor = siteOptional
+            .map(site -> securityService.isSuperUser() || securityService.unlock("section.role.instructor", site.getReference()))
+            .orElse(false);
+
+        if (isGradebookGroupEnabled(siteId) && !isInstructor) {
+            // a group gradebook is only for the members of its group
+            String currentUserId = getUserUid();
+            Set<String> groupIds = siteOptional.stream()
+                .flatMap(site -> site.getGroupsWithMember(currentUserId).stream())
+                .map(Group::getId)
+                .collect(Collectors.toSet());
+
+            gradebookUids = gradebookUids.stream()
+                .filter(gradebookUid -> gradebookUid.equals(siteId) || groupIds.contains(gradebookUid))
+                .toList();
+        }
+
+        if (!currentUserHasGradingPerm(siteId)) {
+            // a student only sees the items of a gradebook that displays its released items to students
+            gradebookUids = gradebookUids.stream()
+                .filter(gradebookUid -> gradingPersistenceManager.getGradebook(gradebookUid)
+                    .map(Gradebook::getAssignmentsDisplayed)
+                    .orElse(false))
+                .toList();
+        }
+
+        return gradebookUids;
+    }
+
+    private Optional<Assignment> findItem(List<Assignment> items, Predicate<Assignment> filter) {
+
+        return items.stream().filter(filter).min(Comparator.comparing(Assignment::getId));
+    }
+
     /**
      * Batch check external assignment visibility to avoid N+1 queries.
      * Uses the provider's getAllExternalAssignments method when available for better performance.
      */
-    private Map<String, Boolean> getBatchExternalAssignmentVisibility(String gradebookUid, 
+    private Map<String, Boolean> getBatchExternalAssignmentVisibility(String siteId, 
             List<GradebookAssignment> assignments, String userId) {
 
         Map<String, Boolean> visibilityMap = new HashMap<>();
@@ -1566,7 +1640,7 @@ public class GradingServiceImpl implements GradingService {
             // Try to use batch method if available
             try {
                 Map<String, List<String>> allExternalAssignments = 
-                    provider.getAllExternalAssignments(gradebookUid, Collections.singleton(userId));
+                    provider.getAllExternalAssignments(siteId, Collections.singleton(userId));
 
                 List<String> visibleAssignmentIds = allExternalAssignments.get(userId);
                 if (visibleAssignmentIds != null) {

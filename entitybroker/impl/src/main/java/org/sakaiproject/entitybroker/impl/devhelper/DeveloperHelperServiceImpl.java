@@ -453,9 +453,8 @@ public class DeveloperHelperServiceImpl extends AbstractDeveloperHelperService {
             return reference == null
                     ? securityService.isSuperUser(userId)
                     : securityService.unlock(userId, permission, reference);
-        } else {
-            return securityService.unlock(permission, reference);
         }
+        return userReference == null && securityService.unlock(permission, reference);
     }
 
     

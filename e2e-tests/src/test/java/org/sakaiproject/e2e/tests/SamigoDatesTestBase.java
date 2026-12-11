@@ -49,27 +49,20 @@ import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
 /**
  * Shared steps of the tests about when an assessment can be taken. Each quiz is made of two true false
- * questions worth 10 points each, both of them true. Dates are as close as the checks allow, because the
- * time really has to pass.
+ * questions worth 10 points each, both of them true. Tests that need an already-passed deadline can set
+ * that date in the published settings. Tests of a running timer use the next practicable minute.
  */
 abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     private static final String COURSE_OWNER = "instructor1";
-    /** The tool saves the open attempt every so often, and only then it finds out that the time is over. */
-    protected static final double AUTOSAVE_MILLIS = 150_000;
-
     private static final Path PARTS_QUIZ = Path.of("src", "test", "resources", "fixtures", "samigo-parts-quiz.zip");
     private static final String JOB = "E2E Auto Submit Assessments";
-    /**
-     * Whether the server is known to run scheduled jobs. Only a job that started is remembered: a probe that
-     * saw nothing is repeated by the next test, so a slow start once does not skip the rest of the tests.
-     */
+    /** A successful scheduler probe is shared by the tests in this Maven fork. */
     private static boolean schedulerRuns;
     /**
-     * Set this system property to true when the server is known to run scheduled jobs: a job that does not start
-     * then fails the test instead of skipping it.
+     * Set this property to true to require the scheduler tests, or false to skip them before browser setup.
      */
-    private static final String SCHEDULER_EXPECTED = "sakai.test.samigoScheduler";
+    protected static final String SCHEDULER_EXPECTED = "sakai.test.samigoScheduler";
     protected static final String NO_LATE = "The due date for this assessment has passed and late submissions are not allowed.";
     protected static final String RETRACTED = "Submitting this assessment is no longer allowed.";
     protected static final String SUBMITTED = "This assessment has already been submitted and no further amendments are allowed.";
@@ -160,6 +153,28 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         samigo.openPublishedSettings(title);
     }
 
+    /** Moves an open assessment across a date boundary without waiting for the clock. */
+    protected void publishedDates(String title, LocalDateTime due, LocalDateTime deadline) {
+        publishedSettings(title);
+        samigo.settingsDate("endDate", due);
+        if (deadline != null) {
+            acceptLateUntil(deadline);
+        }
+        samigo.savePublishedSettings();
+    }
+
+    protected void editExceptionDeadline(TestUser student, LocalDateTime deadline) {
+        Locator selectedUser = page.locator("select[id$=':extendedTimeUser'] option:checked")
+            .filter(new Locator.FilterOptions().setHasText(student.username()));
+        page.locator("[id='assessmentSettingsAction:extendedTimeTable'] tbody tr")
+            .filter(new Locator.FilterOptions().setHas(selectedUser))
+            .locator(".extendedTime-edit input").click();
+        samigo.expandSettings();
+        samigo.settingsDate("newEntry-retract_date", deadline);
+        samigo.clickSubmit("Update Exception");
+        samigo.expandSettings();
+    }
+
     /** Adds an exception on the Settings of the published quiz; what is null is left as it is for the quiz. */
     protected void exception(TestUser student, Integer minutes, LocalDateTime due, LocalDateTime deadline) {
         Locator user = page.locator("[id='assessmentSettingsAction:newEntry-user']");
@@ -180,7 +195,6 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         assertThat(page.locator("[id='assessmentSettingsAction:extendedTimeTable']")).containsText(student.username());
     }
 
-    /** A whole minute, because that is what the date fields hold. */
     /**
      * The time in the zone the portal reads the dates of the Settings page in, which may not be the zone the
      * tests run in.
@@ -192,12 +206,17 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         return LocalDateTime.now(zone);
     }
 
-    protected LocalDateTime minutesFromNow(int minutes) {
-        return now().plusMinutes(minutes).truncatedTo(ChronoUnit.MINUTES);
+    /** The next picker minute with enough time to save settings and open the attempt. */
+    protected LocalDateTime upcomingMinute() {
+        return now().plusSeconds(85).truncatedTo(ChronoUnit.MINUTES);
     }
 
     protected void waitUntil(LocalDateTime time) {
-        page.waitForTimeout(Math.max(0, now().until(time, ChronoUnit.MILLIS)));
+        long millis = now().until(time, ChronoUnit.MILLIS);
+        assertTrue(millis <= 90_000, "Deadline waits must be at most 90 seconds");
+        if (millis > 0) {
+            page.waitForTimeout(millis);
+        }
     }
 
     // ---- Scores ------------------------------------------------------------------------------
@@ -216,8 +235,12 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     /** Some cell of the Total Scores row holds exactly that score. */
     protected static void assertScore(Locator row, int score) {
-        assertThat(row.locator("td").filter(new Locator.FilterOptions()
-            .setHasText(Pattern.compile("^\\s*" + score + "(\\.0+)?\\s*$"))).first()).isVisible();
+        assertThat(scoreCell(row, score)).isVisible();
+    }
+
+    protected static Locator scoreCell(Locator row, int score) {
+        return row.locator("td").filter(new Locator.FilterOptions()
+            .setHasText(Pattern.compile("^\\s*" + score + "(\\.0+)?\\s*$"))).first();
     }
 
     /** The numbers of students that have submitted and that are taking the quiz, on the assessment list. */
@@ -271,7 +294,11 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     }
 
     protected int secondsLeft() {
-        Locator label = page.locator("#timerBlock .progress-label");
+        return secondsLeft(page);
+    }
+
+    private int secondsLeft(Page attempt) {
+        Locator label = attempt.locator("#timerBlock .progress-label");
         assertThat(label).hasText(Pattern.compile("^[0-9]{2}:[0-9]{2}:[0-9]{2}$"));
         String[] parts = label.innerText().trim().split(":");
         return Integer.parseInt(parts[0]) * 3600 + Integer.parseInt(parts[1]) * 60 + Integer.parseInt(parts[2]);
@@ -279,15 +306,23 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     /** The timer ends at {@code end}, give or take what it takes to load the page. */
     protected void assertSecondsLeft(LocalDateTime end) {
-        int left = secondsLeft();
+        assertSecondsLeft(page, end);
+    }
+
+    protected void assertSecondsLeft(Page attempt, LocalDateTime end) {
+        int left = secondsLeft(attempt);
         long expected = now().until(end, ChronoUnit.SECONDS);
         assertTrue(Math.abs(left - expected) <= 15, "The timer shows " + left + " s and the date is in " + expected + " s");
     }
 
     /** Waits for the timer to run out, which leads to the Submission page. */
     protected void assertSubmitted() {
-        assertThat(page.locator("body")).containsText("Confirmation Number",
-            new LocatorAssertions.ContainsTextOptions().setTimeout(secondsLeft() * 1000.0 + AUTOSAVE_MILLIS));
+        assertSubmitted(page);
+    }
+
+    protected void assertSubmitted(Page attempt) {
+        assertThat(attempt.locator("body")).containsText("Confirmation Number",
+            new LocatorAssertions.ContainsTextOptions().setTimeout((secondsLeft(attempt) + 25) * 1000.0));
     }
 
     // ---- Automatic submission ---------------------------------------------------------------------
@@ -351,9 +386,12 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
      * Skips the test when the server does not run scheduled jobs, as when it is started with
      * {@code startScheduler@org.sakaiproject.api.app.scheduler.SchedulerManager=false}: a job run by hand then
      * never starts, so nothing would be submitted. The setting cannot be read from the UI, so a job is run to find
-     * out; with {@code -Dsakai.test.samigoScheduler=true} a job that does not start fails the test instead.
+     * out. When the scheduler is explicitly required, the job in the test itself must complete.
      */
     protected void assumeSchedulerRuns() {
+        if (Boolean.getBoolean(SCHEDULER_EXPECTED)) {
+            return;
+        }
         if (!schedulerRuns) {
             String job = JOB + " " + sakai.randomId();
             newJob(job);
@@ -374,11 +412,8 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
             }
             sakai.login(instructor.username());
         }
-        String message = "A job run by hand did not start within 30 seconds: the server does not seem to run scheduled jobs (startScheduler)";
-        if (Boolean.getBoolean(SCHEDULER_EXPECTED)) {
-            assertTrue(schedulerRuns, message);
-        }
-        assumeTrue(schedulerRuns, message);
+        assumeTrue(schedulerRuns,
+            "A job run by hand did not start within 30 seconds: the server does not seem to run scheduled jobs (startScheduler)");
     }
 
     private void newJob(String job) {
@@ -472,6 +507,11 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
             ui.open(siteUrl);
         }
 
+        void resume(String title) {
+            list();
+            ui.begin(title);
+        }
+
         /** Begins the quiz from the list, answers both questions and saves them. */
         void begin(String title, boolean first, boolean second) {
             list();
@@ -512,13 +552,6 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
         void sees(String text) {
             assertThat(page.locator("body")).containsText(text);
-        }
-
-        /** Waits for the open attempt to be thrown out after {@code end}, to a page with that text. */
-        void isThrownOut(LocalDateTime end, String text) {
-            waitUntil(end);
-            assertThat(page.locator("body")).containsText(text,
-                new LocatorAssertions.ContainsTextOptions().setTimeout(AUTOSAVE_MILLIS));
         }
 
         @Override

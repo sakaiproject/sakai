@@ -38,6 +38,8 @@ import org.sakaiproject.time.api.TimeService;
 import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
+import org.sakaiproject.user.api.UserIdInvalidException;
+import org.sakaiproject.user.api.UserNotDefinedException;
 import org.sakaiproject.util.BaseResourceProperties;
 import org.sakaiproject.util.api.FormattedText;
 
@@ -140,6 +142,25 @@ public class BaseUserDirectoryServiceTest extends SakaiKernelTestBase  {
     }
 
     // TESTS BELOW HERE
+
+    @Test
+    public void rejectsSlashInNewUserIdBeforeReservingAccount() {
+        UserDirectoryService directory = (UserDirectoryService) getService(UserDirectoryService.class.getName());
+        String eid = "invalid-id-regression";
+
+        Assert.assertThrows(UserIdInvalidException.class, () -> directory.addUser("legacy/account", eid));
+        Assert.assertThrows(UserNotDefinedException.class, () -> directory.getUserByEid(eid));
+    }
+
+    @Test
+    public void keepsCompleteIdWhenParsingUserEntityReference() {
+        UserDirectoryService directory = (UserDirectoryService) getService(UserDirectoryService.class.getName());
+        EntityManager entityManager = (EntityManager) getService(EntityManager.class.getName());
+
+        String reference = directory.userReference("legacy/account.json");
+
+        Assert.assertEquals("legacy/account.json", entityManager.newReference(reference).getId());
+    }
 
     /**
      * Test method for {@link org.sakaiproject.user.impl.BaseUserDirectoryService#cleanId(java.lang.String)}.

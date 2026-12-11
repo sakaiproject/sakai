@@ -201,23 +201,19 @@ final class AssignmentsUi {
         return time.atZone(zone).toInstant();
     }
 
-    /**
-     * Waits until an instant has passed, such as a due date set a minute ahead. The test is
-     * skipped when that is more than ten minutes away, as when the clock goes back in between.
-     */
-    void waitUntil(java.time.Instant time) {
-        long millis = java.time.Duration.between(java.time.Instant.now(), time).toMillis();
-        org.junit.jupiter.api.Assumptions.assumeTrue(millis <= java.time.Duration.ofMinutes(10).toMillis(),
-            () -> time + " is too far away to wait for");
-        if (millis > 0) {
-            page.waitForTimeout(millis);
-        }
-    }
-
     /** Fails when the steps that must happen before an instant, such as a due date, took too long. */
     static void assertBefore(java.time.Instant time) {
         org.junit.jupiter.api.Assertions.assertTrue(java.time.Instant.now().isBefore(time),
             "The steps before " + time + " took too long for the test to be meaningful");
+    }
+
+    /** Saves dates that put an existing assignment past its due date. */
+    void postWithPastDueDate(LocalDateTime due, LocalDateTime close) {
+        date("duedate", due);
+        date("closedate", close);
+        formButton("post");
+        assertThat(formAlert()).containsText("Assignment due date set to be in the past");
+        post();
     }
 
     /** Sets a date picker of the form: opendate, duedate, closedate... */
@@ -235,6 +231,10 @@ final class AssignmentsUi {
 
     void submissionType(String label) {
         page.locator("#subType").selectOption(new SelectOption().setLabel(label));
+    }
+
+    void assignToSite() {
+        page.locator("#site").check();
     }
 
     /** Sets a checkbox of the form, by its id, to the given state. */
@@ -262,6 +262,7 @@ final class AssignmentsUi {
         title(title);
         instructions("<p>Instructions for " + title + ".</p>");
         maxPoints("10");
+        assignToSite();
         post();
         assertThat(assignmentRow(title)).hasCount(1);
     }
@@ -274,6 +275,7 @@ final class AssignmentsUi {
         submissionType(submissionType);
         maxPoints("10");
         option("new_assignment_send_to_gradebook", false);
+        assignToSite();
         post();
         assertThat(assignmentRow(title)).hasCount(1);
     }
