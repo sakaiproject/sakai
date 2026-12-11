@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongPredicate;
 
 import org.sakaiproject.grading.api.model.Category;
 import org.sakaiproject.grading.api.model.CourseGrade;
@@ -926,6 +927,18 @@ public interface GradingService extends EntityProducer {
      * @param provider the provider implementation object
      */
     public void registerExternalAssignmentProvider(ExternalAssignmentProvider provider);
+
+    /** Registers the Rubrics service's lookup for active Gradebook rubric associations. */
+    void setGradebookRubricLookup(LongPredicate lookup);
+
+    /** Returns the display title of the active external grading source, when present. */
+    Optional<String> getExternalGradeSourceTitle(String siteId, Assignment assignment);
+
+    /** Rejects attaching a rubric to a Gradebook item with an active external grading source. */
+    void checkGradebookRubricAttachment(long assignmentId);
+
+    /** Rejects an external tool taking over a Gradebook item that has a rubric. */
+    void checkExternalGradeSourceAdoption(String siteId, Assignment assignment, long toolId);
 
     /**
      * Remove/unregister any ExternalAssignmentProvider which is currently registered,

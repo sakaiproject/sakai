@@ -50,8 +50,6 @@ import org.sakaiproject.site.api.Site;
 import org.sakaiproject.util.foorm.Foorm;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.lti.api.LTIService;
-import org.sakaiproject.rubrics.api.RubricsConstants;
-import org.sakaiproject.rubrics.api.RubricsService;
 import org.sakaiproject.component.cover.ServerConfigurationService;
 
 import org.sakaiproject.grading.api.GradingService;
@@ -75,7 +73,6 @@ public class LineItemUtil {
 	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
 	public static final String GB_EXTERNAL_APP_NAME = "IMS-AGS";
-	public static final String RUBRIC_COLUMN_CONFLICT = "The matching Gradebook item already has a Sakai rubric. Use a different line item title.";
 	public static final String ASSIGNMENTS_EXTERNAL_APP_NAME = "Assignments"; // Avoid circular references
 	/** Tool id stored in {@code GB_GRADABLE_OBJECT_T.EXTERNAL_APP_NAME} for gradebook columns owned by Assignments. */
 	public static final String ASSIGNMENT_GRADES_TOOL_ID = "sakai.assignment.grades";
@@ -294,15 +291,6 @@ public class LineItemUtil {
 		return key == null ? null : LTIUtil.toLongNull(StringUtils.substringBefore(key, ID_SEPARATOR));
 	}
 
-	public static boolean wouldAdoptRubricColumn(Assignment column, Long toolId) {
-		if (column == null || column.getId() == null
-				|| toolId.equals(getGradebookScoreToolId(column.getExternalAppName(), column.getExternalId(), column.getExternalData()))) {
-			return false;
-		}
-		RubricsService rubrics = ComponentManager.get(RubricsService.class);
-		return rubrics != null && rubrics.hasAssociatedRubric(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, column.getId().toString());
-	}
-
 	private static Map<String, String> parseLineItemMetadata(String lineItemMetadata, Assignment gradebookColumn) {
 		if (StringUtils.isBlank(lineItemMetadata)) {
 			return null;
@@ -429,10 +417,11 @@ public class LineItemUtil {
 			}
 		}
 
-		if (wouldAdoptRubricColumn(gradebookColumn, tool_id)) {
-			throw new IllegalArgumentException(RUBRIC_COLUMN_CONFLICT);
+		if (gradebookColumn == null) {
+			gradebookColumn = new Assignment();
+		} else {
+			gradingService.checkExternalGradeSourceAdoption(context_id, gradebookColumn, tool_id);
 		}
-		if ( gradebookColumn == null ) gradebookColumn = new Assignment();
 
 		pushAdvisor();
 		String failure = null;

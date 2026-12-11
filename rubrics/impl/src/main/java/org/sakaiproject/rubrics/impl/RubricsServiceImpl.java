@@ -192,6 +192,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         functionManager.registerFunction(RubricsConstants.RBCS_PERMISSIONS_MANAGER_VIEW, true);
 
         setPublishedAssessmentFacadeQueriesAPI(assessmentPersistenceService.getPublishedAssessmentFacadeQueries());
+        gradingService.setGradebookRubricLookup(id -> hasAssociatedRubric(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, Long.toString(id)));
     }
 
     @Override
@@ -1338,6 +1339,14 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
             final Optional<ToolItemRubricAssociation> existingAssociation = getRubricAssociationCheckPermission(toolId, toolItemId);
 
             Long requestedRubricId = NumberUtils.toLong(optionRubricId);
+
+            if (RubricsConstants.RBCS_TOOL_GRADEBOOKNG.equals(toolId) && requestedRubricId > 0) {
+                long gradebookItemId = NumberUtils.toLong(toolItemId);
+                Long existingRubricId = existingAssociation.map(association -> association.getRubric().getId()).orElse(null);
+                if (gradebookItemId > 0 && !requestedRubricId.equals(existingRubricId)) {
+                    gradingService.checkGradebookRubricAttachment(gradebookItemId);
+                }
+            }
 
             // S2U-5 dynamic rubrics with criterions created at evaluation time
             if (RubricsConstants.RBCS_TOOL_SAMIGO.equals(toolId) && requestedRubricId == 0 && StringUtils.equals(optionRubricAssociate, "2") && siteId != null) {
