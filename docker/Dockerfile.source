@@ -9,8 +9,7 @@ ENV JAVA_OPTS="-XX:ReservedCodeCacheSize=512m"
 COPY maven/settings.xml /usr/share/maven/conf/settings.xml
 # Official Node.js 26 Linux binaries require libatomic.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libatomic1 \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends libatomic1
 RUN mkdir /deploy
 WORKDIR /deploy
 
