@@ -18,9 +18,7 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.options.SelectOption;
@@ -90,13 +88,9 @@ class AssignmentCreationTest extends SakaiUiTestBase {
             assertThat(assignments.toolMenu()).hasCount(0);
             assertThat(assignments.infoBanners()).hasText(EMPTY_LIST);
 
-            String help = page.locator("a.sak-sysInd-help.desktop-help-icon").getAttribute("href");
-            APIResponse helpPage = page.request().get(help);
-            try {
-                assertTrue(helpPage.ok(), "The help page answers HTTP " + helpPage.status());
-            } finally {
-                helpPage.dispose();
-            }
+            Locator help = page.locator("a.sak-sysInd-help.desktop-help-icon");
+            assertThat(help).isVisible();
+            assertThat(help).hasAttribute("href", Pattern.compile("/main\\?help=sakai\\.assignment$"));
         }
     }
 

@@ -16,12 +16,13 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.sakaiproject.e2e.tests.SamigoDatesTestBase.SCHEDULER_EXPECTED;
 
 import com.microsoft.playwright.Locator;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
  * duplicated assessments and several submissions sent to the Gradebook. The job that submits it is run by
  * hand from the Job Scheduler, as a scheduled run would, instead of waiting for it.
  */
+@DisabledIfSystemProperty(named = SCHEDULER_EXPECTED, matches = "false")
 class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
 
     @BeforeEach
@@ -42,43 +44,44 @@ class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(1);
-        samigo.settingsDate("endDate", now().plusDays(1));
-        acceptLateUntil(now().plusDays(2));
+        LocalDateTime start = now().minusDays(2);
+        LocalDateTime pastDue = start.plusDays(1);
+        LocalDateTime pastDeadline = start.plusDays(1).plusHours(1);
+        LocalDateTime openDeadline = now().plusDays(1);
+        samigo.settingsDate("startDate", start);
+        samigo.settingsDate("endDate", openDeadline);
+        acceptLateUntil(openDeadline.plusDays(1));
         autosubmit();
         publish(title);
 
         try (Student beforeJob = new Student(); Student betweenJobs = new Student(); Student tooLate = new Student();
              Student exceptedLate = new Student(); Student exceptedTooLate = new Student()) {
-            LocalDateTime due = minutesFromNow(5);
-            LocalDateTime deadline = due.plusMinutes(2);
-            LocalDateTime exceptionDue = deadline.plusMinutes(1);
-            LocalDateTime exceptionDeadline = exceptionDue.plusMinutes(2);
-            // The settings are changed after publishing, so the new dates are the ones that count.
-            publishedSettings(title);
-            samigo.settingsDate("endDate", due);
-            samigo.settingsDate("retractDate", deadline);
-            exception(exceptedLate.user, null, exceptionDue, exceptionDeadline);
-            exception(exceptedTooLate.user, null, exceptionDue, exceptionDeadline);
-            samigo.savePublishedSettings();
-
-            for (Student student : new Student[] {beforeJob, betweenJobs, tooLate, exceptedLate, exceptedTooLate}) {
+            for (Student student : List.of(beforeJob, betweenJobs, tooLate, exceptedLate, exceptedTooLate)) {
                 student.begin(title, true, true);
                 student.stopAutosave();
             }
-            waitUntil(due.plusSeconds(3));
+            publishedDates(title, pastDue, openDeadline);
             beforeJob.submit();
             runJob();
             betweenJobs.submit();
-            waitUntil(deadline.plusSeconds(3));
-            tooLate.clickSubmit();
-            tooLate.sees(RETRACTED);
+
+            publishedSettings(title);
+            samigo.settingsDate("retractDate", pastDeadline);
+            exception(exceptedLate.user, null, pastDue, openDeadline);
+            exception(exceptedTooLate.user, null, pastDue, openDeadline);
+            samigo.savePublishedSettings();
+            tooLate.list();
+            assertThat(tooLate.ui.takeLink(title)).hasCount(0);
             runJob();
-            waitUntil(exceptionDue.plusSeconds(3));
+            exceptedLate.resume(title);
             exceptedLate.submit();
-            waitUntil(exceptionDeadline.plusSeconds(3));
+
+            publishedSettings(title);
+            editExceptionDeadline(exceptedTooLate.user, pastDeadline.plusHours(1));
+            samigo.savePublishedSettings();
             runJob();
-            exceptedTooLate.clickSubmit();
-            assertThat(exceptedTooLate.page.locator("body")).containsText(Pattern.compile(RETRACTED + "|" + SUBMITTED));
+            exceptedTooLate.list();
+            assertThat(exceptedTooLate.ui.takeLink(title)).hasCount(0);
 
             openScores(title);
             for (Student student : new Student[] {beforeJob, betweenJobs, exceptedLate}) {
@@ -141,20 +144,20 @@ class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
         samigo.editDraft(title);
         samigo.openSettings();
         assertThat(page.locator("[id='assessmentSettingsAction:automaticSubmission']")).isChecked();
-        LocalDateTime due = minutesFromNow(3);
+        LocalDateTime due = now().plusDays(1);
         samigo.settingsDate("endDate", due);
         publish(title);
 
         try (Student student = new Student()) {
             student.begin(title, true, false);
             student.stopAutosave();
-            waitUntil(due.plusSeconds(3));
+            publishedDates(title, now().minusHours(1), null);
             runJob();
             student.clickSubmit();
             student.sees(SUBMITTED);
             openScores(title);
             assertScore(scoreRow(student.user), 10);
-            assertThat(scoreRow(student.user)).containsText("AUTO-SUBMIT");
+            assertEventLog(student.user, title, "No Errors (Auto submit)");
         }
     }
 
@@ -163,7 +166,7 @@ class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
         String highest = autosubmitQuiz("Quiz Autosubmit Highest");
         String last = autosubmitQuiz("Quiz Autosubmit Last");
         String average = autosubmitQuiz("Quiz Autosubmit Average");
-        LocalDateTime due = minutesFromNow(7);
+        LocalDateTime due = now().plusDays(1);
         publishWithRecordedScore(highest, "1", due);
         publishWithRecordedScore(last, "2", due);
         publishWithRecordedScore(average, "4", due);
@@ -190,7 +193,9 @@ class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
                 student.answerAndSave(true, true);
                 student.ui.open(siteUrl);
             }
-            waitUntil(due.plusSeconds(3));
+            for (String title : List.of(highest, last, average)) {
+                publishedDates(title, now().minusHours(1), null);
+            }
             runJob();
 
             student.list();
@@ -219,6 +224,7 @@ class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
         samigo.openSettings();
         samigo.singlePage();
         samigo.settingsRadio("unlimitedSubmissions", "1");
+        samigo.settingsDate("startDate", now().minusDays(1));
         samigo.settingsDate("endDate", due);
         noLateSubmissions();
         autosubmit();

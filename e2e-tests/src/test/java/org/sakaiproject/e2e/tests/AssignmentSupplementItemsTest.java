@@ -19,7 +19,6 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.SelectOption;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -174,30 +173,40 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
         String title = "Dated Item " + sakai.randomId();
         try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-ap-dated", "Student", "Dated")) {
             assignments.open(siteUrl);
-            LocalDateTime from = assignments.now().plusMinutes(3);
-            Instant fromAt = assignments.instant(from);
-            Instant untilAt = assignments.instant(from.plusMinutes(2));
+            LocalDateTime now = assignments.now();
             startAssignment(title);
-            addAllPurpose(title, false, from, List.of(student.username()));
+            assignments.date("opendate", now.minusDays(1));
+            addAllPurpose(title, false, now.plusDays(1), List.of(student.username()));
             assignments.post();
 
             sakai.login(student.username());
             assignments.open(siteUrl);
             view(title);
-            // The page must have been loaded before the From date for the check to mean anything.
-            AssignmentsUi.assertBefore(fromAt);
             assertThat(page.locator("#toggleAllPurpose")).hasCount(0);
 
-            assignments.waitUntil(fromAt.plusSeconds(5));
+            setAllPurposeDates(title, now.minusDays(1), now.plusDays(1));
+            sakai.login(student.username());
             assignments.open(siteUrl);
             view(title);
             assertAllPurpose(title);
 
-            assignments.waitUntil(untilAt.plusSeconds(5));
+            setAllPurposeDates(title, now.minusDays(1), now.minusHours(1));
+            sakai.login(student.username());
             assignments.open(siteUrl);
             view(title);
             assertThat(page.locator("#toggleAllPurpose")).hasCount(0);
         }
+    }
+
+    private void setAllPurposeDates(String title, LocalDateTime from, LocalDateTime until) {
+        sakai.login("instructor1");
+        assignments.open(siteUrl);
+        assignments.assignmentAction(title, "Edit");
+        page.locator("#allPurpose_edit").click();
+        sakai.selectDate("sakai-date-picker[hidden-prefix='all_purpose_release_']", from.format(AssignmentsUi.DATE_TIME_LOCAL));
+        sakai.selectDate("sakai-date-picker[hidden-prefix='all_purpose_retract_']", until.format(AssignmentsUi.DATE_TIME_LOCAL));
+        page.locator("#allPurpose_save").click();
+        assignments.post();
     }
 
     /** Opens an assignment and, for instructors, expands the student view that holds the supplement items. */
@@ -236,8 +245,7 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
 
     /**
      * Adds an all purpose item titled as the assignment for the given users, chosen by their ids
-     * because display names differ between servers; when a From date is given, the item is shown
-     * for two minutes from it.
+     * because display names differ between servers.
      */
     private void addAllPurpose(String title, boolean hide, LocalDateTime from, List<String> usernames) {
         page.locator("#allPurpose_add").click();
@@ -249,7 +257,7 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
             sakai.selectDate("sakai-date-picker[hidden-prefix='all_purpose_release_']", from.format(AssignmentsUi.DATE_TIME_LOCAL));
             page.locator("#allPurposeShowTo").check();
             sakai.selectDate("sakai-date-picker[hidden-prefix='all_purpose_retract_']",
-                from.plusMinutes(2).format(AssignmentsUi.DATE_TIME_LOCAL));
+                from.plusDays(1).format(AssignmentsUi.DATE_TIME_LOCAL));
         }
         Locator expanders = page.locator("#allPurposeGroupLists a.toggleRoleLink[id^='expand_']");
         for (int i = 0; i < expanders.count(); i++) {
