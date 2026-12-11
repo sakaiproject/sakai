@@ -15,8 +15,12 @@
  */
 package org.sakaiproject.portal.charon.handlers;
 
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 import static org.sakaiproject.portal.charon.handlers.SiteHandler.PageParts;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -47,6 +51,35 @@ public class SiteHandlerTest {
             cm.when(() -> ComponentManager.get(ServerConfigurationService.class)).thenReturn(Mockito.mock(ServerConfigurationService.class));
             siteHandler = new SiteHandler();
         }
+    }
+
+    @Test
+    public void testStreamingIsLimitedToSamigoExportPosts() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getQueryString()).thenReturn("mode=export&samigoDownload=1");
+        String exportPath = "/jsf/evaluation/exportResponses.faces";
+
+        Assert.assertTrue(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.resources", exportPath));
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", "/jsf/evaluation/totalScores.faces"));
+
+        when(request.getMethod()).thenReturn("GET");
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
+    }
+
+    @Test
+    public void testStreamingRequiresAnExactQueryParameter() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn("POST");
+        String exportPath = "/jsf/evaluation/exportResponses.faces";
+
+        when(request.getQueryString()).thenReturn(null);
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
+        when(request.getQueryString()).thenReturn("other=samigoDownload=1");
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
+        when(request.getQueryString()).thenReturn("samigoDownload=10");
+        Assert.assertFalse(SiteHandler.isSamigoDownload(request, "sakai.samigo", exportPath));
     }
 
     @Test

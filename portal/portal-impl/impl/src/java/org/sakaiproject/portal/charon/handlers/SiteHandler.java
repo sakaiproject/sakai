@@ -131,7 +131,10 @@ public class SiteHandler extends WorksiteHandler
 	// Make sure to lower-case the matching regex (i.e. don't use IResourceListener below)
 	private static final String BYPASS_QUERY_PROP = "portal.bypass.query";
 	private static final String LEGACY_BYPASS_QUERY_PROP = "portal.pda.bypass.query";
-	private static final String DEFAULT_BYPASS_QUERY = "wicket:interface=.*iresourcelistener:|wicket:ajax=true|ajax=true|samigodownload=1";
+	private static final String DEFAULT_BYPASS_QUERY = "wicket:interface=.*iresourcelistener:|wicket:ajax=true|ajax=true";
+	private static final Pattern SAMIGO_DOWNLOAD_QUERY = Pattern.compile("(?:^|&)samigoDownload=1(?:&|$)");
+	private static final Pattern SAMIGO_EXPORT_PATH = Pattern.compile(
+			"/(?:jsf/evaluation/exportResponses\\.(?:faces|jsf|xml)|faces/jsf/evaluation/exportResponses\\.jsp)");
 
 	private static final String BYPASS_TYPE_PROP = "portal.bypass.type";
 	private static final String LEGACY_BYPASS_TYPE_PROP = "portal.pda.bypass.type";
@@ -500,6 +503,16 @@ public class SiteHandler extends WorksiteHandler
 				if ( allowBuffer ) {
 					TCP = req.getContextPath() + req.getServletPath() + Web.makePath(parts, 1, 5);
 					toolPathInfo = Web.makePath(parts, 5, parts.length);
+
+					if (isSamigoDownload(req, commonToolId, toolPathInfo)) {
+						if (!site.getId().equals(siteTool.getSiteId())) {
+							res.sendError(HttpServletResponse.SC_FORBIDDEN);
+							return;
+						}
+						// Keep the buffered path's access checks when streaming the export directly.
+						doToolBuffer(req, res, session, toolId, TCP, toolPathInfo);
+						return;
+					}
 
 					// Should we bypass buffering based on the request?
 					boolean matched = checkBufferBypass(req, siteTool);
@@ -1013,10 +1026,17 @@ public class SiteHandler extends WorksiteHandler
 			matched = true;
 		}
 
-		if ("1".equals(req.getParameter("samigoDownload"))) {
-			matched = true;
-		}
 		return matched;
+	}
+
+	static boolean isSamigoDownload(HttpServletRequest req, String toolId, String toolPath)
+	{
+		if (!"sakai.samigo".equals(toolId) || !"POST".equals(req.getMethod())
+				|| toolPath == null || !SAMIGO_EXPORT_PATH.matcher(toolPath).matches()) {
+			return false;
+		}
+		String query = req.getQueryString();
+		return query != null && SAMIGO_DOWNLOAD_QUERY.matcher(query).find();
 	}
 
 	/*

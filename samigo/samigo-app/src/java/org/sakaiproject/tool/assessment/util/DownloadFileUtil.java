@@ -18,9 +18,10 @@ package org.sakaiproject.tool.assessment.util;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -394,7 +395,10 @@ public class DownloadFileUtil {
 					log.warn("No media stream available for mediaId={}", mediaData.getMediaId());
 					return;
 				}
-				Files.copy(mediaStream, stagedFile, StandardCopyOption.REPLACE_EXISTING);
+				try (OutputStream stagedOutput = Files.newOutputStream(stagedFile,
+						StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+					mediaStream.transferTo(stagedOutput);
+				}
 			}
 			try (InputStream stagedStream = new BufferedInputStream(Files.newInputStream(stagedFile))) {
 				zos.putNextEntry(new ZipEntry(filename));
