@@ -320,6 +320,13 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         openGradebook(siteUrl);
         assertGradebookPoints(title, "50");
 
+        Locator column = gradebookColumn(title);
+        column.locator(".dropdown-toggle").click();
+        column.locator(".edit-assignment-details").click();
+        Locator itemDialog = page.locator(".gb-modal-dialog:visible");
+        assertThat(itemDialog.locator("button.gb-create-or-save")).isVisible();
+        assertThat(itemDialog.locator("sakai-rubric-association")).hasCount(0);
+
         samigo.open(siteUrl);
         samigo.assessmentAction(title, "Edit");
         assertThat(page.locator("body")).containsText("This assessment has already been published.");

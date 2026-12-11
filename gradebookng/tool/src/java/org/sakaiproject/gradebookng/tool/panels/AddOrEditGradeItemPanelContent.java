@@ -45,6 +45,7 @@ import org.apache.wicket.model.Model;
 import org.apache.wicket.model.PropertyModel;
 import org.apache.wicket.model.ResourceModel;
 import org.apache.wicket.validation.IValidationError;
+import org.sakaiproject.assignment.api.AssignmentConstants;
 import org.sakaiproject.gradebookng.business.util.FormatHelper;
 import org.sakaiproject.gradebookng.tool.model.UiMode;
 import org.sakaiproject.grading.api.Assignment;
@@ -282,9 +283,9 @@ public class AddOrEditGradeItemPanelContent extends BasePanel {
 		sakaiRubricAssociation.add(AttributeModifier.append("hide-student-preview", new ResourceModel("rubrics.option_studentpreview")));
 		sakaiRubricAssociation.add(AttributeModifier.append("tool-id", RubricsConstants.RBCS_TOOL_GRADEBOOKNG));
 
-		if (StringUtils.equals(assignment.getExternalAppName(), RubricsConstants.RBCS_TOOL_LESSONBUILDERTOOL)) {
-			sakaiRubricAssociation.setVisible(false);
-		}
+		String externalApp = assignment.getExternalAppName();
+		sakaiRubricAssociation.setVisible(!StringUtils.equalsAny(externalApp,
+				RubricsConstants.RBCS_TOOL_LESSONBUILDERTOOL, AssignmentConstants.TOOL_ID, RubricsConstants.RBCS_TOOL_SAMIGO));
 
 		if (assignment.getId() != null) {
 			sakaiRubricAssociation.add(AttributeModifier.append("entity-id", assignment.getId()));
