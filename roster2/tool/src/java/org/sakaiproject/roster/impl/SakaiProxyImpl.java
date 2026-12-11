@@ -127,6 +127,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class SakaiProxyImpl implements SakaiProxy, Observer {
 
+    @Resource private AuthzGroupService authzGroupService;
+
     @Resource(name = "org.sakaiproject.coursemanagement.api.CourseManagementService")
     private CourseManagementService courseManagementService;
 
@@ -1180,8 +1182,13 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
                 String userId = StringUtils.substringAfterLast(event.getResource(), Entity.SEPARATOR);
                 if (StringUtils.isNotBlank(userId)) {
                     log.debug("Profile updated for user {}, clearing roster caches for their sites", userId);
-                    siteService.getSiteIds(SiteService.SelectionType.MEMBER, null, null, null, null,
-                            SiteService.SortType.NONE, null, userId).forEach(this::removeSiteRosterCache);
+                    // The site list excludes members whose roles grant no site access.
+                    String sitePrefix = siteService.siteReference("");
+                    authzGroupService.getUserRoles(userId, null).keySet().stream()
+                            .filter(realm -> realm.startsWith(sitePrefix)
+                                    && realm.indexOf(Entity.SEPARATOR, sitePrefix.length()) < 0)
+                            .map(siteService::idFromSiteReference)
+                            .forEach(this::removeSiteRosterCache);
                 }
                 return;
             }
