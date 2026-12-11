@@ -418,7 +418,10 @@ public class GradesController extends AbstractSakaiApiController {
             return gradebookUids;
         }
 
-        if (gradingService.isGradebookGroupEnabled(siteId)) {
+        // as in Gradebook and the group endpoints above, an instructor reads every group gradebook of the site
+        boolean isInstructor = siteOptional.map(site -> securityService.isSuperUser() || securityService.unlock("section.role.instructor", site.getReference())).orElse(false);
+
+        if (gradingService.isGradebookGroupEnabled(siteId) && !isInstructor) {
             // a group gradebook is only for the members of its group
             Set<String> groupIds = siteOptional.stream()
                 .flatMap(site -> site.getGroupsWithMember(userId).stream())

@@ -555,6 +555,34 @@ public class GradesControllerTests extends BaseControllerTests {
     }
 
     @Test
+    public void testGetGradableObjectInAnyGroupGradebookForSectionInstructor() throws Exception {
+
+        Assignment essay = new Assignment();
+        essay.setId(3L);
+        essay.setName("Essay");
+        essay.setExternalId("/assignment/a/" + site1Id + "/essay-1");
+
+        // an instructor who can grade, but not grade all, reads the gradebooks of groups they are not a member of
+        when(gradingService.isGradebookGroupEnabled(site1Id)).thenReturn(true);
+        when(gradingService.currentUserHasGradingPerm(site1Id)).thenReturn(true);
+        when(gradingService.getExistingGradebookUids(site1Id)).thenReturn(List.of(group1Id, group2Id));
+        when(gradingService.getViewableAssignmentsForCurrentUser(group2Id, site1Id, SortType.SORT_BY_NONE)).thenReturn(List.of(essay));
+        when(site1.getReference()).thenReturn("/site/" + site1Id);
+        when(securityService.unlock("section.role.instructor", "/site/" + site1Id)).thenReturn(true);
+
+        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.entityId", is("essay-1")))
+            .andExpect(jsonPath("$.title", is("Essay")));
+
+        // a grader without the instructor role, such as a teaching assistant, only reads the gradebooks of their groups
+        when(securityService.unlock("section.role.instructor", "/site/" + site1Id)).thenReturn(false);
+
+        mockMvc.perform(get("/sites/{siteId}/grades/gradable-object", site1Id).param("externalId", "essay-1"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
     public void testGetGradableObjectIgnoresGroupGradebookOfAnotherSite() throws Exception {
 
         String sourceSiteGroupId = "source-site-group";
