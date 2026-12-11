@@ -9,9 +9,13 @@ The other branches are currently or previously supported releases. See below for
 
 This is the "Mini Quick Start" for more complete steps to get Sakai configured please look at [this guide on the wiki](https://github.com/sakaiproject/sakai/wiki/Quick-Start-from-Source).
 
-To build Sakai you need Java 21 and Maven. Once you have cloned a copy of this repository you can
-build it by running:
-```
+To build Sakai you need Java 21 and Maven. On Linux, install the `libatomic` runtime required
+by the Node.js binary that Maven downloads. Install `libatomic1` on Debian or Ubuntu, or
+`libatomic` on Fedora or RHEL.
+
+Build from the root of your cloned repository.
+
+```sh
 mvn install
 ```
 

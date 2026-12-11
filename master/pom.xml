@@ -45,7 +45,7 @@
     <sakai.lombok.version>1.18.48</sakai.lombok.version>
     <sakai.lucene.version>9.12.3</sakai.lucene.version>
     <sakai.netty.version>4.1.137.Final</sakai.netty.version>
-    <sakai.node.version>v22.14.0</sakai.node.version>
+    <sakai.node.version>v26.15.0</sakai.node.version>
     <sakai.org.json.version>20210307</sakai.org.json.version>
     <sakai.pluto.version>${sakai.version}</sakai.pluto.version>
     <sakai.quartz.version>2.5.2</sakai.quartz.version>
