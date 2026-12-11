@@ -213,8 +213,8 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
             assertThat(recordedScore(title)).hasText("10 (Last)");
 
             // The dates are read when the student begins, so this one has to pass while the quiz is being taken.
-            LocalDateTime due = now().plusMinutes(2).truncatedTo(ChronoUnit.MINUTES);
             publishedSettings(title);
+            LocalDateTime due = now().plusSeconds(85).truncatedTo(ChronoUnit.MINUTES);
             samigo.settingsDate("endDate", due);
             samigo.savePublishedSettings();
             studentList(student);

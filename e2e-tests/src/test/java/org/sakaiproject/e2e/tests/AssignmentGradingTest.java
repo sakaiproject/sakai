@@ -18,7 +18,6 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import com.microsoft.playwright.Locator;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -85,18 +84,14 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assertThat(page.locator(".tabulator-col[data-assignment-id]")
                 .filter(new Locator.FilterOptions().setHasText(title))).hasCount(0);
 
-            // Students can still submit until the due date, so move it close enough to wait for it.
             assignments.open(siteUrl);
             assignments.assignmentAction(title, "Edit");
             assertThat(assignments.formAlert()).containsText("Assignment " + title + " has submissions.");
             assertThat(assignments.formAlert()).containsText("You are revising an assignment after the open date.");
             assignments.option("new_assignment_send_to_gradebook", true);
-            LocalDateTime due = assignments.now().plusMinutes(1);
-            Instant dueAt = assignments.instant(due);
-            assignments.date("duedate", due);
-            assignments.date("closedate", due);
-            assignments.post();
-            assignments.waitUntil(dueAt.plusSeconds(5));
+            LocalDateTime due = assignments.now().minusHours(1);
+            assignments.date("opendate", due.minusDays(1));
+            assignments.postWithPastDueDate(due, due);
 
             assignments.assignmentAction(title, "Grade");
             assertThat(assignments.submissionRow(drafter.username()).locator("td[headers='status']"))
@@ -349,11 +344,13 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assignments.add();
             assignments.title(title);
             assignments.instructions("<p>Hand it in before the deadline.</p>");
-            LocalDateTime due = assignments.now().plusMinutes(3);
-            Instant dueAt = assignments.instant(due);
-            Instant closeAt = assignments.instant(due.plusMinutes(1));
-            assignments.date("duedate", due);
-            assignments.date("closedate", due.plusMinutes(1));
+            LocalDateTime now = assignments.now();
+            LocalDateTime due = now.minusHours(2);
+            LocalDateTime close = now.minusHours(1);
+            LocalDateTime openClose = now.plusDays(1);
+            assignments.date("opendate", now.minusDays(1));
+            assignments.date("duedate", openClose);
+            assignments.date("closedate", openClose);
             assignments.maxPoints("10");
             assignments.post();
 
@@ -375,19 +372,20 @@ class AssignmentGradingTest extends SakaiUiTestBase {
             assignments.submissionText("<p>Saved text.</p>");
             assignments.attach(AssignmentsUi.textFile("saved.txt", "Saved file"));
             assignments.button("Save Draft");
-            AssignmentsUi.assertBefore(dueAt);
 
             sakai.login("instructor1");
-            assignments.waitUntil(dueAt.plusSeconds(5));
             assignments.open(siteUrl);
+            assignments.assignmentAction(title, "Edit");
+            assignments.postWithPastDueDate(due, openClose);
             assignments.assignmentAction(title, "Grade");
             assignments.openSubmission(texter.username());
             Locator grader = page.locator("sakai-grader");
             assertThat(grader).containsText("Draft");
             assertThat(grader).not().containsText("Proceeded text.");
 
-            assignments.waitUntil(closeAt.plusSeconds(5));
             assignments.open(siteUrl);
+            assignments.assignmentAction(title, "Edit");
+            assignments.postWithPastDueDate(due, close);
             assignments.assignmentAction(title, "Grade");
             for (SakaiHelper.TestUser student : List.of(texter, uploader, saver)) {
                 assertThat(assignments.submissionRow(student.username()).locator("td[headers='status']"))

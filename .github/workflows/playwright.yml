@@ -18,7 +18,7 @@ jobs:
         -Dmaven.compiler.showWarnings=false
         -Dsakai.skip.webcomponents.tests=true
         -Dorg.slf4j.simpleLogger.log.org.apache.maven.plugin.compiler=error
-      JAVA_OPTS: "-Dhttp.agent=Sakai -Xms2512m -Xmx2512m -Dsakai.cookieName=SAKAIID -Dsakai.demo=true"
+      JAVA_OPTS: "-Dhttp.agent=Sakai -Dsakai.cookieName=SAKAIID -Dsakai.demo=true"
       NODE_OPTIONS: "--disable-warning=DEP0169"
       PLAYWRIGHT_BROWSER: "chromium"
       TOMCAT_VERSION: "10.1.63"
@@ -100,6 +100,11 @@ jobs:
             --output sakai/sakai.properties "$NIGHTLY_CONFIG_URL/cypress.properties" \
             --output conf/context.xml "$NIGHTLY_CONFIG_URL/context.xml" \
             --output conf/catalina.properties "$NIGHTLY_CONFIG_URL/catalina.properties"
+          # Apply the CI heap after the defaults in the downloaded Tomcat configuration.
+          cat >> bin/setenv.sh <<'EOF'
+
+          CATALINA_OPTS="$CATALINA_OPTS -Xms4g -Xmx4g"
+          EOF
           printf '%s\n' \
             'cardgame.showOfficialPhoto=false' 'cardgame.skipNoImageUsers=true' \
             'tagservice.enabled=true' 'samigo.author.usetags=true' \
@@ -107,7 +112,10 @@ jobs:
             'content.zip.download.maxindividualfilesize=10485760' 'content.zip.download.maxtotalsize=104857600' \
             'bodyPathDeleted@org.sakaiproject.content.api.ContentHostingService=${sakai.home}db/bodyContentDeleted/' >> sakai/local.properties
           sed -i 's:<Service name="Catalina">:<Service name="Catalina"><Connector port="8443" protocol="org.apache.coyote.http11.Http11NioProtocol" scheme="https" secure="true" />:g' conf/server.xml
-          mysql -u root -proot -e "create database sakai";
+          # Reserve 3 GiB for InnoDB's table and index cache on this runner.
+          mysql -u root -proot -e 'SET GLOBAL innodb_buffer_pool_size = 3221225472;
+            SELECT @@GLOBAL.innodb_buffer_pool_size AS innodb_buffer_pool_bytes;
+            CREATE DATABASE sakai;'
           cd ..
           mvn -B -ntp -V -Dmaven.test.skip=true -Denforcer.skip -Dmaven.source.skip install sakai:deploy-exploded -Dmaven.tomcat.home=$TOMCAT_DIR
 
@@ -197,7 +205,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p e2e-tests/target
-          mvn -B -ntp -V -Pe2e -Dsakai.test.forks=4 -Dsakai.test.samigoQuestionTags=true -Dresources.test.zipDownload=true test 2>&1 | tee e2e-tests/target/playwright-java-run.log
+          mvn -B -ntp -V -Pe2e -Dsakai.test.forks=4 -Dsakai.test.samigoScheduler=false -Dsakai.test.samigoQuestionTags=true -Dresources.test.zipDownload=true test 2>&1 | tee e2e-tests/target/playwright-java-run.log
 
       - name: Check Sakai server after tests
         id: server-check

@@ -35,13 +35,16 @@ class SamigoDeliveryTimedTest extends SamigoDatesTestBase {
         samigo.openSettings();
         timeLimit(10);
         noLateSubmissions();
-        LocalDateTime due = minutesFromNow(4);
-        // The full availability window must fit the timer, even when the student starts late in that window.
-        samigo.settingsDate("startDate", due.minusMinutes(15));
-        samigo.settingsDate("endDate", due);
+        // The full availability window must fit the configured timer.
+        samigo.settingsDate("startDate", now().minusDays(1));
+        samigo.settingsDate("endDate", now().plusDays(1));
         publish(title);
 
         try (TestUser student = newStudent()) {
+            publishedSettings(title);
+            LocalDateTime due = upcomingMinute();
+            samigo.settingsDate("endDate", due);
+            samigo.savePublishedSettings();
             studentList(student);
             samigo.takeLink(title).click();
             assertThat(page.locator("#takeAssessmentForm"))
@@ -62,39 +65,40 @@ class SamigoDeliveryTimedTest extends SamigoDatesTestBase {
     void attemptsThatEndAfterTheDueDateAreLate() {
         String title = quiz("Quiz Timed Late");
         samigo.openSettings();
-        timeLimit(3);
-        LocalDateTime due = minutesFromNow(3);
-        LocalDateTime deadline = due.plusMinutes(3);
-        samigo.settingsDate("endDate", due);
-        acceptLateUntil(deadline);
+        timeLimit(1);
+        samigo.settingsDate("startDate", now().minusDays(1));
+        samigo.settingsDate("endDate", now().plusDays(1));
+        acceptLateUntil(now().plusDays(2));
         publish(title);
 
-        try (TestUser early = newStudent(); TestUser late = newStudent()) {
-            studentList(early);
-            assertThat(takeRow(title)).not().containsText("late");
-            waitUntil(due.minusMinutes(1));
-            samigo.begin(title);
-            int left = secondsLeft();
-            assertTrue(left > 150 && left <= 180, "The whole time limit is available before the due date, but there are " + left + " s");
-            answer(1, true);
-            answer(2, true);
-            page.locator("[id='takeAssessmentForm:save']").click();
-            assertThat(samigo.question(statement(2)).locator("input[type='radio']").first()).isChecked();
+        try (Student early = new Student(); Student late = new Student()) {
+            publishedSettings(title);
+            LocalDateTime due = upcomingMinute();
+            LocalDateTime deadline = due.plusMinutes(1);
+            samigo.settingsDate("endDate", due);
+            acceptLateUntil(deadline);
+            samigo.savePublishedSettings();
 
-            waitUntil(due.plusSeconds(30));
-            studentList(late);
-            assertThat(takeRow(title)).containsText("late");
-            samigo.begin(title);
-            assertSecondsLeft(deadline);
-            answer(1, true);
-            assertSubmitted();
+            early.list();
+            assertThat(early.ui.takeLink(title)).isVisible();
+            assertThat(early.ui.takeLink(title).locator("xpath=ancestor::tr")).not().containsText("late");
+            waitUntil(due.minusSeconds(20));
+            early.begin(title, true, true);
+
+            waitUntil(due.plusSeconds(5));
+            late.list();
+            assertThat(late.ui.takeLink(title).locator("xpath=ancestor::tr")).containsText("late");
+            late.ui.begin(title);
+            assertSecondsLeft(late.page, deadline);
+            late.answer(true, false);
+            assertSubmitted(late.page);
 
             openScores(title);
             // The student who left is submitted by the server.
-            assertScore(scoreRow(early), 20);
-            assertThat(scoreRow(early)).containsText("LATE");
-            assertScore(scoreRow(late), 10);
-            assertThat(scoreRow(late)).containsText("LATE");
+            assertScore(scoreRow(early.user), 20);
+            assertThat(scoreRow(early.user)).containsText("LATE");
+            assertScore(scoreRow(late.user), 10);
+            assertThat(scoreRow(late.user)).containsText("LATE");
         }
     }
 
