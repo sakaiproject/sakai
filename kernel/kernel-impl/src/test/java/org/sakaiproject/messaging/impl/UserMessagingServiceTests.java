@@ -49,7 +49,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.sakaiproject.user.api.UserNotDefinedException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.util.AopTestUtils;
 
@@ -75,10 +74,6 @@ import static org.mockito.Mockito.*;
 @Slf4j
 @RunWith(SpringJUnit4ClassRunner.class)
 @ContextConfiguration(classes = {UserMessagingServiceTestConfiguration.class})
-@TestPropertySource(properties = {
-    "hibernate.connection.url=jdbc:hsqldb:mem:kernel-user-messaging",
-    "hibernate.hbm2ddl.auto=create-drop"
-})
 public class UserMessagingServiceTests extends SakaiTests {
 
     @Autowired private EntityManager entityManager;
