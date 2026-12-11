@@ -40,15 +40,20 @@ import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.ToolConfiguration;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.user.api.UserNotDefinedException;
+import org.sakaiproject.webapi.beans.GradableObjectRestBean;
 import org.sakaiproject.webapi.beans.GradebookItemRestBean;
 import org.sakaiproject.webapi.beans.GradebookRestBean;
 import org.sakaiproject.webapi.beans.GradeRestBean;
+import org.sakaiproject.webapi.services.GradebookItemOpenDateService;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.annotation.Resource;
@@ -72,6 +77,9 @@ public class GradesController extends AbstractSakaiApiController {
 
     @Resource
     private SecurityService securityService;
+
+    @Autowired
+    private GradebookItemOpenDateService gradebookItemOpenDateService;
 
     private final Function<String, List<GradeRestBean>> gradeDataSupplierForSite = siteId -> {
 
@@ -369,5 +377,30 @@ public class GradesController extends AbstractSakaiApiController {
             log.error("Error while trying to get gradebooks for site {} : {}", siteId, e.getMessage());
             return new HashMap<>();
         }
+    }
+
+    @GetMapping(value = "/sites/{siteId}/grades/gradable-object", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<GradableObjectRestBean> getGradableObject(@PathVariable("siteId") String siteId, @RequestParam(name = "externalId", required = false) String externalId) {
+
+        checkSakaiSession();
+
+        if (StringUtils.isBlank(externalId)) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        return gradingService.findViewableItemByExternalId(siteId, externalId)
+            .map(item -> ResponseEntity.ok(GradableObjectRestBean.of(siteId, getEntityId(item, externalId), item, gradebookItemOpenDateService.getOpenDate(item))))
+            .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    private String getEntityId(Assignment item, String externalId) {
+
+        // an exact external id match keeps the stored value, otherwise the last path segment is returned
+        if (externalId.equals(item.getExternalId())) {
+            return externalId;
+        }
+
+        String storedId = StringUtils.defaultIfBlank(item.getExternalId(), item.getReference());
+        return storedId.substring(storedId.lastIndexOf('/') + 1);
     }
 }
