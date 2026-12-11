@@ -17,6 +17,9 @@ package org.sakaiproject.portal.entityprovider;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.sakaiproject.entitybroker.EntityView;
@@ -25,6 +28,7 @@ import org.sakaiproject.entitybroker.entityprovider.capabilities.ActionsExecutab
 import org.sakaiproject.entitybroker.entityprovider.capabilities.AutoRegisterEntityProvider;
 import org.sakaiproject.entitybroker.entityprovider.capabilities.Describeable;
 import org.sakaiproject.entitybroker.entityprovider.capabilities.Outputable;
+import org.sakaiproject.entitybroker.entityprovider.extension.ActionReturn;
 import org.sakaiproject.entitybroker.entityprovider.extension.Formats;
 import org.sakaiproject.entitybroker.util.AbstractEntityProvider;
 import org.sakaiproject.portal.beans.PortalNotifications;
@@ -61,7 +65,13 @@ public class PortalEntityProvider extends AbstractEntityProvider implements Auto
 	// So far all we do is errors to solve SAK-29531
 	// But this could be extended...
 	@EntityCustomAction(action = "notify", viewKey = "")
-	public PortalNotifications handleNotify(EntityView view) {
+	public Object handleNotify(EntityView view) {
+		if (!EntityView.Method.POST.name().equals(view.getMethod())) {
+			ActionReturn response = new ActionReturn("Portal notifications must be consumed with POST");
+			response.setResponseCode(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+			response.setHeaders(Map.of("Allow", "POST"));
+			return response;
+		}
 		Session s = sessionManager.getCurrentSession();
 		if ( s == null ) {
 			throw new IllegalArgumentException("Session not found");

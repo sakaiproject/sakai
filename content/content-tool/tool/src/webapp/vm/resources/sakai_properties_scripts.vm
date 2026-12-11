@@ -1595,15 +1595,23 @@
 	//helper to get the short version of a URL and return it
 	function doShortUrl(defaultUrl) {
 		if (defaultUrl) {
-			jQuery.ajax({
-				url: '/direct/url/shorten?path=' + encodeURI(defaultUrl),
-				success: function (shortUrl) {
-					updateUrlField(shortUrl);
+			fetch("/direct/url/shorten", {
+			  method: "POST",
+			  body: new URLSearchParams({ path: defaultUrl }),
+			})
+			.then(response => {
+			  if (!response.ok) {
+			    throw new Error("Unable to shorten URL (HTTP " + response.status + ")");
+			  }
+			  return response.text();
+			})
+			.then(shortUrl => {
+			  updateUrlField(shortUrl);
 
-					//set cookie
-					jQuery.cookie('resources_short_urls_preferred', 'true', {expires: 365, path: '/'});
-				}
-			});
+			  //set cookie
+			  jQuery.cookie('resources_short_urls_preferred', 'true', {expires: 365, path: '/'});
+			})
+			.catch(error => console.error(error));
 		}
 	}
 	

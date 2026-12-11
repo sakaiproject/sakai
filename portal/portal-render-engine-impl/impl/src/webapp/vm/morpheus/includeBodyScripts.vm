@@ -217,7 +217,14 @@
 <script>
   function portal_check_pnotify() {
 
-    ${d}PBJQ.getJSON( "/direct/portal/notify.json", function(data) {
+    fetch("/direct/portal/notify.json", { method: "POST" })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error("Unable to load portal notifications (HTTP " + response.status + ")");
+      }
+      return response.json();
+    })
+    .then(data => {
 
       data.error.forEach(error => {
 
@@ -232,7 +239,8 @@
           });
         });
       });
-    });
+    })
+    .catch(error => console.error(error));
   }
   #if ($userWarning)
     ${d}PBJQ(document).ready(portal_check_pnotify);

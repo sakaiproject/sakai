@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Response;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.RequestOptions;
 import java.net.URI;
@@ -112,7 +113,10 @@ class ResourcesCreateItemsTest extends SakaiUiTestBase {
         // The short URL leads to the same page.
         resources.itemAction(resources.row("welcome.html"), "Edit Details");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("File Details").setExact(true)).click();
-        page.locator("#doShortUrl").check();
+        Response shorten = page.waitForResponse(response -> response.url().endsWith("/direct/url/shorten"),
+            () -> page.locator("#doShortUrl").check());
+        assertEquals("POST", shorten.request().method());
+        assertTrue(shorten.ok());
         Locator url = page.locator("#fileURLHolder");
         assertThat(url).hasValue(Pattern.compile("/x/"));
         String shortPath = URI.create(url.inputValue().trim()).getPath();
