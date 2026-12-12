@@ -20,9 +20,10 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
     this._rating = value;
     this.requestUpdate("rating", old);
 
-    // If this is a newly created rating, open the editor modal
-    if (this._rating.new) {
-      this.updateComplete.then(() => bootstrap.Modal.getOrCreateInstance(this.querySelector(`#edit-criterion-rating-${value.id}`)).show());
+    // Open the editor once for a newly created rating, even when Lit assigns it again.
+    if (value.new) {
+      value.new = false;
+      this.updateComplete.then(() => bootstrap.Modal.getOrCreateInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${value.id}`)).show());
     }
   }
 

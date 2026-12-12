@@ -164,4 +164,23 @@ class RubricsTest extends SakaiUiTestBase {
         assertThat(pdfExport).isVisible();
         assertThat(pdfExport).hasAttribute("download", "");
     }
+
+    @Test
+    @Order(8)
+    void canDismissEachNewRatingEditorWithOneClick() {
+        sakai.createRubric("instructor1", sakaiUrl);
+        Locator rubricEditor = page.locator("sakai-rubric-edit .modal.show");
+        rubricEditor.locator("button.btn-primary").click();
+        assertThat(rubricEditor).hasCount(0);
+
+        Locator addRating = page.getByRole(AriaRole.BUTTON,
+                new Page.GetByRoleOptions().setName("Add rating to Criterion 1")).first();
+        Locator editor = page.locator("sakai-rubric-criterion-rating-edit .modal.show");
+        for (int attempt = 0; attempt < 3; attempt++) {
+            addRating.click();
+            assertThat(editor).hasCount(1);
+            editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
+            assertThat(editor).hasCount(0);
+        }
+    }
 }
