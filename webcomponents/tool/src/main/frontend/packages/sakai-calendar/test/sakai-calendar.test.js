@@ -29,8 +29,8 @@ describe("sakai-calendar tests", () => {
       const second = new Date(2023, 1, 3);
       const third = new Date(2023, 1, 4);
       events = [
-        { title: "First midnight", start: first.getTime() },
-        { title: "Second midnight", start: second.getTime() },
+        { title: "First midnight", start: Date.UTC(2023, 1, 2) },
+        { title: "Second midnight", start: Date.UTC(2023, 1, 3) },
       ];
       const el = await fixture(html`
         <sakai-calendar dashboard .siteId=${siteId} .centralDate=${first}
@@ -66,8 +66,9 @@ describe("sakai-calendar tests", () => {
 
   it ("keeps focus outside the dashboard calendar when events load", async () => {
 
-    const today = new Date().setHours(0, 0, 0, 0);
-    events = [ { title: "Today's event", start: today } ];
+    const now = new Date();
+    const today = new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    events = [ { title: "Today's event", start: Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) } ];
     const container = await fixture(html`
       <div>
         <a href="#content">Jump to content</a>
@@ -84,7 +85,7 @@ describe("sakai-calendar tests", () => {
     await elementUpdated(calendar);
 
     expect(document.activeElement).to.equal(link);
-    expect(calendar.selectedDate.getTime()).to.equal(today);
+    expect(calendar.selectedDate.getTime()).to.equal(today.getTime());
   });
 
   it ("renders in user mode correctly", async () => {

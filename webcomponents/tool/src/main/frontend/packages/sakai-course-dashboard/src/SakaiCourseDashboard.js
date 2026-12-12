@@ -1,4 +1,5 @@
 import { html, nothing } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 import { SakaiElement } from "@sakai-ui/sakai-element";
 import "@sakai-ui/sakai-widgets/sakai-widget-panel.js";
 import "../sakai-course-header.js";
@@ -35,6 +36,7 @@ export class SakaiCourseDashboard extends SakaiElement {
         "hero_width_full",
         "hero_width_wide",
         "hero_width_narrow",
+        "force_hero_width",
         "show_image",
         "widgets_available",
       ],
@@ -46,6 +48,19 @@ export class SakaiCourseDashboard extends SakaiElement {
     super.connectedCallback();
 
     this._loadData();
+    this._observeHeroContent();
+  }
+
+  disconnectedCallback() {
+
+    this._heroResizeObserver?.disconnect();
+    this._heroContent = undefined;
+    super.disconnectedCallback();
+  }
+
+  updated() {
+
+    this._observeHeroContent();
   }
 
   get _layoutEditable() {
@@ -86,6 +101,7 @@ export class SakaiCourseDashboard extends SakaiElement {
         this.data = {
           ...siteData,
           heroWidth: this._normalizeHeroWidth(siteData.heroWidth),
+          heroWidthForced: Boolean(siteData.heroWidthForced),
           showImage: siteData.showImage !== false,
           layoutEditable: siteData.layoutEditable !== false,
           siteEditable: Boolean(siteData.siteEditable),
@@ -101,7 +117,7 @@ export class SakaiCourseDashboard extends SakaiElement {
     if (value === HERO_FULL || value === HERO_WIDE || value === HERO_NARROW) {
       return value;
     }
-    return HERO_WIDE;
+    return HERO_FULL;
   }
 
   _updateAvailableWidgetCount() {
@@ -116,6 +132,9 @@ export class SakaiCourseDashboard extends SakaiElement {
 
   widgetLayoutChanged(e) {
 
+    if (!Array.isArray(e.detail?.layout)) {
+      return;
+    }
     this.data = { ...this.data, widgetLayout: e.detail.layout };
     if (typeof e.detail.availableCount === "number") {
       this._availableWidgetCount = e.detail.availableCount;
@@ -133,22 +152,40 @@ export class SakaiCourseDashboard extends SakaiElement {
 
   overviewChanged(e) {
 
+    e.stopPropagation();
     this.data = { ...this.data, overview: e.detail.content };
+  }
+
+  _bumpEditRevision() {
+
+    this._editRevision = (this._editRevision || 0) + 1;
+    return this._editRevision;
+  }
+
+  _isCurrentEditRevision(revision) {
+
+    return revision === (this._editRevision || 0);
   }
 
   edit() {
 
     this.editing = !this.editing;
+    if (this.editing) {
+      this._bumpEditRevision();
+    }
     this.imageBackup = this.data.image;
     this.overviewBackup = this.data.overview;
     this.programmeBackup = this.data.programme;
     this.widgetLayoutBackup = structuredClone(this.data.widgetLayout);
     this.heroWidthBackup = this.data.heroWidth;
+    this.heroWidthForcedBackup = this.data.heroWidthForced;
     this.showImageBackup = this.data.showImage;
+    this._heroWidthDirty = false;
   }
 
   cancel() {
 
+    this._bumpEditRevision();
     this.editing = false;
     if (this.data.image !== this.imageBackup) {
       URL.revokeObjectURL(this.data.image);
@@ -159,11 +196,13 @@ export class SakaiCourseDashboard extends SakaiElement {
       programme: this.programmeBackup,
       widgetLayout: structuredClone(this.widgetLayoutBackup),
       heroWidth: this.heroWidthBackup,
+      heroWidthForced: this.heroWidthForcedBackup,
       showImage: this.showImageBackup,
       image: this.imageBackup,
     };
     this._updateAvailableWidgetCount();
     this.newImageBlob = undefined;
+    this._heroWidthDirty = false;
     const programmeEl = document.getElementById("course-dashboard-programme");
     if (programmeEl) {
       programmeEl.textContent = this.data.programme ?? "";
@@ -173,12 +212,14 @@ export class SakaiCourseDashboard extends SakaiElement {
   save() {
 
     this.editing = !this.editing;
+    const saveRevision = this._editRevision || 0;
 
     const imageBlob = this.newImageBlob;
     this.newImageBlob = undefined;
 
     if (this._siteEditable && imageBlob) {
 
+      const previewUrl = this.data.image;
       const fd = new FormData();
       fd.append("siteImage", imageBlob);
 
@@ -191,25 +232,49 @@ export class SakaiCourseDashboard extends SakaiElement {
         if (!r.ok) {
           throw new Error(`Failed to update image for url ${imageUrl}`);
         }
-        URL.revokeObjectURL(this.data.image);
         return r.text();
       })
       .then(newUrl => {
 
-        this.data = { ...this.data, image: `${newUrl}?version=${Math.random()}` };
+        if (!newUrl) {
+          return;
+        }
+        const permanentUrl = `${newUrl}?version=${Math.random()}`;
+        if (this.data?.image === previewUrl) {
+          this.data = { ...this.data, image: permanentUrl };
+        }
+        if (this.imageBackup === previewUrl) {
+          this.imageBackup = permanentUrl;
+        }
+        if (this.data?.image !== previewUrl && this.imageBackup !== previewUrl) {
+          URL.revokeObjectURL(previewUrl);
+        }
       })
       .catch(error => console.error(error.message));
     }
 
+    const forced = Boolean(this.data.heroWidthForced);
+    const heroWidthToSave = this._normalizeHeroWidth(this.data.heroWidth);
+    const heroWidthBeforeSave = this.heroWidthBackup;
+    const heroWidthForcedBeforeSave = Boolean(this.heroWidthForcedBackup);
+    const clearingForce = this._siteEditable && heroWidthForcedBeforeSave && !forced;
     const data = {
       widgetLayout: this.data.widgetLayout,
-      heroWidth: this._normalizeHeroWidth(this.data.heroWidth),
+      heroWidth: heroWidthToSave,
     };
+
+    if (this._heroWidthDirty && !forced) {
+      data.updateHeroWidth = true;
+    }
 
     if (this._siteEditable) {
       data.overview = this.data.overview;
       data.programme = this.data.programme;
       data.showImage = Boolean(this.data.showImage);
+      if (forced !== heroWidthForcedBeforeSave || (forced && heroWidthToSave !== heroWidthBeforeSave)) {
+        data.updateSiteHeroWidth = true;
+        data.heroWidthForced = forced;
+      }
     }
 
     const url = `/api/sites/${this.siteId}/dashboard`;
@@ -222,7 +287,44 @@ export class SakaiCourseDashboard extends SakaiElement {
       if (!r.ok) {
         throw new Error(`Failed to update dashboard for url ${url}`);
       }
-    }).catch(error => console.error(error.message));
+      if (!this._isCurrentEditRevision(saveRevision)) {
+        return undefined;
+      }
+      this._heroWidthDirty = false;
+      if (clearingForce) {
+        return this._reloadEffectiveHeroWidth(saveRevision);
+      }
+      return undefined;
+    }).catch(error => {
+      console.error(error.message);
+      if (!this._isCurrentEditRevision(saveRevision)) {
+        return;
+      }
+      this.data = {
+        ...this.data,
+        heroWidth: this._normalizeHeroWidth(heroWidthBeforeSave),
+        heroWidthForced: heroWidthForcedBeforeSave,
+      };
+      this._heroWidthDirty = false;
+    });
+  }
+
+  _reloadEffectiveHeroWidth(saveRevision) {
+
+    const siteUrl = `/api/sites/${this.siteId}/dashboard`;
+    return fetch(siteUrl, { credentials: "include" })
+      .then(r => (r.ok ? r.json() : null))
+      .then(siteData => {
+        if (!siteData || !this._isCurrentEditRevision(saveRevision)) {
+          return;
+        }
+        this.data = {
+          ...this.data,
+          heroWidth: this._normalizeHeroWidth(siteData.heroWidth),
+          heroWidthForced: Boolean(siteData.heroWidthForced),
+        };
+      })
+      .catch(error => console.error(error));
   }
 
   imageEdited(e) {
@@ -238,6 +340,7 @@ export class SakaiCourseDashboard extends SakaiElement {
 
   _heroWidthChanged(e) {
 
+    this._heroWidthDirty = true;
     this.data = {
       ...this.data,
       heroWidth: this._normalizeHeroWidth(e.target.value),
@@ -247,6 +350,11 @@ export class SakaiCourseDashboard extends SakaiElement {
   _showImageChanged(e) {
 
     this.data = { ...this.data, showImage: e.target.checked };
+  }
+
+  _heroWidthForcedChanged(e) {
+
+    this.data = { ...this.data, heroWidthForced: e.target.checked };
   }
 
   shouldUpdate() {
@@ -315,9 +423,12 @@ export class SakaiCourseDashboard extends SakaiElement {
 
   widgetPanel() {
 
+    const heroWidth = this._normalizeHeroWidth(this.data?.heroWidth);
+
     return html`
       <sakai-widget-panel
         id="course-dashboard-widget-grid"
+        hero-width="${heroWidth}"
         @changed=${this.widgetLayoutChanged}
         @available-changed=${this._availableWidgetsChanged}
         .widgetIds=${this.data.widgets}
@@ -327,8 +438,32 @@ export class SakaiCourseDashboard extends SakaiElement {
         site-id="${this.siteId}"
         user-id="${this.userId}"
         ?editing=${this.editing && this._layoutEditable}>
+        ${this._heroBlock()}
       </sakai-widget-panel>
     `;
+  }
+
+  _observeHeroContent() {
+
+    const content = this.renderRoot?.querySelector(".course-dashboard-hero-content");
+    if (content === this._heroContent) {
+      return;
+    }
+
+    this._heroResizeObserver?.disconnect();
+    this._heroContent = content;
+    if (!content) {
+      return;
+    }
+
+    this._heroResizeObserver ??= new ResizeObserver(([ entry ]) => {
+      const panel = this.renderRoot.querySelector("#course-dashboard-widget-grid");
+      const hero = entry.target.parentElement;
+      // The content can grow independently of the fixed grid row, including after an image loads.
+      const height = entry.contentRect.height + (hero.offsetHeight - hero.clientHeight);
+      hero.style.setProperty("--sakai-widget-panel-hero-row-span", panel.heroRowSpan(height));
+    });
+    this._heroResizeObserver.observe(content);
   }
 
   _overviewEmpty() {
@@ -353,7 +488,9 @@ export class SakaiCourseDashboard extends SakaiElement {
 
   _heroChrome() {
 
-    if (!this.editing) {
+    const forced = Boolean(this.data.heroWidthForced);
+    const canEditWidth = this._siteEditable || (this._layoutEditable && !forced);
+    if (!this.editing || (!this._siteEditable && !canEditWidth)) {
       return nothing;
     }
 
@@ -363,7 +500,7 @@ export class SakaiCourseDashboard extends SakaiElement {
       <div class="course-dashboard-hero-chrome">
         <div class="course-dashboard-hero-chrome-title">${this._i18n.hero_title}</div>
         <div class="course-dashboard-hero-chrome-controls">
-          ${this._layoutEditable ? html`
+          ${canEditWidth ? html`
             <label class="course-dashboard-hero-control">
               <span class="course-dashboard-hero-control-label">${this._i18n.hero_width}</span>
               <select class="form-select form-select-sm"
@@ -380,6 +517,14 @@ export class SakaiCourseDashboard extends SakaiElement {
             <div class="form-check course-dashboard-hero-control">
               <input class="form-check-input"
                   type="checkbox"
+                  id="course-dashboard-force-hero-width"
+                  .checked=${forced}
+                  @change=${this._heroWidthForcedChanged}>
+              <label class="form-check-label" for="course-dashboard-force-hero-width">${this._i18n.force_hero_width}</label>
+            </div>
+            <div class="form-check course-dashboard-hero-control">
+              <input class="form-check-input"
+                  type="checkbox"
                   id="course-dashboard-show-image"
                   .checked=${Boolean(this.data.showImage)}
                   @change=${this._showImageChanged}>
@@ -389,6 +534,15 @@ export class SakaiCourseDashboard extends SakaiElement {
         </div>
       </div>
     `;
+  }
+
+  _heroImageCssUrl() {
+
+    if (!this.data?.image) {
+      return "";
+    }
+    const escaped = String(this.data.image).replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
+    return `url("${escaped}")`;
   }
 
   _heroBlock() {
@@ -401,31 +555,36 @@ export class SakaiCourseDashboard extends SakaiElement {
     const overviewEmpty = this._overviewEmpty();
     const heroWidth = this._normalizeHeroWidth(this.data.heroWidth);
     const editSite = this.editing && this._siteEditable;
+    const heroImageUrl = showImage ? this._heroImageCssUrl() : "";
 
     return html`
-      <section class="course-dashboard-hero"
+      <section slot="hero"
+          class="course-dashboard-hero"
           data-hero-width="${heroWidth}"
           ?data-show-image=${showImage}
-          ?data-overview-empty=${overviewEmpty}>
-        ${this._heroChrome()}
-        <div class="course-dashboard-hero-media">
-          ${showImage ? html`
-            <div class="course-dashboard-hero-image">
-              <div class="course-dashboard-media-block course-dashboard-image-block">
-                <sakai-course-header .site=${this.data} @image-edited=${this.imageEdited} ?editing=${editSite}></sakai-course-header>
+          ?data-overview-empty=${overviewEmpty}
+          style=${styleMap({ "--course-dashboard-hero-image": heroImageUrl || undefined })}>
+        <div class="course-dashboard-hero-content">
+          ${this._heroChrome()}
+          <div class="course-dashboard-hero-media">
+            ${showImage ? html`
+              <div class="course-dashboard-hero-image">
+                <div class="course-dashboard-media-block course-dashboard-image-block">
+                  <sakai-course-header .site=${this.data} @image-edited=${this.imageEdited} ?editing=${editSite}></sakai-course-header>
+                </div>
               </div>
-            </div>
-          ` : nothing}
-          ${overviewEmpty ? nothing : html`
-            <div class="course-dashboard-hero-overview">
-              <div class="course-dashboard-media-block course-dashboard-overview-block">
-                <sakai-course-overview @changed=${this.overviewChanged}
-                    overview="${this.data.overview || ""}"
-                    ?editing=${editSite}>
-                </sakai-course-overview>
+            ` : nothing}
+            ${overviewEmpty ? nothing : html`
+              <div class="course-dashboard-hero-overview">
+                <div class="course-dashboard-media-block course-dashboard-overview-block">
+                  <sakai-course-overview @changed=${this.overviewChanged}
+                      overview="${this.data.overview || ""}"
+                      ?editing=${editSite}>
+                  </sakai-course-overview>
+                </div>
               </div>
-            </div>
-          `}
+            `}
+          </div>
         </div>
       </section>
     `;
@@ -433,19 +592,10 @@ export class SakaiCourseDashboard extends SakaiElement {
 
   render() {
 
-    const heroWidth = this._normalizeHeroWidth(this.data.heroWidth);
-    const showImage = Boolean(this.data.showImage);
-
     return html`
       <div class="course-dashboard-container mt-2">
         ${this.titleBlock()}
-        <div class="course-dashboard-layout"
-            data-hero-width="${heroWidth}"
-            ?data-show-image=${showImage}
-            ?data-has-hero=${this._heroVisible()}>
-          <div class="course-dashboard-layout-hero">${this._heroBlock()}</div>
-          <div class="course-dashboard-layout-widgets">${this.widgetPanel()}</div>
-        </div>
+        ${this.widgetPanel()}
       </div>
     `;
   }
