@@ -25,9 +25,11 @@ import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.FormData;
 import com.microsoft.playwright.options.RequestOptions;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -91,6 +93,48 @@ class CalendarRecurrenceWidgetTest extends SakaiUiTestBase {
             sakai.toolClick("Dashboard");
             assertOccurrence(first, title);
             assertOccurrence(first.plusDays(1), title);
+        }
+    }
+
+    @Test
+    void todayReturnsToThePreferredTimeZoneDateAndFocusesIt() {
+        try (TestUser user = sakai.createUser("calendar-today")) {
+            sakai.login(user.username());
+            sakai.setUserTimeZone(user.username(), "America/Los_Angeles");
+            page.clock().setFixedTime("2026-11-02T05:30:00Z");
+
+            // November 1 lasts 25 hours in Los Angeles. The browser is already on November 2.
+            String events = """
+                    {"sites":[],"events":[
+                        {"title":"Previous day","start":%d},
+                        {"title":"First minute","start":%d},
+                        {"title":"Last minute","start":%d},
+                        {"title":"Next day","start":%d}
+                    ]}
+                    """.formatted(
+                            Instant.parse("2026-11-01T06:59:00Z").toEpochMilli(),
+                            Instant.parse("2026-11-01T07:00:00Z").toEpochMilli(),
+                            Instant.parse("2026-11-02T07:59:00Z").toEpochMilli(),
+                            Instant.parse("2026-11-02T08:00:00Z").toEpochMilli());
+            page.route("**/api/users/current/calendar", route -> route.fulfill(new Route.FulfillOptions()
+                    .setContentType("application/json").setBody(events)));
+
+            sakai.gotoPath("/portal/site/~" + user.username());
+            sakai.toolClick("Dashboard");
+            Locator calendar = page.locator("sakai-calendar-widget sakai-calendar");
+            Locator month = calendar.locator("#month");
+            assertThat(month).hasText("November");
+            calendar.locator(".calendar__navigation__month .calendar__previous-button").click();
+            assertThat(month).hasText("October");
+            calendar.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Today").setExact(true)).click();
+
+            assertThat(month).hasText("November");
+            Locator today = calendar.getByRole(AriaRole.BUTTON,
+                    new Locator.GetByRoleOptions().setName("1 November 2026 Sunday").setExact(true));
+            assertThat(today).hasAttribute("aria-pressed", "true");
+            assertThat(today).hasAttribute("aria-current", "date");
+            assertThat(today).isFocused();
+            assertThat(calendar.locator(".dashboard-event-row")).hasText(new String[] {"First minute", "Last minute"});
         }
     }
 

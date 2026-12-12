@@ -8,6 +8,8 @@ import { calendarStyles } from "./calendar-styles.js";
 import { SakaiSitePicker } from "@sakai-ui/sakai-site-picker";
 import "@sakai-ui/sakai-site-picker/sakai-site-picker.js";
 import { loadProperties } from "@sakai-ui/sakai-i18n";
+import { getTimezone, getUserLocale } from "@sakai-ui/sakai-portal-utils";
+import { Temporal } from "temporal-polyfill";
 
 export class SakaiCalendar extends LionCalendar {
 
@@ -27,7 +29,6 @@ export class SakaiCalendar extends LionCalendar {
     _i18n: { state: true },
     _sites: { state: true },
     _calendarExpanded: { state: true },
-    _selectedDayStart: { state: true },
     _pickerSiteId: { state: true },
     _sitePickerKey: { state: true },
   };
@@ -42,12 +43,24 @@ export class SakaiCalendar extends LionCalendar {
     this.tileH = 1;
     this._calendarExpanded = false;
     this._sitePickerKey = 0;
-    this._selectedDayStart = new Date().setHours(0, 0, 0, 0);
+    this._timeZone = getTimezone() || "UTC";
+    this.selectedDate = this._todayDate();
+    this.centralDate = this.selectedDate;
+    this.dayPreprocessor = day => {
+      const today = this._todayDate().getTime();
+      const date = day.date.getTime();
+      return {
+        ...day,
+        today: date === today,
+        ariaCurrent: date === today ? "date" : undefined,
+        past: date < today,
+        future: date > today,
+      };
+    };
 
     this.addEventListener("user-selected-date-changed", event => {
-      const start = event.detail.selectedDate.setHours(0, 0, 0, 0);
-      this._selectedDayStart = start;
-      this._setDaysEvents(start);
+      this.selectedDate = event.detail.selectedDate;
+      this._setDaysEvents();
     });
 
     loadProperties({
@@ -68,8 +81,23 @@ export class SakaiCalendar extends LionCalendar {
     this.dispatchEvent(new CustomEvent("filters-closed", { bubbles: true, composed: true }));
   }
 
-  _setDaysEvents(time) {
-    this._daysEvents = (this._events || []).filter(e => e.start >= time && e.start < (time + 24 * 60 * 60 * 1000));
+  _todayDate() {
+    const today = Temporal.Now.plainDateISO(this._timeZone);
+    // Lion uses local Date fields to represent the calendar cell.
+    return new Date(today.year, today.month - 1, today.day);
+  }
+
+  _dayBounds(date) {
+    const day = new Temporal.PlainDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
+    return [
+      day.toZonedDateTime(this._timeZone).epochMilliseconds,
+      day.add({ days: 1 }).toZonedDateTime(this._timeZone).epochMilliseconds,
+    ];
+  }
+
+  _setDaysEvents() {
+    const [ start, end ] = this._dayBounds(this.selectedDate);
+    this._daysEvents = (this._events || []).filter(e => e.start >= start && e.start < end);
   }
 
   _tileW() {
@@ -120,8 +148,7 @@ export class SakaiCalendar extends LionCalendar {
       this._events = data.events;
       !this.siteId && (this._sites = data.sites);
 
-      this.selectedDate = new Date(this._selectedDayStart);
-      this._setDaysEvents(this._selectedDayStart);
+      this._setDaysEvents();
       this._applySavedFilters();
     })
     .catch (error => console.error(error));
@@ -148,7 +175,7 @@ export class SakaiCalendar extends LionCalendar {
     if (this._currentFilter === "sites" && this._selectedSite !== SakaiSitePicker.ALL) {
       this._events = [ ...this._events.filter(e => this._selectedSite === e.siteId) ];
     }
-    this._setDaysEvents(this._selectedDayStart);
+    this._setDaysEvents();
   }
 
   _siteSelected(e) {
@@ -212,15 +239,13 @@ export class SakaiCalendar extends LionCalendar {
     this._currentFilter = "sites";
     this._sitePickerKey += 1;
     this._events = [ ...this._allEvents ];
-    this._setDaysEvents(this._selectedDayStart);
+    this._setDaysEvents();
   }
 
   _todayClicked() {
 
-    const start = new Date().setHours(0, 0, 0, 0);
-    this.selectedDate = new Date(start);
-    this._selectedDayStart = start;
-    this._setDaysEvents(start);
+    this.selectedDate = this._todayDate();
+    this._setDaysEvents();
     return this.focusSelectedDate();
   }
 
@@ -299,8 +324,7 @@ export class SakaiCalendar extends LionCalendar {
 
   _selectedDayLabel() {
 
-    const start = this._selectedDayStart || new Date().setHours(0, 0, 0, 0);
-    return new Date(start).toLocaleDateString(undefined, { dateStyle: "medium" });
+    return this.selectedDate.toLocaleDateString(getUserLocale(), { dateStyle: "medium" });
   }
 
   _daysEventsBlock() {
@@ -395,15 +419,14 @@ export class SakaiCalendar extends LionCalendar {
 
     super.update(changedProperties);
 
-    this.renderRoot.querySelectorAll(".calendar__day-button,.calendar__day-button[today]").forEach(c => {
+    this.renderRoot.querySelectorAll(".calendar__day-button").forEach(c => {
 
       c.classList.remove("has-events");
       c.classList.remove("deadline");
 
       if (c.date && this._events) {
-        const time = c.date.getTime();
-
-        const matchingEvent = this._events.find(e => e.start >= time && e.start < (time + 24 * 60 * 60 * 1000));
+        const [ start, end ] = this._dayBounds(c.date);
+        const matchingEvent = this._events.find(e => e.start >= start && e.start < end);
         if (matchingEvent) {
           c.classList.add("has-events");
           if (matchingEvent.type === "deadline") {
