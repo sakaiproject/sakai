@@ -352,7 +352,10 @@ public class GradeSummaryTablePanel extends BasePanel implements IAjaxIndicatorA
 						assignmentItem.add(dueDate);
 
 						final WebMarkupContainer gradeScore = new WebMarkupContainer("gradeScore");
-						if (Objects.equals(GradingConstants.GRADE_TYPE_PERCENTAGE, gradeType)) {
+						boolean percentageGradebook = Objects.equals(GradingConstants.GRADE_TYPE_PERCENTAGE, gradeType);
+						boolean assignmentsItem = assignment.getExternallyMaintained()
+								&& AssignmentConstants.TOOL_ID.equals(assignment.getExternalAppName());
+						if (percentageGradebook) {
 							// For percentage gradebooks, show just the percentage (e.g., "80%")
 							// Don't show the relative weight as it's confusing to students
 							gradeScore.add(new Label("grade",
@@ -367,7 +370,18 @@ public class GradeSummaryTablePanel extends BasePanel implements IAjaxIndicatorA
 
 							// Hide the "/22" relative weight part for percentage gradebooks
 							gradeScore.add(new Label("outOf").setVisible(false));
+						} else {
+							// For points/letter gradebooks, show grade with "out of" points
+							log.debug("POINTS PATH: gradeType={}, rawGrade={}, assignment.getPoints()={}",
+								gradeType, rawGrade, assignment.getPoints());
+							gradeScore.add(
+									new Label("grade", FormatHelper.convertEmptyGradeToDash(FormatHelper.formatGradeForDisplay(rawGrade))));
+							gradeScore.add(new Label("outOf",
+									new StringResourceModel("label.studentsummary.outof").setParameters(assignment.getPoints())));
+						}
 
+						// Assignments supplies its rubric and evaluation in both grading modes.
+						if (percentageGradebook && !assignmentsItem) {
 							final WebMarkupContainer sakaiRubricButton = new WebMarkupContainer("sakai-rubric-student-button");
 							sakaiRubricButton.add(AttributeModifier.append("display", "icon"));
 							sakaiRubricButton.add(AttributeModifier.append("site-id", currentSiteId));
@@ -391,14 +405,6 @@ public class GradeSummaryTablePanel extends BasePanel implements IAjaxIndicatorA
 
 							gradeScore.add(sakaiRubricButton);
 						} else {
-							// For points/letter gradebooks, show grade with "out of" points
-							log.debug("POINTS PATH: gradeType={}, rawGrade={}, assignment.getPoints()={}", 
-								gradeType, rawGrade, assignment.getPoints());
-							gradeScore.add(
-									new Label("grade", FormatHelper.convertEmptyGradeToDash(FormatHelper.formatGradeForDisplay(rawGrade))));
-							gradeScore.add(new Label("outOf",
-									new StringResourceModel("label.studentsummary.outof").setParameters(assignment.getPoints())));
-
 							final WebMarkupContainer sakaiRubricButton = new WebMarkupContainer("sakai-rubric-student-button");
 							sakaiRubricButton.add(AttributeModifier.append("display", "icon"));
 							sakaiRubricButton.add(AttributeModifier.append("site-id", currentSiteId));
@@ -406,11 +412,13 @@ public class GradeSummaryTablePanel extends BasePanel implements IAjaxIndicatorA
 
 							configureRubricButton(sakaiRubricButton, assignment, studentUuid, showingStudentView, isInstructorOrTA, gradeInfo);
 
-							Optional<AssociationTransferBean> optAssociation
-								= rubricsService.getAssociationForToolAndItem(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, assignment.getId().toString(), currentSiteId);
-							if (optAssociation.isPresent()) {
-								sakaiRubricButton.add(AttributeModifier.append("rubric-id", optAssociation.get().getRubricId()));
-								sakaiRubricButton.setVisible(true);
+							if (!assignmentsItem) {
+								Optional<AssociationTransferBean> optAssociation
+									= rubricsService.getAssociationForToolAndItem(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, assignment.getId().toString(), currentSiteId);
+								if (optAssociation.isPresent()) {
+									sakaiRubricButton.add(AttributeModifier.append("rubric-id", optAssociation.get().getRubricId()));
+									sakaiRubricButton.setVisible(true);
+								}
 							}
 
 							String ownerId = studentUuid;
@@ -419,7 +427,7 @@ public class GradeSummaryTablePanel extends BasePanel implements IAjaxIndicatorA
 								String[] bits = assignment.getExternalId().split("/");
 								if (bits != null && bits.length >= 1) {
 									String assignmentId = bits[bits.length-1];
-									if (assignment.getExternalAppName().equals(assignmentService.getToolId())) {
+									if (assignmentsItem) {
 										try {
 											org.sakaiproject.assignment.api.model.Assignment assignmentsAssignment = assignmentService.getAssignment(assignmentId);
 											if (assignmentsAssignment.getIsGroup()) {

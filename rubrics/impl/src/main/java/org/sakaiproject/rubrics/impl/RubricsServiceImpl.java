@@ -1640,14 +1640,15 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         if (toolId != null && itemId != null && evaluatedItemId != null) {
             ToolItemRubricAssociation association = associationRepository.findByToolIdAndItemId(toolId, itemId)
                 .orElseThrow(() -> new IllegalArgumentException("No association for toolId " + toolId + " and itemId " + itemId));
-            optEvaluation = evaluationRepository.findByAssociationIdAndEvaluatedItemId(association.getId(), evaluatedItemId);
+            optEvaluation = evaluationRepository.findByAssociationIdAndEvaluatedItemId(association.getId(), evaluatedItemId)
+                .filter(eval -> canViewEvaluation(eval, siteId, false));
         }
 
         // Count points
         double points = 0;
         String studentName = "";
         String itemName = "";
-        boolean showEvaluated = optEvaluation.isPresent() && canViewEvaluation(optEvaluation.get(), siteId, false);
+        boolean showEvaluated = optEvaluation.isPresent();
 
         if (showEvaluated) {
             Evaluation eval = optEvaluation.get();
@@ -2302,6 +2303,11 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
             return true;
         }
 
+        // Peer and self reviews use draft records in their own workflow. The request flag alone does not identify them.
+        if (eval.getStatus() != EvaluationStatus.RETURNED && !(isPeer && isAssignmentPeerOrSelfEvaluation(eval))) {
+            return false;
+        }
+
         if (isEvaluee(siteId)) {
             if (eval.getEvaluatedItemOwnerType() == EvaluatedItemOwnerType.USER) {
                 if (currentUserId.equals(eval.getEvaluatedItemOwnerId())) {//evals made to my submission
@@ -2322,6 +2328,29 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         }
 
         return false;
+    }
+
+    private boolean isAssignmentPeerOrSelfEvaluation(Evaluation eval) {
+        String itemId = eval.getEvaluatedItemId();
+        if (itemId == null || !associationRepository.findById(eval.getAssociationId())
+            .filter(association -> RubricsConstants.RBCS_TOOL_ASSIGNMENT_GRADES.equals(association.getToolId()))
+            .isPresent()) {
+            return false;
+        }
+        if (eval.getEvaluatedItemOwnerType() == EvaluatedItemOwnerType.USER) {
+            return itemId.equals(eval.getCreatorId());
+        }
+        if (eval.getEvaluatedItemOwnerType() != EvaluatedItemOwnerType.GROUP
+            || !(itemId.equals(eval.getEvaluatorId()) || itemId.equals(eval.getEvaluatedItemOwnerId()))) {
+            return false;
+        }
+
+        // An assessor group remains the author even when its membership changes.
+        try {
+            return siteService.getSite(eval.getOwnerId()).getGroup(itemId) != null;
+        } catch (IdUnusedException e) {
+            return false;
+        }
     }
 
     private boolean canGrade(EvaluationTransferBean eval, String siteId) {
