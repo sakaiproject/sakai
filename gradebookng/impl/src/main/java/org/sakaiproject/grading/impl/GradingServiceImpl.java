@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -119,6 +120,7 @@ import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.tool.api.SessionManager;
+import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.plus.api.PlusService;
 import org.sakaiproject.grading.api.GradingAuthz;
 import org.sakaiproject.util.ResourceLoader;
@@ -126,6 +128,7 @@ import org.sakaiproject.util.api.LocaleService;
 import org.springframework.lang.Nullable;
 import org.springframework.orm.hibernate5.HibernateOptimisticLockingFailureException;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -160,6 +163,12 @@ public class GradingServiceImpl implements GradingService {
     @Autowired private CacheManager cacheManager;
     @Autowired private PlusService plusService;
     @Autowired private LocaleService localeService;
+    @Autowired private ObjectProvider<LTIService> ltiServices;
+
+    // Rubrics registers this lookup at startup to avoid a circular service dependency.
+    // Before registration, it reports no associations. Volatile makes the registered lookup visible to request threads.
+    private volatile LongPredicate gradebookRubricLookup = assignmentId -> false;
+
     @Autowired private ResourceLoader resourceLoader;
     @Autowired private SiteService siteService;
     @Autowired private SectionAwareness sectionAwareness;
@@ -4063,6 +4072,44 @@ public class GradingServiceImpl implements GradingService {
      */
     public static final String UPDATE_SAME_SCORE_PROP = "gradebook.externalAssessments.updateSameScore";
     public static final boolean UPDATE_SAME_SCORE_PROP_DEFAULT = false;
+
+    @Override
+    public void setGradebookRubricLookup(LongPredicate lookup) {
+        gradebookRubricLookup = lookup;
+    }
+
+    private Optional<LTIService.GradebookScoreTool> getGradebookScoreTool(String siteId, Assignment assignment) {
+        LTIService service = ltiServices.getIfAvailable();
+        return service == null ? Optional.empty() : service.getGradebookScoreTool(siteId,
+                assignment.getExternalAppName(), assignment.getExternalId(), assignment.getExternalData());
+    }
+
+    @Override
+    public Optional<String> getExternalGradeSourceTitle(String siteId, Assignment assignment) {
+        return getGradebookScoreTool(siteId, assignment).map(LTIService.GradebookScoreTool::title);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void checkGradebookRubricAttachment(long assignmentId) {
+        gradingPersistenceManager.getAssignmentById(assignmentId).ifPresent(assignment -> {
+            String gradebookUid = assignment.getGradebook().getUid();
+            Group group = siteService.findGroup(gradebookUid);
+            String siteId = group == null ? gradebookUid : group.getContainingSite().getId();
+            if (getGradebookScoreTool(siteId, getAssignmentDefinition(assignment, false)).isPresent()) {
+                throw new AssessmentInUseException("This Gradebook item receives grades from an LTI tool.");
+            }
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void checkExternalGradeSourceAdoption(String siteId, Assignment assignment, long toolId) {
+        if (assignment != null && assignment.getId() != null && gradebookRubricLookup.test(assignment.getId())
+                && getGradebookScoreTool(siteId, assignment).filter(owner -> owner.id() == toolId).isEmpty()) {
+            throw new AssessmentInUseException("The matching Gradebook item already has a Sakai rubric. Use a different line item title.");
+        }
+    }
 
     public ConcurrentMap<String, ExternalAssignmentProvider> getExternalAssignmentProviders() {
         if (this.externalProviders == null) {

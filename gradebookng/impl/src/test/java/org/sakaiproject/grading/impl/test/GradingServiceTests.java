@@ -37,6 +37,7 @@ import org.sakaiproject.grading.api.ConflictingAssignmentNameException;
 import org.sakaiproject.grading.api.MessageHelper;
 import org.sakaiproject.grading.api.model.GradebookAssignment;
 import org.sakaiproject.authz.api.SecurityService;
+import org.sakaiproject.grading.api.AssessmentInUseException;
 import org.sakaiproject.grading.api.Assignment;
 import org.sakaiproject.grading.api.CategoryDefinition;
 import org.sakaiproject.grading.api.CommentDefinition;
@@ -55,6 +56,7 @@ import org.sakaiproject.grading.api.repository.CourseGradeRepository;
 import org.sakaiproject.grading.api.repository.LetterGradePercentMappingRepository;
 import org.sakaiproject.grading.api.SortType;
 import org.sakaiproject.grading.impl.GradingServiceImpl;
+import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.section.api.SectionAwareness;
 import org.sakaiproject.section.api.coursemanagement.EnrollmentRecord;
 import org.sakaiproject.section.api.facade.Role;
@@ -92,6 +94,7 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     @Autowired private SessionFactory sessionFactory;
     @Autowired private CourseGradeRepository courseGradeRepository;
     @Autowired private GradingService gradingService;
+    @Autowired private LTIService ltiService;
     @Autowired private LetterGradePercentMappingRepository letterGradePercentMappingRepository;
     @Autowired private EventTrackingService eventTrackingService;
     @Autowired private LocaleService localeService;
@@ -127,6 +130,7 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     @Before
     public void setup() {
 
+        reset(ltiService);
         reset(sectionAwareness);
         reset(sessionManager);
         reset(securityService);
@@ -743,6 +747,43 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
         switchToInstructor();
         when(securityService.unlock(GradingAuthz.PERMISSION_GRADE_ALL, "/site/" + siteId)).thenReturn(true);
         assertTrue(gradingService.currentUserHasGradingPerm(gradebook.getUid()));
+    }
+
+    @Test
+    public void blocksRubricAttachmentWhileGradebookItemHasAnActiveExternalGradingSource() {
+        Gradebook gradebook = createGradebook();
+        ass1.setExternalAppName("IMS-AGS");
+        ass1.setExternalId("30|1");
+        Long itemId = createAssignment1(gradebook);
+        when(ltiService.getGradebookScoreTool(siteId, "IMS-AGS", "30|1", null))
+                .thenReturn(Optional.of(new LTIService.GradebookScoreTool(30L, "Test tool")), Optional.empty());
+
+        assertThrows(AssessmentInUseException.class, () -> gradingService.checkGradebookRubricAttachment(itemId));
+        gradingService.checkGradebookRubricAttachment(itemId);
+    }
+
+    @Test
+    public void rejectsExternalAdoptionOfARubricItemExceptByItsCurrentOwner() {
+        Gradebook gradebook = createGradebook();
+        Long rubricItemId = createAssignment1(gradebook);
+        Assignment item = gradingService.getAssignment(siteId, siteId, rubricItemId);
+        gradingService.setGradebookRubricLookup(id -> id == rubricItemId);
+        try {
+            assertThrows(AssessmentInUseException.class,
+                    () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L));
+
+            item.setExternalAppName("IMS-AGS");
+            item.setExternalId("30|1");
+            when(ltiService.getGradebookScoreTool(siteId, "IMS-AGS", "30|1", null))
+                    .thenReturn(Optional.empty(), Optional.of(new LTIService.GradebookScoreTool(30L, "Test tool")));
+            assertThrows(AssessmentInUseException.class,
+                    () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L));
+            gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L);
+            assertThrows(AssessmentInUseException.class,
+                    () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 31L));
+        } finally {
+            gradingService.setGradebookRubricLookup(id -> false);
+        }
     }
 
     @Test

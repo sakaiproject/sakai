@@ -265,18 +265,37 @@ public class LineItemUtil {
 			return null;
 		}
 
-		String externalId = StringUtils.trimToNull(gradebookColumn.getExternalId());
+		return getPreferredToolContentKey(gradebookColumn.getExternalId(), gradebookColumn.getExternalData());
+	}
+
+	private static String getPreferredToolContentKey(String externalId, String externalData) {
+		externalId = StringUtils.trimToNull(externalId);
 		if (hasValidExternalIdFormat(externalId)) {
 			String[] parts = externalId.split(ID_SEPARATOR_REGEX, -1);
 			return parts[0] + ID_SEPARATOR + parts[1];
 		}
 
-		String externalData = StringUtils.trimToNull(gradebookColumn.getExternalData());
+		externalData = StringUtils.trimToNull(externalData);
 		if (hasValidExternalDataFormat(externalData)) {
 			return externalData;
 		}
 
 		return null;
+	}
+
+	public static Long getGradebookScoreToolId(String siteId, String externalAppName, String externalId, String externalData) {
+		String key = GB_EXTERNAL_APP_NAME.equals(externalAppName)
+				? getPreferredToolContentKey(externalId, externalData) : null;
+		String assignmentRef = StringUtils.trimToNull(externalId);
+		if (key == null && isAssignmentColumn(assignmentRef)) {
+			pushAdvisor();
+			try {
+				key = getAssignmentReferenceToolKey(siteId, assignmentRef, null);
+			} finally {
+				popAdvisor();
+			}
+		}
+		return key == null ? null : LTIUtil.toLongNull(StringUtils.substringBefore(key, ID_SEPARATOR));
 	}
 
 	private static Map<String, String> parseLineItemMetadata(String lineItemMetadata, Assignment gradebookColumn) {
@@ -354,6 +373,19 @@ public class LineItemUtil {
 		return shouldMigrateLegacyOnUpdate(gradebookColumn);
 	}
 
+	/**
+	 * Checks same-name adoption before inserting a new content placement, which can make
+	 * a previously detached Gradebook column appear to be owned by this tool again.
+	 */
+	public static void checkNewLineItemAdoption(String siteId, Long toolId, String title) {
+		List<Assignment> columns = getColumnsForContextDAO(siteId);
+		if (columns == null) {
+			return;
+		}
+		columns.stream().filter(column -> title.equals(column.getName())).findFirst().ifPresent(column ->
+				ComponentManager.get(GradingService.class).checkExternalGradeSourceAdoption(siteId, column, toolId));
+	}
+
 	public static Assignment createLineItem(Site site, Long tool_id, Map<String, Object> content, SakaiLineItem lineItem) {
 		String context_id = site.getId();
 		return createLineItem(context_id, tool_id, content, lineItem);
@@ -405,7 +437,11 @@ public class LineItemUtil {
 			}
 		}
 
-		if ( gradebookColumn == null ) gradebookColumn = new Assignment();
+		if (gradebookColumn == null) {
+			gradebookColumn = new Assignment();
+		} else {
+			gradingService.checkExternalGradeSourceAdoption(context_id, gradebookColumn, tool_id);
+		}
 
 		pushAdvisor();
 		String failure = null;
@@ -687,6 +723,11 @@ public class LineItemUtil {
 		return retval;
 	}
 
+	private static String getAssignmentReferenceToolKey(String siteId, String assignmentRef, Map<String, String> knownKeys) {
+		Map<String, String> keys = knownKeys == null ? getExternalIdsForToolAssignments(siteId) : knownKeys;
+		return keys.get(assignmentRef);
+	}
+
 	private static boolean toolIdMatchesKey(Long toolId, String toolContentKey) {
 		if (toolId == null || StringUtils.isBlank(toolContentKey)) {
 			return false;
@@ -767,10 +808,7 @@ public class LineItemUtil {
 		if (GB_EXTERNAL_APP_NAME.equals(appName)) {
 			String key = getPreferredToolContentKey(gbColumn);
 			if (StringUtils.isBlank(key) && isAssignmentColumn(assignmentExternalId)) {
-				if (refMap == null) {
-					refMap = getExternalIdsForToolAssignments(contextId);
-				}
-				key = refMap != null ? refMap.get(assignmentExternalId) : null;
+				key = getAssignmentReferenceToolKey(contextId, assignmentExternalId, refMap);
 			}
 			boolean owned = toolId == null || toolIdMatchesKey(toolId, key);
 			// Pass to the constructor an assignment object if it is associated with this gradebook item; otherwise, the value is null.
@@ -820,10 +858,7 @@ public class LineItemUtil {
 		}
 
 		if (isAssignmentColumn(assignmentExternalId)) {
-			if (refMap == null) {
-				refMap = getExternalIdsForToolAssignments(contextId);
-			}
-			String key = refMap != null ? refMap.get(assignmentExternalId) : null;
+			String key = getAssignmentReferenceToolKey(contextId, assignmentExternalId, refMap);
 			if (StringUtils.isBlank(key)) {
 				return LtiLineItemRowResolution.none();
 			}

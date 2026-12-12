@@ -23,6 +23,7 @@ package org.sakaiproject.lti.api;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 
@@ -698,6 +699,11 @@ public interface LTIService extends LTISubstitutionsFilter {
      * @return LtiToolBean or null if not found
      */
     LtiToolBean getToolAsBean(Long key, String siteId);
+
+    record GradebookScoreTool(long id, String title) {}
+
+    /** Returns the AGS scoring tool when it still has a placement in the item's site. */
+    Optional<GradebookScoreTool> getGradebookScoreTool(String siteId, String externalAppName, String externalId, String externalData);
 
     /**
      * Get a single LTI tool as a Bean (alias for getToolAsBean)

@@ -2817,6 +2817,10 @@ public class GradebookNgBusinessService {
 		return externalTool != null ? externalTool.getTitle() : externalAppId;
 	}
 
+	public Optional<String> getGradebookScoreToolTitle(String siteId, Assignment assignment) {
+		return gradingService.getExternalGradeSourceTitle(siteId, assignment);
+	}
+
 	public String getExternalSubmissionId(String externalId, String userId) {
 
 		String assignmentId = AssignmentReferenceReckoner.reckoner().reference(externalId).reckon().getId();
