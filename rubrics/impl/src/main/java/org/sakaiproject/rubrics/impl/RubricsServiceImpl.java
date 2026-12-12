@@ -2331,12 +2331,26 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
     }
 
     private boolean isAssignmentPeerOrSelfEvaluation(Evaluation eval) {
-        // A review's item identifies its author or assessor group. An instructor grade identifies a submission.
-        return eval.getCreatorId() != null
-            && isEvaluationActor(eval.getEvaluatedItemId(), eval.getEvaluatedItemOwnerType(), eval.getOwnerId(), eval.getCreatorId())
-            && associationRepository.findById(eval.getAssociationId())
-                .filter(association -> RubricsConstants.RBCS_TOOL_ASSIGNMENT_GRADES.equals(association.getToolId()))
-                .isPresent();
+        String itemId = eval.getEvaluatedItemId();
+        if (itemId == null || !associationRepository.findById(eval.getAssociationId())
+            .filter(association -> RubricsConstants.RBCS_TOOL_ASSIGNMENT_GRADES.equals(association.getToolId()))
+            .isPresent()) {
+            return false;
+        }
+        if (eval.getEvaluatedItemOwnerType() == EvaluatedItemOwnerType.USER) {
+            return itemId.equals(eval.getCreatorId());
+        }
+        if (eval.getEvaluatedItemOwnerType() != EvaluatedItemOwnerType.GROUP
+            || !(itemId.equals(eval.getEvaluatorId()) || itemId.equals(eval.getEvaluatedItemOwnerId()))) {
+            return false;
+        }
+
+        // An assessor group remains the author even when its membership changes.
+        try {
+            return siteService.getSite(eval.getOwnerId()).getGroup(itemId) != null;
+        } catch (IdUnusedException e) {
+            return false;
+        }
     }
 
     private boolean canGrade(EvaluationTransferBean eval, String siteId) {
