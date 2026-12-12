@@ -12,12 +12,12 @@
 	</category>
 
 	<category name="course">
-		<tool id = "sakai.dashboard" />
+		<tool id = "sakai.dashboard" selected = "true" />
 		<tool id = "sakai.iframe.site" />
 		<tool id = "sakai.synoptic.chat" />
 		<tool id = "sakai.synoptic.messagecenter" />
 		<tool id = "sakai.synoptic.announcement" />
-		<tool id = "home" selected = "true" />
+		<tool id = "home" />
 		<tool id = "sakai.syllabus" />
 		<tool id = "sakai.lessonbuildertool" />
 		<tool id = "sakai.schedule" />
@@ -42,12 +42,12 @@
 	</category>
 
 	<category name="project">
-		<tool id = "sakai.dashboard" />
+		<tool id = "sakai.dashboard" selected = "true" />
 		<tool id = "sakai.iframe.site" />
 		<tool id = "sakai.synoptic.chat" />
 		<tool id = "sakai.synoptic.messagecenter" />
 		<tool id = "sakai.synoptic.announcement" />
-		<tool id = "home" selected = "true" />
+		<tool id = "home" />
 		<tool id = "sakai.syllabus" />
 		<tool id = "sakai.lessonbuildertool" />
 		<tool id = "sakai.schedule" />

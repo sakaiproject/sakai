@@ -6531,6 +6531,7 @@ public class SiteAction extends PagedResourceActionII {
 		// set tool registration list
 		if (!"copy".equals(type))
 		{
+			state.removeAttribute(STATE_TOOL_HOME_SELECTED);
 			setToolRegistrationList(state, type, false);
 		}
 	}
@@ -6563,8 +6564,13 @@ public class SiteAction extends PagedResourceActionII {
  */
 private Map<String, List<MyTool>> getTools(SessionState state, String type, Site site) {
 
-	boolean checkHome = BooleanUtils.toBooleanDefaultIfNull((Boolean) state.getAttribute(STATE_TOOL_HOME_SELECTED), true);
 	boolean isNewToolOrderType = serverConfigurationService.getBoolean("config.sitemanage.useToolGroup", false);
+	String targetSiteType = siteTypeUtil.getTargetSiteType(type);
+	// Older tool orders can omit the synthetic Overview entry.
+	boolean defaultHome = isNewToolOrderType
+		|| !serverConfigurationService.getToolOrder(targetSiteType).contains(TOOL_ID_HOME)
+		|| serverConfigurationService.getDefaultTools(targetSiteType).contains(TOOL_ID_HOME);
+	boolean checkHome = BooleanUtils.toBooleanDefaultIfNull((Boolean) state.getAttribute(STATE_TOOL_HOME_SELECTED), defaultHome);
 	boolean requireCourseNavPlacement = serverConfigurationService.getBoolean("site-manage.requireCourseNavPlacement", true);
 	boolean useSeparateExternalToolsGroup = serverConfigurationService.getBoolean("site-manage.useExternalToolsGroup", false);
 	String defaultGroupName = rb.getString("tool.group.default");
@@ -6613,10 +6619,7 @@ private Map<String, List<MyTool>> getTools(SessionState state, String type, Site
 		tools.sort(Comparator.comparing(tool -> !"sakai.dashboard".equals(tool.getId())));
 	}
 
-	if (checkHome) {
-		// Home page should be auto-selected
-		state.setAttribute(STATE_TOOL_HOME_SELECTED, Boolean.TRUE);
-	}
+	state.setAttribute(STATE_TOOL_HOME_SELECTED, checkHome);
 	
 	List<String> toolRegistrationSelectedList = (List<String>) state.getAttribute(STATE_TOOL_REGISTRATION_SELECTED_LIST);
 	if (toolRegistrationSelectedList == null) {
@@ -6625,14 +6628,14 @@ private Map<String, List<MyTool>> getTools(SessionState state, String type, Site
 		state.setAttribute(STATE_TOOL_REGISTRATION_SELECTED_LIST, selectedTools);
 		toolRegistrationSelectedList = selectedTools;
 	}
-	// siteToolsIntoState already recorded the site's current tools. Apply that
-	// onto the catalog so Manage Tools checkboxes render as checked.
-	if (toolRegistrationSelectedList != null) {
-		for (List<MyTool> tools : toolGroup.values()) {
-			for (MyTool tool : tools) {
-				if (toolRegistrationSelectedList.contains(tool.getId())) {
-					tool.selected = true;
-				}
+	// Render the current selections, using catalog defaults only on the first step of site creation.
+	for (List<MyTool> tools : toolGroup.values()) {
+		for (MyTool tool : tools) {
+			if (TOOL_ID_HOME.equals(tool.getId())) {
+				tool.selected = checkHome;
+			} else {
+				tool.selected = toolRegistrationSelectedList.contains(tool.getId())
+					|| (tool.getId().startsWith(LTITOOL_ID_PREFIX) && tool.selected);
 			}
 		}
 	}
@@ -6683,9 +6686,9 @@ private Map<String, List<MyTool>> getTools(SessionState state, String type, Site
 					newTool.required = true;
 				}
 
-				if (defaultTools != null && defaultTools.contains(toolId)) {
-					newTool.selected = true;
-				}
+				newTool.selected = TOOL_ID_HOME.equals(toolId)
+					? checkhome
+					: defaultTools != null && defaultTools.contains(toolId);
 
 				if (!stealthedToolIds.contains(toolId) || (stealthedToolIds.contains(toolId) && chosenList.contains(toolId))) {
 					toolsInOrderedList.add(newTool);
