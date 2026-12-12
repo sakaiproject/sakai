@@ -22,6 +22,7 @@
 package org.sakaiproject.shortenedurl.impl;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 
 import org.apache.commons.lang3.RandomStringUtils;
@@ -402,8 +403,13 @@ public class RandomisedUrlService implements ShortenedUrlService {
   		
   		try {
 	  		URL url = new URL(rawUrl);
-	  		URI uri = new URI(url.getProtocol(), url.getUserInfo(), url.getHost(), url.getPort(), url.getPath(), url.getQuery(), url.getRef());
-	  		encodedUrl = uri.toASCIIString();
+			try {
+				encodedUrl = url.toURI().toASCIIString();
+			} catch (URISyntaxException e) {
+				// Legacy records can contain unescaped characters such as spaces.
+				URI uri = new URI(url.getProtocol(), url.getUserInfo(), url.getHost(), url.getPort(), url.getPath(), url.getQuery(), url.getRef());
+				encodedUrl = uri.toASCIIString();
+			}
   		} catch (Exception e) {
   			log.warn("encoding url: " + rawUrl + ", " + e.getMessage(), e);
 		}

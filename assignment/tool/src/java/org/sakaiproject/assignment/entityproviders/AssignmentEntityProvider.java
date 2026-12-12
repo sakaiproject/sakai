@@ -1279,9 +1279,10 @@ public class AssignmentEntityProvider extends AbstractEntityProvider implements 
             throw new EntityException("You don't have permission to set grades", "", HttpServletResponse.SC_FORBIDDEN);
         }
 
+        int scaleFactor = assignment.getScaleFactor() != null ? assignment.getScaleFactor() : assignmentService.getScaleFactor();
         switch (assignment.getTypeOfGrade()) {
             case SCORE_GRADE_TYPE:
-                grade = assignmentToolUtils.scalePointGrade(grade, assignment.getScaleFactor(), alerts);
+                grade = assignmentToolUtils.scalePointGrade(grade, scaleFactor, alerts);
                 break;
             case UNGRADED_GRADE_TYPE:
                 grade = ASSN_GRADE_TYPE_NOGRADE_PROP;
@@ -1301,7 +1302,7 @@ public class AssignmentEntityProvider extends AbstractEntityProvider implements 
                 String ug = StringUtils.trimToNull((String) params.get(GRADE_SUBMISSION_GRADE + "_" + s.getSubmitter()));
                 if (ug != null && !ug.equals(AssignmentConstants.UNGRADED_GRADE_STRING)) {
                     if (assignment.getTypeOfGrade() == Assignment.GradeType.SCORE_GRADE_TYPE) {
-                        ug = assignmentToolUtils.scalePointGrade(ug, assignment.getScaleFactor(), alerts);
+                        ug = assignmentToolUtils.scalePointGrade(ug, scaleFactor, alerts);
                     }
                     options.put(GRADE_SUBMISSION_GRADE + "_" + s.getSubmitter(), ug);
                 }
@@ -1363,10 +1364,16 @@ public class AssignmentEntityProvider extends AbstractEntityProvider implements 
         }
     }
 
-    @EntityCustomAction(action = "removeFeedbackAttachment", viewKey = EntityView.VIEW_LIST)
-    public String removeFeedbackAttachment(Map<String, Object> params) {
+    @EntityCustomAction(action = "removeFeedbackAttachment", viewKey = "")
+    public Object removeFeedbackAttachment(EntityView view, Map<String, Object> params) {
+        if (!EntityView.Method.DELETE.name().equals(view.getMethod())) {
+            ActionReturn response = new ActionReturn("Feedback attachments must be removed with DELETE");
+            response.setResponseCode(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            response.setHeaders(Map.of("Allow", "DELETE"));
+            return response;
+        }
 
-        String userId = getCheckedCurrentUser();
+        getCheckedCurrentUser();
 
         String submissionId = (String) params.get("submissionId");
         String ref = (String) params.get("ref");

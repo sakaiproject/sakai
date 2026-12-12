@@ -58,14 +58,13 @@ describe("sakai-rubrics tests", () => {
       const button = el.renderRoot.querySelector("button.weighted");
       const label = button.title;
       button.click();
-      await waitUntil(() => button.disabled, "Mode toggle was not disabled during the save");
+      await waitUntil(() => button.getAttribute("aria-disabled") === "true", "Mode toggle was not marked disabled during the save");
       await waitUntil(() => finishSave, "Mode save did not start");
       button.click();
-      el.weightedChange();
       finishSave();
       finishSave = null;
       await waitUntil(() => el.renderRoot.querySelector("[role=alert]"), "Mode save error was not displayed");
-      await waitUntil(() => !button.disabled, "Mode toggle was not re-enabled after the save failed");
+      await waitUntil(() => button.getAttribute("aria-disabled") === "false", "Mode toggle was not re-enabled after the save failed");
       expect(rubric.weighted).to.equal(weighted);
       expect(rubric.criteria.map(criterion => criterion.weight)).to.deep.equal(weights);
       expect(button.title).to.equal(label);

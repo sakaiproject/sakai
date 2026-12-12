@@ -319,6 +319,13 @@ public interface GradingService extends EntityProducer {
     public List<Assignment> getViewableAssignmentsForCurrentUser(String gradebookUid, String siteId, SortType sortBy);
 
     /**
+     * Finds an item visible to the current user in an existing gradebook belonging to the site.
+     * Exact external IDs take precedence over exact references, followed by matches on the last path segment.
+     * Callers must first verify access to the site.
+     */
+    Optional<Assignment> findViewableItemByExternalId(String siteId, String externalId);
+
+    /**
      * @param userUid
      * @param gradebookUid
      * @param siteId

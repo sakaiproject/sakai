@@ -37,22 +37,69 @@ import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
 class AssignmentDraftFeedbackReleaseTest extends SakaiUiTestBase {
 
+    private static final String FEEDBACK = "Please expand the evidence in your conclusion.";
+
+    private static String siteUrl;
+
+    private AssignmentsUi assignments;
+
     @TempDir
     Path temporaryDirectory;
 
     @ParameterizedTest
     @CsvSource({
-        "false,classic,false", "true,classic,false", "false,bulk,false", "true,bulk,false",
-        "false,grader,false", "true,grader,false", "false,upload,false", "true,upload,false",
-        "false,classic,true", "false,bulk,true", "false,grader,true", "false,upload,true"
+        "classic,false", "bulk,false", "grader,false", "upload,false",
+        "classic,true", "bulk,true", "grader,true", "upload,true"
     })
-    void returningGradeAndFeedbackPreservesStudentAccess(boolean submitted, String releasePath, boolean afterClose) throws IOException {
-        boolean bulkRelease = "bulk".equals(releasePath);
+    void returningGradeAndFeedbackPreservesStudentAccess(String releasePath, boolean afterClose) throws IOException {
         boolean useGrader = "grader".equals(releasePath);
         sakai.login("instructor1");
-        String siteUrl = sakai.createCourse("instructor1", List.of("sakai\\.assignment\\.grades"));
+        if (siteUrl == null) {
+            siteUrl = sakai.createFreshCourse("instructor1", List.of(AssignmentsUi.TOOL_ID));
+        }
+
         String title = "Draft feedback release " + sakai.randomId();
-        String feedback = "Please expand the evidence in your conclusion.";
+        assignments = new AssignmentsUi(page, sakai);
+        createAssignment(title);
+        try (TestUser grader = assignments.newMember(siteUrl, "draft-feedback-grader", "Instructor");
+             TestUser draft = assignments.newMember(siteUrl, "draft-feedback", "Student", "Draft");
+             TestUser submitted = afterClose ? null : assignments.newMember(siteUrl, "draft-feedback", "Student", "Submitted")) {
+            List<TestUser> students = afterClose ? List.of(draft) : List.of(draft, submitted);
+            leaveWork(draft, title, false);
+            if (submitted != null) {
+                leaveWork(submitted, title, true);
+            }
+
+            sakai.login(grader.username());
+            sakai.setAssignmentGrader(useGrader);
+            if (afterClose) {
+                closeAssignment(siteUrl, title);
+            }
+            openSubmissionList(siteUrl, title);
+            for (TestUser student : students) {
+                gradeStudent(student, title, releasePath, afterClose);
+            }
+
+            if ("upload".equals(releasePath)) {
+                uploadFeedback(title, students);
+            } else if ("bulk".equals(releasePath)) {
+                page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Release Grades").setExact(true)).click();
+            }
+            if (!useGrader) {
+                for (TestUser student : students) {
+                    assertThat(studentRow(student)).containsText("Returned");
+                }
+            }
+
+            if (afterClose) {
+                sakai.login(draft.username());
+                openAssignment(title);
+                assertThat(page.locator("body")).containsText(FEEDBACK);
+            }
+        }
+    }
+
+    private void createAssignment(String title) {
         sakai.gotoPath(siteUrl);
         sakai.toolClick("Assignments");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Add").setExact(true)).click();
@@ -62,88 +109,80 @@ class AssignmentDraftFeedbackReleaseTest extends SakaiUiTestBase {
         page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions()
             .setName("Send notification email to student when the grade is released").setExact(true)).check();
         sakai.typeCkEditor("new_assignment_instructions", "<p>Submit work for instructor feedback.</p>");
+        assignments.assignToSite();
         page.locator("input[name=post]").click();
         assertThat(page.locator("#assignments-list")).containsText(title);
+    }
 
-        try (TestUser grader = sakai.createUser("draft-feedback-grader")) {
-            sakai.addMember(siteUrl, grader.username(), "Instructor");
-            sakai.addMember(siteUrl, "student0011", "Student");
-            sakai.login("student0011");
-            sakai.gotoPath(siteUrl);
-            sakai.toolClick("Assignments");
-            page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
-            sakai.typeCkEditor("Assignment.view_submission_text", "<p>Student answer for " + title + ".</p>");
-            if (submitted) {
-                page.locator("#confirm").click();
-                page.locator("#post").click();
-                assertThat(page.locator("body")).containsText("Submission Confirmation");
-            } else {
-                page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Draft").setExact(true)).click();
-                assertThat(page.locator("body")).containsText("Saved Assignment Confirmation");
-            }
+    private void openAssignment(String title) {
+        sakai.gotoPath(siteUrl);
+        sakai.toolClick("Assignments");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
+    }
 
-            sakai.login(grader.username());
-            sakai.setAssignmentGrader(useGrader);
+    private void leaveWork(TestUser student, String title, boolean submit) {
+        sakai.login(student.username());
+        openAssignment(title);
+        sakai.typeCkEditor("Assignment.view_submission_text", "<p>Student answer for " + title + ".</p>");
+        if (submit) {
+            page.locator("#confirm").click();
+            page.locator("#post").click();
+            assertThat(page.locator("body")).containsText("Submission Confirmation");
+        } else {
+            page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Draft").setExact(true)).click();
+            assertThat(page.locator("body")).containsText("Saved Assignment Confirmation");
+        }
+    }
+
+    private void gradeStudent(TestUser student, String title, String releasePath, boolean afterClose) {
+        studentRow(student).getByRole(AriaRole.LINK).first().click();
+        if ("grader".equals(releasePath)) {
+            Locator grader = page.locator("sakai-grader");
             if (afterClose) {
-                closeAssignment(siteUrl, title);
+                assertThat(grader).containsText("Student answer for " + title);
             }
-            openSubmissionList(siteUrl, title);
-            studentRow().getByRole(AriaRole.LINK).first().click();
+            grader.locator("#score-grade-input").fill("86");
+            grader.locator("#score-grade-input").press("Tab");
+            grader.locator("#grader-feedback-button").click();
+            sakai.typeCkEditor("grader-feedback-comment", "<p>" + FEEDBACK + "</p>");
+            grader.locator("button[name=return]").click();
+            assertThat(grader.locator(".grader-returned")).isVisible();
+            assignments.graderReturnToList();
+        } else {
             if (afterClose) {
-                if (useGrader) {
-                    assertThat(page.locator("sakai-grader")).containsText("Student answer for " + title);
-                } else {
-                    assertThat(page.frameLocator("iframe[title='Editor, grade_submission_feedback_text']")
-                        .locator("body")).containsText("Student answer for " + title);
-                }
+                assertThat(page.frameLocator("iframe[title='Editor, grade_submission_feedback_text']")
+                    .locator("body")).containsText("Student answer for " + title);
             }
-            if (useGrader) {
-                page.locator("sakai-grader #score-grade-input").fill("86");
-                page.locator("sakai-grader #score-grade-input").press("Tab");
-                page.locator("sakai-grader #grader-feedback-button").click();
-                sakai.typeCkEditor("grader-feedback-comment", "<p>" + feedback + "</p>");
-                page.locator("sakai-grader button[name=return]").click();
-                assertThat(page.locator("sakai-grader .grader-returned")).isVisible();
-            } else {
-                page.locator("#grade").fill("86");
-                sakai.typeCkEditor("grade_submission_feedback_comment", "<p>" + feedback + "</p>");
-            }
-            if ("upload".equals(releasePath)) {
-                page.locator("#save").click();
-                openSubmissionList(siteUrl, title);
-                page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Upload All").setExact(true)).click();
-                Path zipFile = temporaryDirectory.resolve("feedback.zip");
-                try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(zipFile))) {
-                    zip.putNextEntry(new ZipEntry(title + "/Albertson, Albert(" + sakai.resolveUsername("student0011") + ")/comments.txt"));
-                    zip.write(feedback.getBytes(StandardCharsets.UTF_8));
-                    zip.closeEntry();
-                }
-                page.locator("#file").setInputFiles(zipFile);
-                page.locator("#selectall").uncheck();
-                page.locator("#feedbackComments").check();
-                page.locator("#release_true").check();
-                page.locator("#uploadButton").click();
-                assertThat(studentRow()).containsText("Returned");
-            } else if (bulkRelease) {
-                page.locator("#save").click();
-                openSubmissionList(siteUrl, title);
-                page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Release Grades").setExact(true)).click();
-                assertThat(studentRow()).containsText("Returned");
-            } else if (!useGrader) {
+            page.locator("#grade").fill("86");
+            sakai.typeCkEditor("grade_submission_feedback_comment", "<p>" + FEEDBACK + "</p>");
+            if ("classic".equals(releasePath)) {
                 page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions()
                     .setName("Save and Release to Student").setExact(true)).click();
                 assertThat(page.getByRole(AriaRole.TABLE, new Page.GetByRoleOptions()
                     .setName("Assignment Details").setExact(true))).containsText("Returned");
+            } else {
+                page.locator("#save").click();
             }
+            openSubmissionList(siteUrl, title);
+        }
+    }
 
-            if (afterClose) {
-                sakai.login("student0011");
-                sakai.gotoPath(siteUrl);
-                sakai.toolClick("Assignments");
-                page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
-                assertThat(page.locator("body")).containsText(feedback);
+    private void uploadFeedback(String title, List<TestUser> students) throws IOException {
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Upload All").setExact(true)).click();
+        Path zipFile = temporaryDirectory.resolve("feedback.zip");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(zipFile))) {
+            for (TestUser student : students) {
+                String name = student == students.get(0) ? "Draft" : "Submitted";
+                zip.putNextEntry(new ZipEntry(title + "/Test, " + name + "(" + student.username() + ")/comments.txt"));
+                zip.write(FEEDBACK.getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
             }
         }
+        page.locator("#file").setInputFiles(zipFile);
+        page.locator("#selectall").uncheck();
+        page.locator("#feedbackComments").check();
+        page.locator("#release_true").check();
+        page.locator("#uploadButton").click();
     }
 
     private void closeAssignment(String siteUrl, String title) {
@@ -170,7 +209,7 @@ class AssignmentDraftFeedbackReleaseTest extends SakaiUiTestBase {
         assertThat(page.locator("#submissionList")).isVisible();
     }
 
-    private Locator studentRow() {
-        return page.locator("#submissionList tr").filter(new Locator.FilterOptions().setHasText("(student0011)"));
+    private Locator studentRow(TestUser student) {
+        return page.locator("#submissionList tr").filter(new Locator.FilterOptions().setHasText("(" + student.username() + ")"));
     }
 }

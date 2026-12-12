@@ -1058,6 +1058,137 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
         List<Assignment> assignments = gradingService.getViewableAssignmentsForCurrentUser(gradebook.getUid(), siteId, SortType.SORT_BY_SORTING);
         assertEquals(1, assignments.size());
     }
+
+    @Test
+    public void findViewableItemPrefersExactExternalIdThenReferenceThenPathSegment() {
+
+        createGradebook();
+        gradingService.addExternalAssessment(siteId, siteId, "/assignments/42", null, "Assignment", 10D, null, "assignments", null, false, null, null);
+        assertEquals("Assignment", gradingService.findViewableItemByExternalId(siteId, "42").orElseThrow().getName());
+
+        gradingService.addExternalAssessment(siteId, siteId, "reference-item", null, "Reference", 10D, null, "assignments", null, false, null, "42");
+
+        assertEquals("Assignment", gradingService.findViewableItemByExternalId(siteId, "/assignments/42").orElseThrow().getName());
+        assertEquals("Reference", gradingService.findViewableItemByExternalId(siteId, "42").orElseThrow().getName());
+
+        gradingService.addExternalAssessment(siteId, siteId, "42", null, "Quiz", 10D, null, "sakai.samigo", null, false, null, null);
+
+        assertEquals("Quiz", gradingService.findViewableItemByExternalId(siteId, "42").orElseThrow().getName());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "missing").isEmpty());
+    }
+
+    @Test
+    public void findViewableItemRejectsPartialPaths() {
+
+        createGradebook();
+        String externalId = "/assignment/a/xyz/essay";
+        String reference = "/assignments/xyz/reference";
+        gradingService.addExternalAssessment(siteId, siteId, externalId, null, "Essay", 10D, null, "assignments", null, false, null, reference);
+
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, externalId).isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, reference).isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "essay").isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "reference").isPresent());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "xyz/essay").isEmpty());
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "xyz/reference").isEmpty());
+    }
+
+    @Test
+    public void findViewableItemUsesGroupMembershipForStudentsAndSectionGraders() throws Exception {
+
+        siteId = "item-lookup-group-site";
+        Gradebook gradebook = createGroupGradebook();
+        Site site = siteService.getSite(siteId);
+        enableGroupGradebooks(site);
+        ToolConfiguration placement = gradebookPlacement(groupId);
+        when(site.getTools("sakai.gradebookng")).thenReturn(List.of(placement));
+        Group group = site.getGroup(groupId);
+        when(site.getGroupsWithMember(user1)).thenReturn(List.of(group));
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, "/assignments/essay", null, "Essay", 10D, null, "assignments", null, false, null, null);
+        GradebookInformation settings = gradingService.getGradebookInformation(gradebook.getUid(), siteId);
+        settings.setDisplayReleasedGradeItemsToStudents(true);
+        gradingService.updateGradebookSettings(gradebook.getUid(), siteId, settings);
+
+        assertEquals("Essay", gradingService.findViewableItemByExternalId(siteId, "essay").orElseThrow().getName());
+
+        switchToUser1();
+        assertEquals("Essay", gradingService.findViewableItemByExternalId(siteId, "essay").orElseThrow().getName());
+
+        switchToUser2();
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "essay").isEmpty());
+
+        when(securityService.unlock(GradingAuthz.PERMISSION_GRADE_SECTION, site.getReference())).thenReturn(true);
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "essay").isEmpty());
+
+        when(securityService.unlock("section.role.instructor", site.getReference())).thenReturn(true);
+        assertEquals("Essay", gradingService.findViewableItemByExternalId(siteId, "essay").orElseThrow().getName());
+    }
+
+    @Test
+    public void findViewableItemIgnoresPlacementsThatPointToAnotherSite() {
+
+        siteId = "item-lookup-source";
+        Gradebook gradebook = createGroupGradebook();
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, "source-quiz", null, "Quiz", 10D, null, "sakai.samigo", null, false, null, null);
+
+        siteId = "item-lookup-copy";
+        Site copy = createSiteMock(siteId);
+        enableGroupGradebooks(copy);
+        ToolConfiguration placement = gradebookPlacement(groupId);
+        when(copy.getTools("sakai.gradebookng")).thenReturn(List.of(placement));
+        switchToInstructor();
+
+        assertTrue(gradingService.currentUserHasGradeAllPerm(siteId));
+        assertEquals(List.of(groupId), gradingService.getExistingGradebookUids(siteId));
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "source-quiz").isEmpty());
+    }
+
+    @Test
+    public void findViewableItemHonorsGradebookDisplaySettingForStudents() {
+
+        createGradebook();
+        gradingService.addExternalAssessment(siteId, siteId, "quiz", null, "Quiz", 10D, null, "sakai.samigo", null, false, null, null);
+        GradebookInformation settings = gradingService.getGradebookInformation(siteId, siteId);
+        settings.setDisplayReleasedGradeItemsToStudents(false);
+        gradingService.updateGradebookSettings(siteId, siteId, settings);
+
+        switchToUser1();
+        assertTrue(gradingService.findViewableItemByExternalId(siteId, "quiz").isEmpty());
+
+        when(securityService.unlock(GradingAuthz.PERMISSION_GRADE_SECTION, "/site/" + siteId)).thenReturn(true);
+        assertEquals("Quiz", gradingService.findViewableItemByExternalId(siteId, "quiz").orElseThrow().getName());
+    }
+
+    @Test
+    public void groupGradebookQuizIsViewableOnlyByStudentsInItsReleaseGroup() {
+
+        Gradebook gradebook = createGroupGradebook();
+        String quizId = "42";
+        gradingService.addExternalAssessment(gradebook.getUid(), siteId, quizId, null, "Quiz", 10D, null, "sakai.samigo", null, false, null, null);
+
+        // like Samigo, the provider finds the quiz through the site that owns it, and the quiz is released to the group of user1
+        org.sakaiproject.grading.api.ExternalAssignmentProvider samigo = mock(org.sakaiproject.grading.api.ExternalAssignmentProvider.class);
+        when(samigo.getAppKey()).thenReturn("sakai.samigo");
+        when(samigo.getAllExternalAssignments(anyString(), anyCollection())).thenAnswer(invocation -> {
+            Map<String, List<String>> visible = new HashMap<>();
+            for (String studentId : invocation.<Iterable<String>>getArgument(1)) {
+                visible.put(studentId, siteId.equals(invocation.getArgument(0)) && user1.equals(studentId) ? List.of(quizId) : List.<String>of());
+            }
+            return visible;
+        });
+        gradingService.registerExternalAssignmentProvider(samigo);
+        try {
+            switchToUser1();
+            List<Assignment> assignments = gradingService.getViewableAssignmentsForCurrentUser(gradebook.getUid(), siteId, SortType.SORT_BY_NONE);
+            assertEquals(1, assignments.size());
+            assertEquals(quizId, assignments.get(0).getExternalId());
+
+            switchToUser2();
+            assertTrue(gradingService.getViewableAssignmentsForCurrentUser(gradebook.getUid(), siteId, SortType.SORT_BY_NONE).isEmpty());
+        } finally {
+            gradingService.unregisterExternalAssignmentProvider(samigo.getAppKey());
+        }
+    }
 /*
     @Test
     public void isUserAbleToGradeItemForStudent() {
@@ -1446,6 +1577,10 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     private Site createSiteMock(String id) {
         Site site = mock(Site.class);
         when(site.getId()).thenReturn(id);
+        when(site.getReference()).thenReturn("/site/" + id);
+        when(siteService.siteReference(id)).thenReturn("/site/" + id);
+        org.sakaiproject.entity.api.ResourceProperties properties = mock(org.sakaiproject.entity.api.ResourceProperties.class);
+        when(site.getProperties()).thenReturn(properties);
 
         try {
             when(siteService.getSite(id)).thenReturn(site);
