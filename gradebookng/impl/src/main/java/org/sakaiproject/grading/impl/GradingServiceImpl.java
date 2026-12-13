@@ -4078,15 +4078,15 @@ public class GradingServiceImpl implements GradingService {
         gradebookRubricLookup = lookup;
     }
 
-    private Optional<LTIService.GradebookScoreTool> getGradebookScoreTool(String siteId, Assignment assignment) {
+    private List<LTIService.GradebookScoreTool> getGradebookScoreTools(String siteId, Assignment assignment) {
         LTIService service = ltiServices.getIfAvailable();
-        return service == null ? Optional.empty() : service.getGradebookScoreTool(siteId, assignment.getId(),
+        return service == null ? List.of() : service.getGradebookScoreTools(siteId, assignment.getId(),
                 assignment.getExternalAppName(), assignment.getExternalId(), assignment.getExternalData());
     }
 
     @Override
     public Optional<String> getExternalGradeSourceTitle(String siteId, Assignment assignment) {
-        return getGradebookScoreTool(siteId, assignment).map(LTIService.GradebookScoreTool::title);
+        return getGradebookScoreTools(siteId, assignment).stream().findFirst().map(LTIService.GradebookScoreTool::title);
     }
 
     @Override
@@ -4096,7 +4096,7 @@ public class GradingServiceImpl implements GradingService {
             String gradebookUid = assignment.getGradebook().getUid();
             Group group = siteService.findGroup(gradebookUid);
             String siteId = group == null ? gradebookUid : group.getContainingSite().getId();
-            if (getGradebookScoreTool(siteId, getAssignmentDefinition(assignment, false)).isPresent()) {
+            if (!getGradebookScoreTools(siteId, getAssignmentDefinition(assignment, false)).isEmpty()) {
                 throw new AssessmentInUseException("This Gradebook item receives grades from an LTI tool.");
             }
         });
@@ -4106,7 +4106,7 @@ public class GradingServiceImpl implements GradingService {
     @Transactional(readOnly = true)
     public void checkExternalGradeSourceAdoption(String siteId, Assignment assignment, long toolId) {
         if (assignment != null && assignment.getId() != null && gradebookRubricLookup.test(assignment.getId())
-                && getGradebookScoreTool(siteId, assignment).filter(owner -> owner.id() == toolId).isEmpty()) {
+                && getGradebookScoreTools(siteId, assignment).stream().noneMatch(owner -> owner.id() == toolId)) {
             throw new AssessmentInUseException("The matching Gradebook item already has a Sakai rubric. Use a different line item title.");
         }
     }
