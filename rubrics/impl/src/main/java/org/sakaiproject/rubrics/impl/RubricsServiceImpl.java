@@ -192,7 +192,6 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         functionManager.registerFunction(RubricsConstants.RBCS_PERMISSIONS_MANAGER_VIEW, true);
 
         setPublishedAssessmentFacadeQueriesAPI(assessmentPersistenceService.getPublishedAssessmentFacadeQueries());
-        gradingService.setGradebookRubricLookup(id -> hasAssociatedRubric(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, Long.toString(id)));
     }
 
     @Override
