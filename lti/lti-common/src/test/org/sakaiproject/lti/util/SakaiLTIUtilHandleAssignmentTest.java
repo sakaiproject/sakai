@@ -146,6 +146,8 @@ public class SakaiLTIUtilHandleAssignmentTest {
 		when(lti.getContent(18L, SITE_ID)).thenReturn(Map.of(LTIService.LTI_TOOL_ID, 31L, LTIService.LTI_ID, 18L));
 
 		assertEquals(List.of(30L, 31L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 42L, null, null, null));
+		assertEquals(List.of(29L, 30L, 31L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 42L, "IMS-AGS", "29|0", null));
+		assertEquals(List.of(31L, 30L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 42L, "IMS-AGS", "31|18", null));
 		assertNull(LineItemUtil.getAssignmentForGradebookLink(SITE_ID, 42L));
 		assertEquals(List.of(), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 43L, null, null, null));
 	}
