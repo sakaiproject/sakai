@@ -22,6 +22,7 @@ import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Iterator;
 import java.util.Map;
@@ -287,32 +288,36 @@ public class LineItemUtil {
 	public static List<Long> getGradebookScoreToolIds(String siteId, Long gradebookItemId, String externalAppName, String externalId, String externalData) {
 		String key = GB_EXTERNAL_APP_NAME.equals(externalAppName)
 				? getPreferredToolContentKey(externalId, externalData) : null;
-		if (key != null) {
-			Long toolId = getToolIdFromKey(key);
-			return toolId == null ? List.of() : List.of(toolId);
+		LinkedHashSet<Long> toolIds = new LinkedHashSet<>();
+		Long metadataToolId = getToolIdFromKey(key);
+		if (metadataToolId != null) {
+			toolIds.add(metadataToolId);
 		}
 
 		String assignmentRef = StringUtils.trimToNull(externalId);
-		boolean numericLink = assignmentRef == null && gradebookItemId != null;
-		if (!isAssignmentColumn(assignmentRef) && !numericLink) {
-			return List.of();
-		}
-		pushAdvisor();
-		try {
-			if (isAssignmentColumn(assignmentRef)) {
-				Long toolId = getToolIdFromKey(getAssignmentReferenceToolKey(siteId, assignmentRef, null));
-				return toolId == null ? List.of() : List.of(toolId);
+		boolean lookupAssignmentRef = key == null && isAssignmentColumn(assignmentRef);
+		if (lookupAssignmentRef || gradebookItemId != null) {
+			pushAdvisor();
+			try {
+				if (lookupAssignmentRef) {
+					Long toolId = getToolIdFromKey(getAssignmentReferenceToolKey(siteId, assignmentRef, null));
+					if (toolId != null) {
+						toolIds.add(toolId);
+					}
+				}
+				if (gradebookItemId != null) {
+					getAssignmentsForGradebookLink(siteId, gradebookItemId).stream()
+							.map(assignment -> constructToolKeyFromAssignmentContent(siteId, assignment))
+							.map(LineItemUtil::getToolIdFromKey)
+							.filter(Objects::nonNull)
+							.sorted()
+							.forEach(toolIds::add);
+				}
+			} finally {
+				popAdvisor();
 			}
-			return getAssignmentsForGradebookLink(siteId, gradebookItemId).stream()
-					.map(assignment -> constructToolKeyFromAssignmentContent(siteId, assignment))
-					.map(LineItemUtil::getToolIdFromKey)
-					.filter(Objects::nonNull)
-					.distinct()
-					.sorted()
-					.toList();
-		} finally {
-			popAdvisor();
 		}
+		return List.copyOf(toolIds);
 	}
 
 	private static Long getToolIdFromKey(String key) {
