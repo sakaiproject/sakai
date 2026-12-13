@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -163,6 +164,11 @@ public class GradingServiceImpl implements GradingService {
     @Autowired private PlusService plusService;
     @Autowired private LocaleService localeService;
     @Autowired private ObjectProvider<LTIService> ltiServices;
+
+    // Rubrics registers this lookup at startup to avoid a circular service dependency.
+    // Before registration, it reports no associations. Volatile makes the registered lookup visible to request threads.
+    private volatile LongPredicate gradebookRubricLookup = assignmentId -> false;
+
     @Autowired private ResourceLoader resourceLoader;
     @Autowired private SiteService siteService;
     @Autowired private SectionAwareness sectionAwareness;
@@ -4067,6 +4073,11 @@ public class GradingServiceImpl implements GradingService {
     public static final String UPDATE_SAME_SCORE_PROP = "gradebook.externalAssessments.updateSameScore";
     public static final boolean UPDATE_SAME_SCORE_PROP_DEFAULT = false;
 
+    @Override
+    public void setGradebookRubricLookup(LongPredicate lookup) {
+        gradebookRubricLookup = lookup;
+    }
+
     private List<LTIService.GradebookScoreTool> getGradebookScoreTools(String siteId, Assignment assignment) {
         LTIService service = ltiServices.getIfAvailable();
         return service == null ? List.of() : service.getGradebookScoreTools(siteId, assignment.getId(),
@@ -4089,6 +4100,15 @@ public class GradingServiceImpl implements GradingService {
                 throw new AssessmentInUseException("This Gradebook item receives grades from an LTI tool.");
             }
         });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void checkExternalGradeSourceAdoption(String siteId, Assignment assignment, long toolId) {
+        if (assignment != null && assignment.getId() != null && gradebookRubricLookup.test(assignment.getId())
+                && getGradebookScoreTools(siteId, assignment).stream().noneMatch(owner -> owner.id() == toolId)) {
+            throw new AssessmentInUseException("The matching Gradebook item already has a Sakai rubric. Use a different line item title.");
+        }
     }
 
     public ConcurrentMap<String, ExternalAssignmentProvider> getExternalAssignmentProviders() {
