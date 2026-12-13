@@ -4080,7 +4080,7 @@ public class GradingServiceImpl implements GradingService {
 
     private Optional<LTIService.GradebookScoreTool> getGradebookScoreTool(String siteId, Assignment assignment) {
         LTIService service = ltiServices.getIfAvailable();
-        return service == null ? Optional.empty() : service.getGradebookScoreTool(siteId,
+        return service == null ? Optional.empty() : service.getGradebookScoreTool(siteId, assignment.getId(),
                 assignment.getExternalAppName(), assignment.getExternalId(), assignment.getExternalData());
     }
 

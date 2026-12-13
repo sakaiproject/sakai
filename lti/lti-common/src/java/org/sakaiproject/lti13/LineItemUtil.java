@@ -283,14 +283,17 @@ public class LineItemUtil {
 		return null;
 	}
 
-	public static Long getGradebookScoreToolId(String siteId, String externalAppName, String externalId, String externalData) {
+	public static Long getGradebookScoreToolId(String siteId, Long gradebookItemId, String externalAppName, String externalId, String externalData) {
 		String key = GB_EXTERNAL_APP_NAME.equals(externalAppName)
 				? getPreferredToolContentKey(externalId, externalData) : null;
 		String assignmentRef = StringUtils.trimToNull(externalId);
-		if (key == null && isAssignmentColumn(assignmentRef)) {
+		boolean numericLink = assignmentRef == null && gradebookItemId != null;
+		if (key == null && (isAssignmentColumn(assignmentRef) || numericLink)) {
 			pushAdvisor();
 			try {
-				key = getAssignmentReferenceToolKey(siteId, assignmentRef, null);
+				key = numericLink
+						? constructToolKeyFromAssignmentContent(siteId, getAssignmentForGradebookLink(siteId, gradebookItemId))
+						: getAssignmentReferenceToolKey(siteId, assignmentRef, null);
 			} finally {
 				popAdvisor();
 			}
@@ -380,7 +383,7 @@ public class LineItemUtil {
 	public static void checkNewLineItemAdoption(String siteId, Long toolId, String title) {
 		List<Assignment> columns = getColumnsForContextDAO(siteId);
 		if (columns == null) {
-			return;
+			throw new IllegalStateException("Could not list Gradebook columns for site " + siteId);
 		}
 		columns.stream().filter(column -> title.equals(column.getName())).findFirst().ifPresent(column ->
 				ComponentManager.get(GradingService.class).checkExternalGradeSourceAdoption(siteId, column, toolId));

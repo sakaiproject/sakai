@@ -2033,6 +2033,9 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 			LineItemUtil.checkNewLineItemAdoption(getSiteId(state), toolId, title);
 		} catch (AssessmentInUseException e) {
 			return rb.getFormattedMessage("error.contentitem.rubric.conflict.before.insert", title);
+		} catch (RuntimeException e) {
+			log.warn("Could not check Gradebook line item adoption for tool {} in site {}", toolId, getSiteId(state), e);
+			return rb.getString("error.contentitem.content.insert");
 		}
 		return null;
 	}
