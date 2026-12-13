@@ -1947,14 +1947,18 @@ public class LTIServiceImpl implements LTIService {
 
 	@Override
 	@Transactional(readOnly = true)
-	public Optional<GradebookScoreTool> getGradebookScoreTool(String siteId, Long gradebookItemId, String externalAppName, String externalId, String externalData) {
+	public List<GradebookScoreTool> getGradebookScoreTools(String siteId, Long gradebookItemId, String externalAppName, String externalId, String externalData) {
 		if (StringUtils.isBlank(siteId)) {
-			return Optional.empty();
+			return List.of();
 		}
-		Long toolId = LineItemUtil.getGradebookScoreToolId(siteId, gradebookItemId, externalAppName, externalId, externalData);
-		if (toolId == null) {
-			return Optional.empty();
-		}
+		return LineItemUtil.getGradebookScoreToolIds(siteId, gradebookItemId, externalAppName, externalId, externalData)
+			.stream()
+			.map(toolId -> getActiveGradebookScoreTool(siteId, toolId))
+			.flatMap(Optional::stream)
+			.toList();
+	}
+
+	private Optional<GradebookScoreTool> getActiveGradebookScoreTool(String siteId, Long toolId) {
 		ToolLinkFilter placements = new ToolLinkFilter(siteId, false, toolId, Map.of(), null, '=', List.of(siteId));
 		return contentRepository.countToolLinks(placements) == 0
 			? Optional.empty() : toolRepository.findById(toolId)

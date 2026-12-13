@@ -755,8 +755,8 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
         ass1.setExternalAppName("IMS-AGS");
         ass1.setExternalId("30|1");
         Long itemId = createAssignment1(gradebook);
-        when(ltiService.getGradebookScoreTool(siteId, itemId, "IMS-AGS", "30|1", null))
-                .thenReturn(Optional.of(new LTIService.GradebookScoreTool(30L, "Test tool")), Optional.empty());
+        when(ltiService.getGradebookScoreTools(siteId, itemId, "IMS-AGS", "30|1", null))
+                .thenReturn(List.of(new LTIService.GradebookScoreTool(30L, "Test tool")), List.of());
 
         assertThrows(AssessmentInUseException.class, () -> gradingService.checkGradebookRubricAttachment(itemId));
         gradingService.checkGradebookRubricAttachment(itemId);
@@ -774,13 +774,15 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
 
             item.setExternalAppName("IMS-AGS");
             item.setExternalId("30|1");
-            when(ltiService.getGradebookScoreTool(siteId, rubricItemId, "IMS-AGS", "30|1", null))
-                    .thenReturn(Optional.empty(), Optional.of(new LTIService.GradebookScoreTool(30L, "Test tool")));
+            when(ltiService.getGradebookScoreTools(siteId, rubricItemId, "IMS-AGS", "30|1", null))
+                    .thenReturn(List.of(), List.of(new LTIService.GradebookScoreTool(30L, "Test tool"),
+                            new LTIService.GradebookScoreTool(31L, "Other tool")));
             assertThrows(AssessmentInUseException.class,
                     () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L));
             gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L);
+            gradingService.checkExternalGradeSourceAdoption(siteId, item, 31L);
             assertThrows(AssessmentInUseException.class,
-                    () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 31L));
+                    () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 32L));
         } finally {
             gradingService.setGradebookRubricLookup(id -> false);
         }
