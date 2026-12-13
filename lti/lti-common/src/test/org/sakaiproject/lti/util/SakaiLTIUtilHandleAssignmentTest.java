@@ -124,10 +124,23 @@ public class SakaiLTIUtilHandleAssignmentTest {
 		when(lti.getContent(17L, SITE_ID)).thenReturn(Map.of(LTIService.LTI_TOOL_ID, 30L, LTIService.LTI_ID, 17L));
 
 		String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
-		assertEquals(Long.valueOf(30), LineItemUtil.getGradebookScoreToolId(SITE_ID, "IMS-AGS", assignmentRef, "legacy"));
-		assertEquals(Long.valueOf(30), LineItemUtil.getGradebookScoreToolId(SITE_ID, "Assignments", assignmentRef, null));
-		assertEquals(Long.valueOf(31), LineItemUtil.getGradebookScoreToolId(SITE_ID, "IMS-AGS", assignmentRef, "31|17"));
-		assertNull(LineItemUtil.getGradebookScoreToolId("copied-site", "IMS-AGS", assignmentRef, null));
+		assertEquals(Long.valueOf(30), LineItemUtil.getGradebookScoreToolId(SITE_ID, null, "IMS-AGS", assignmentRef, "legacy"));
+		assertEquals(Long.valueOf(30), LineItemUtil.getGradebookScoreToolId(SITE_ID, null, "Assignments", assignmentRef, null));
+		assertEquals(Long.valueOf(31), LineItemUtil.getGradebookScoreToolId(SITE_ID, null, "IMS-AGS", assignmentRef, "31|17"));
+		assertNull(LineItemUtil.getGradebookScoreToolId("copied-site", null, "IMS-AGS", assignmentRef, null));
+	}
+
+	@Test
+	public void resolvesGradingOwnershipFromAnAssignmentLinkedByGradebookItemId() throws Exception {
+		Assignment assignment = ltiAssignment(false, false);
+		assignment.setContentId(17);
+		when(assignmentService.getAssignmentsForGradebookLink(SITE_ID, "42")).thenReturn(List.of(assignment));
+		LTIService lti = mock(LTIService.class);
+		componentManager.when(() -> ComponentManager.get(LTIService.class)).thenReturn(lti);
+		when(lti.getContent(17L, SITE_ID)).thenReturn(Map.of(LTIService.LTI_TOOL_ID, 30L, LTIService.LTI_ID, 17L));
+
+		assertEquals(Long.valueOf(30), LineItemUtil.getGradebookScoreToolId(SITE_ID, 42L, null, null, null));
+		assertNull(LineItemUtil.getGradebookScoreToolId(SITE_ID, 43L, null, null, null));
 	}
 
 	@Test

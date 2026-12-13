@@ -1947,11 +1947,11 @@ public class LTIServiceImpl implements LTIService {
 
 	@Override
 	@Transactional(readOnly = true)
-	public Optional<GradebookScoreTool> getGradebookScoreTool(String siteId, String externalAppName, String externalId, String externalData) {
+	public Optional<GradebookScoreTool> getGradebookScoreTool(String siteId, Long gradebookItemId, String externalAppName, String externalId, String externalData) {
 		if (StringUtils.isBlank(siteId)) {
 			return Optional.empty();
 		}
-		Long toolId = LineItemUtil.getGradebookScoreToolId(siteId, externalAppName, externalId, externalData);
+		Long toolId = LineItemUtil.getGradebookScoreToolId(siteId, gradebookItemId, externalAppName, externalId, externalData);
 		if (toolId == null) {
 			return Optional.empty();
 		}
