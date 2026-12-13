@@ -399,19 +399,6 @@ public class LineItemUtil {
 		return shouldMigrateLegacyOnUpdate(gradebookColumn);
 	}
 
-	/**
-	 * Checks same-name adoption before inserting a new content placement, which can make
-	 * a previously detached Gradebook column appear to be owned by this tool again.
-	 */
-	public static void checkNewLineItemAdoption(String siteId, Long toolId, String title) {
-		List<Assignment> columns = getColumnsForContextDAO(siteId);
-		if (columns == null) {
-			throw new IllegalStateException("Could not list Gradebook columns for site " + siteId);
-		}
-		columns.stream().filter(column -> title.equals(column.getName())).findFirst().ifPresent(column ->
-				ComponentManager.get(GradingService.class).checkExternalGradeSourceAdoption(siteId, column, toolId));
-	}
-
 	public static Assignment createLineItem(Site site, Long tool_id, Map<String, Object> content, SakaiLineItem lineItem) {
 		String context_id = site.getId();
 		return createLineItem(context_id, tool_id, content, lineItem);
@@ -463,11 +450,7 @@ public class LineItemUtil {
 			}
 		}
 
-		if (gradebookColumn == null) {
-			gradebookColumn = new Assignment();
-		} else {
-			gradingService.checkExternalGradeSourceAdoption(context_id, gradebookColumn, tool_id);
-		}
+		if ( gradebookColumn == null ) gradebookColumn = new Assignment();
 
 		pushAdvisor();
 		String failure = null;

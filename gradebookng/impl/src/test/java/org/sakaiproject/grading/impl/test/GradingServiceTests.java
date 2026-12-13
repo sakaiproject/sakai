@@ -763,32 +763,6 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     }
 
     @Test
-    public void rejectsExternalAdoptionOfARubricItemExceptByItsCurrentOwner() {
-        Gradebook gradebook = createGradebook();
-        Long rubricItemId = createAssignment1(gradebook);
-        Assignment item = gradingService.getAssignment(siteId, siteId, rubricItemId);
-        gradingService.setGradebookRubricLookup(id -> id == rubricItemId);
-        try {
-            assertThrows(AssessmentInUseException.class,
-                    () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L));
-
-            item.setExternalAppName("IMS-AGS");
-            item.setExternalId("30|1");
-            when(ltiService.getGradebookScoreTools(siteId, rubricItemId, "IMS-AGS", "30|1", null))
-                    .thenReturn(List.of(), List.of(new LTIService.GradebookScoreTool(30L, "Test tool"),
-                            new LTIService.GradebookScoreTool(31L, "Other tool")));
-            assertThrows(AssessmentInUseException.class,
-                    () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L));
-            gradingService.checkExternalGradeSourceAdoption(siteId, item, 30L);
-            gradingService.checkExternalGradeSourceAdoption(siteId, item, 31L);
-            assertThrows(AssessmentInUseException.class,
-                    () -> gradingService.checkExternalGradeSourceAdoption(siteId, item, 32L));
-        } finally {
-            gradingService.setGradebookRubricLookup(id -> false);
-        }
-    }
-
-    @Test
     public void removeAssignment() {
 
         Gradebook gradebook = createGradebook();
