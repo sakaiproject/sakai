@@ -62,7 +62,7 @@ public class AnnouncementsController extends AbstractSakaiApiController {
 
         try {
 
-            List<AnnouncementRestBean> announcements = portalService.getPinnedSites().stream().flatMap(siteId -> {
+            List<AnnouncementRestBean> announcements = getVisiblePinnedSites().stream().flatMap(siteId -> {
 
                     try {
                         Site site = siteService.getSite(siteId);

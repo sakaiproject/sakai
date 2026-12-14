@@ -133,10 +133,15 @@ export class SakaiCalendar extends LionCalendar {
       return;
     }
 
-    this._pickerSiteId = this.savedFilters.siteId;
-    this._selectedSite = this.savedFilters.siteId;
-    this._currentFilter = "sites";
-    this._filter();
+    const siteAvailable = this._sites?.some(s => s.siteId === this.savedFilters.siteId);
+    if (siteAvailable) {
+      this._pickerSiteId = this.savedFilters.siteId;
+      this._selectedSite = this.savedFilters.siteId;
+      this._currentFilter = "sites";
+      this._filter();
+    } else {
+      this.savedFilters = undefined;
+    }
   }
 
   _filter() {

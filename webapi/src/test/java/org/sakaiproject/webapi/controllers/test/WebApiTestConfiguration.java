@@ -26,6 +26,7 @@ import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.tasks.api.TaskService;
 import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.user.api.UserDirectoryService;
+import org.sakaiproject.user.api.PreferencesService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,6 +46,11 @@ public class WebApiTestConfiguration {
     @Bean
     public PortalService portalService() {
         return mock(PortalService.class);
+    }
+
+    @Bean
+    public PreferencesService preferencesService() {
+        return mock(PreferencesService.class);
     }
 
     @Bean

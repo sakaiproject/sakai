@@ -114,9 +114,14 @@ export class SakaiForums extends SakaiPageableElement {
   _applySavedFilters() {
 
     if (!this.siteId && this.savedFilters?.siteId && this.savedFilters.siteId !== SakaiSitePicker.ALL) {
-      this._pickerSiteId = this.savedFilters.siteId;
-      this._selectedSites = this.savedFilters.siteId;
-      this._currentFilter = "sites";
+      const siteAvailable = this.sites?.some(s => s.siteId === this.savedFilters.siteId);
+      if (siteAvailable) {
+        this._pickerSiteId = this.savedFilters.siteId;
+        this._selectedSites = this.savedFilters.siteId;
+        this._currentFilter = "sites";
+      } else {
+        this.savedFilters = undefined;
+      }
     }
 
     this._applySort(this._resolveSort(this.savedFilters?.sort));

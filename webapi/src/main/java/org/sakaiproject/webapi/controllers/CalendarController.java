@@ -86,7 +86,7 @@ public class CalendarController extends AbstractSakaiApiController {
 
         checkSakaiSession();
 
-        List<String> calendarRefs = portalService.getPinnedSites()
+        List<String> calendarRefs = getVisiblePinnedSites()
             .stream()
             .map(siteId -> calendarService.calendarReference(siteId, "main"))
             .collect(Collectors.toList());

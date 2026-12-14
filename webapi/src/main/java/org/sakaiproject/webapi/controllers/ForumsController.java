@@ -76,7 +76,7 @@ public class ForumsController extends AbstractSakaiApiController {
     @GetMapping(value = "/users/current/forums/summary", produces = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, List> getUserForums() throws UserNotDefinedException {
 
-        List<String> pinnedSites = portalService.getPinnedSites();
+        List<String> pinnedSites = getVisiblePinnedSites();
 
         List<Map<String, Object>> forums = msgCenterManager.getWorkspaceSynopticMsgcntrItems(checkSakaiSession().getUserId())
             .stream()

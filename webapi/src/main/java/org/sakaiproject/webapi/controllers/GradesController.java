@@ -214,7 +214,7 @@ public class GradesController extends AbstractSakaiApiController {
 
         Session session = checkSakaiSession();
 
-        List<GradeRestBean> grades = portalService.getPinnedSites(session.getUserId()).stream()
+        List<GradeRestBean> grades = getVisiblePinnedSites().stream()
                 .flatMap(s -> gradeDataSupplierForSite.apply(s).stream())
                 .collect(Collectors.toList());
 

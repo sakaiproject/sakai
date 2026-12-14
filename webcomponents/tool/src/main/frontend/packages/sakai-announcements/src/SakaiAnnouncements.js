@@ -89,9 +89,12 @@ export class SakaiAnnouncements extends SakaiPageableElement {
     this._sortChanged({ target: { value: sort } });
 
     if (!this.siteId && this.savedFilters?.siteId && this.savedFilters.siteId !== SakaiSitePicker.ALL) {
-      this._pickerSiteId = this.savedFilters.siteId;
-      this.data.forEach(a => a.visible = a.siteId === this.savedFilters.siteId);
-      this.repage();
+      const siteAvailable = this._sites?.some(s => s.siteId === this.savedFilters.siteId);
+      if (siteAvailable) {
+        this._pickerSiteId = this.savedFilters.siteId;
+        this.data.forEach(a => a.visible = a.siteId === this.savedFilters.siteId);
+        this.repage();
+      }
     }
   }
 

@@ -67,10 +67,15 @@ export class SakaiGrades extends SakaiPageableElement {
     this.sortChanged({ target: { value: sort } });
 
     if (!this.siteId && this.savedFilters?.siteId && this.savedFilters.siteId !== SakaiSitePicker.ALL) {
-      this._pickerSiteId = this.savedFilters.siteId;
-      this._selectedSites = this.savedFilters.siteId;
-      this._currentFilter = "sites";
-      this._filter();
+      const siteAvailable = this.sites?.some(s => s.siteId === this.savedFilters.siteId);
+      if (siteAvailable) {
+        this._pickerSiteId = this.savedFilters.siteId;
+        this._selectedSites = this.savedFilters.siteId;
+        this._currentFilter = "sites";
+        this._filter();
+      } else {
+        this.savedFilters = undefined;
+      }
     }
   }
 
