@@ -357,14 +357,17 @@ GradebookGradeSummary.prototype.setupGroupedTableSorting = function(table) {
   const collator = new Intl.Collator(sakai.locale.userLanguage, { numeric: true, sensitivity: "base" });
   const headers = Array.from(table.tHead.rows[0].cells);
   table.dataset.groupedSorting = "true";
+  // Use the same sort indicators as the ungrouped DataTable.
+  table.classList.add("dataTable");
 
   headers.forEach((header, columnIndex) => {
+    header.classList.add("dt-orderable-asc", "dt-orderable-desc");
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "btn btn-link p-0 text-reset text-start fw-bold";
+    button.className = "d-flex w-100 justify-content-between gap-1 bg-transparent border-0 p-0 text-reset text-start fw-bold";
     button.append(...header.childNodes);
     const icon = document.createElement("span");
-    icon.className = "bi bi-arrow-down-up ms-1";
+    icon.className = "dt-column-order";
     icon.setAttribute("aria-hidden", "true");
     button.append(icon);
     header.append(button);
@@ -374,11 +377,11 @@ GradebookGradeSummary.prototype.setupGroupedTableSorting = function(table) {
       const direction = previous === "ascending" ? "descending" : previous === "descending" ? null : "ascending";
       headers.forEach(other => {
         other.removeAttribute("aria-sort");
-        other.querySelector("button > .bi").className = "bi bi-arrow-down-up ms-1";
+        other.classList.remove("dt-ordering-asc", "dt-ordering-desc");
       });
       if (direction) {
         header.setAttribute("aria-sort", direction);
-        icon.className = `bi bi-caret-${direction === "ascending" ? "up" : "down"}-fill ms-1`;
+        header.classList.add(direction === "ascending" ? "dt-ordering-asc" : "dt-ordering-desc");
       }
 
       groups.forEach(({ body, rows }) => {
