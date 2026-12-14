@@ -118,6 +118,7 @@ export class SakaiPageableElement extends SakaiShadowElement {
       #content {
         background-color: var(--sakai-dashboard-widget-bg-color, white);
         padding-bottom: 0;
+        height: 100%;
       }
 
       #pager {
