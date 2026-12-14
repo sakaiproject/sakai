@@ -74,7 +74,11 @@ export class SakaiGrades extends SakaiPageableElement {
         this._currentFilter = "sites";
         this._filter();
       } else {
-        this.savedFilters = undefined;
+        this._pickerSiteId = undefined;
+        this._selectedSites = SakaiSitePicker.ALL;
+        this._currentFilter = undefined;
+        this.savedFilters = { ...this.savedFilters };
+        delete this.savedFilters.siteId;
       }
     }
   }

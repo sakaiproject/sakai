@@ -31,6 +31,7 @@ export class SakaiAnnouncements extends SakaiPageableElement {
     this.showPager = true;
     this._currentSort = LATEST_FIRST;
     this.filtersOpen = false;
+    this._pickerSiteId = undefined;
     this.loadTranslations({ bundle: "announcements", requiredKeys: [ "no_announcements" ] });
   }
 
@@ -94,6 +95,10 @@ export class SakaiAnnouncements extends SakaiPageableElement {
         this._pickerSiteId = this.savedFilters.siteId;
         this.data.forEach(a => a.visible = a.siteId === this.savedFilters.siteId);
         this.repage();
+      } else {
+        this._pickerSiteId = undefined;
+        this.savedFilters = { ...this.savedFilters };
+        delete this.savedFilters.siteId;
       }
     }
   }

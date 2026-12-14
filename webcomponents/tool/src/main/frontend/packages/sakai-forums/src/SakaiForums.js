@@ -120,7 +120,11 @@ export class SakaiForums extends SakaiPageableElement {
         this._selectedSites = this.savedFilters.siteId;
         this._currentFilter = "sites";
       } else {
-        this.savedFilters = undefined;
+        this._pickerSiteId = undefined;
+        this._selectedSites = SakaiSitePicker.ALL;
+        this._currentFilter = undefined;
+        this.savedFilters = { ...this.savedFilters };
+        delete this.savedFilters.siteId;
       }
     }
 

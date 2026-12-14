@@ -36,6 +36,7 @@ import org.sakaiproject.sitestats.api.view.SiteStatsViewService;
 import org.sakaiproject.sitestats.api.view.SiteStatsWidgetMetric;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
+import org.sakaiproject.user.api.PreferencesService;
 import org.sakaiproject.webapi.controllers.SiteStatsController;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -369,6 +370,11 @@ public class SiteStatsControllerTests extends BaseControllerTests {
 		@Bean
 		public PortalService portalService() {
 			return mock(PortalService.class);
+		}
+
+		@Bean
+		public PreferencesService preferencesService() {
+			return mock(PreferencesService.class);
 		}
 
 		@Bean(name = "org.sakaiproject.tool.api.SessionManager")

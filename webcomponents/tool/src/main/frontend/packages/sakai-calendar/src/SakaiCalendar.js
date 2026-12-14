@@ -141,6 +141,11 @@ export class SakaiCalendar extends LionCalendar {
       this._filter();
     } else {
       this.savedFilters = undefined;
+      this._pickerSiteId = undefined;
+      this._selectedSite = SakaiSitePicker.ALL;
+      this._currentFilter = "sites";
+      this._sitePickerKey += 1;
+      this._filter();
     }
   }
 
