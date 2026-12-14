@@ -470,6 +470,17 @@ final class GradebookUi {
         return Double.parseDouble(matcher.group(1).replace(",", ""));
     }
 
+    /** Opens the Gradebook of a site as a student, on their grade summary. */
+    Locator openSummary(String siteUrl) {
+        page.navigate(siteUrl);
+        sakai.toolClick("Gradebook");
+        Locator summary = page.locator(".gb-summary-grade-panel");
+        assertThat(summary).isVisible();
+        page.waitForFunction("() => Boolean(window.Wicket && window.Wicket.Ajax)");
+        settle();
+        return summary;
+    }
+
     /** The score shown in a grade cell. */
     static Locator value(Locator cell) {
         return cell.locator(".gb-value");
