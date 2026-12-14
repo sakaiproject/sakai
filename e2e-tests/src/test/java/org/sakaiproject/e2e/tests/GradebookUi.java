@@ -24,6 +24,7 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.LoadState;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.sakaiproject.e2e.support.SakaiHelper;
@@ -381,6 +382,82 @@ final class GradebookUi {
         Locator cells = page.locator(".tabulator-cell[data-course-grade-id]");
         assertThat(cells).hasCount(1);
         return cells.first();
+    }
+
+    /** The summary of the students the grade table lists, such as "Showing 2 students". */
+    Locator studentCount() {
+        Locator count = page.locator("li.gb-student-summary");
+        assertThat(count).containsText("student");
+        return count;
+    }
+
+    /** The student names of the grade table, "Last, First (username)", in its order. */
+    Locator studentRows() {
+        return page.locator(".tabulator-row .gb-view-grade-summary");
+    }
+
+    /** Sets the Group By Category button of the toolbar, which loads the page again when it changes. */
+    void groupByCategory(boolean grouped) {
+        Locator toggle = page.locator("#toggleCategoriesToolbarItem");
+        if (!String.valueOf(grouped).equals(toggle.getAttribute("aria-pressed"))) {
+            toggle.click();
+            assertThat(toggle).hasAttribute("aria-pressed", String.valueOf(grouped));
+            page.waitForFunction("() => Boolean(window.Wicket && window.Wicket.Ajax)");
+        }
+    }
+
+    /** The kinds of the columns after the student and course grade ones, in order: assignment or category. */
+    List<String> columnTypes() {
+        Locator columns = page.locator(".tabulator-headers > .tabulator-col[data-column-type]");
+        assertThat(columns.first()).isVisible();
+        @SuppressWarnings("unchecked")
+        List<String> types = (List<String>) columns.evaluateAll(
+            "columns => columns.map(column => column.getAttribute('data-column-type'))");
+        return types;
+    }
+
+    /** The titles of the item columns, in order. */
+    Locator itemTitles() {
+        return page.locator(".tabulator-col[data-column-type='assignment'] a.gb-title");
+    }
+
+    /** Opens the Sort Grade Items dialog of the Item Order button. */
+    Locator itemOrder() {
+        page.locator("#sortGradeItemsToolbarItem").click();
+        Locator dialog = dialog();
+        assertThat(dialog.locator(".gb-modal-title")).hasText("Sort Grade Items");
+        return dialog;
+    }
+
+    /**
+     * Moves an entry of the Sort Grade Items dialog with the keyboard, as its instructions tell: Space grabs it,
+     * the arrows move it a number of places (up when negative) and Space drops it.
+     */
+    static void moveInOrder(Locator handle, int places) {
+        handle.focus();
+        handle.press(" ");
+        assertThat(handle).hasAttribute("aria-pressed", "true");
+        for (int i = 0; i < Math.abs(places); i++) {
+            handle.press(places < 0 ? "ArrowUp" : "ArrowDown");
+        }
+        handle.press(" ");
+        assertThat(handle).hasAttribute("aria-pressed", "false");
+    }
+
+    /** Saves the Sort Grade Items dialog and checks its message. */
+    void saveItemOrder(Locator dialog, String success) {
+        dialog.locator("button.active").click();
+        assertThat(message(success)).isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(SAVE_TIMEOUT));
+        page.waitForFunction("() => Boolean(window.Wicket && window.Wicket.Ajax)");
+        settle();
+    }
+
+    /** Opens the View Columns panel. */
+    Locator viewColumns() {
+        page.locator("#toggleGradeItemsToolbarItem").click();
+        Locator panel = page.locator(".gb-toggle-grade-items-panel");
+        assertThat(panel).isVisible();
+        return panel;
     }
 
     /** The percentage of the course grade, such as 80 in "B- (80%)", of the only student the filter shows. */
