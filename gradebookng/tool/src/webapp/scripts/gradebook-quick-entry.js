@@ -91,8 +91,7 @@ function enableUpdate(){
 document.addEventListener('DOMContentLoaded', function() {
     const form = document.getElementById('gbQuickEntryForm');
     if (form) {
-        form.addEventListener('change', function(event) {
-            enableUpdate();
-        });
+        form.addEventListener('input', enableUpdate);
+        form.addEventListener('change', enableUpdate);
     }
 });
