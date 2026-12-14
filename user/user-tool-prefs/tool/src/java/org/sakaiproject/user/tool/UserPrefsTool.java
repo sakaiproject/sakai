@@ -89,6 +89,8 @@ public class UserPrefsTool
 	private static final String PREFS_EXPAND_TRUE = "1";
 	private static final String PREFS_EXPAND_FALSE = "0";
 
+	private PortalService portalService;
+
 	/** Preferences service (injected dependency) */
 	protected PreferencesService preferencesService = null;
 	
@@ -1915,7 +1917,7 @@ public class UserPrefsTool
 			showSaveError();
 			return null;
 		}
-		ComponentManager.get(PortalService.class).removeSitesfromPinnedAndRecent(userId, hiddenSiteIds);
+		portalService.removeSitesfromPinnedAndRecent(userId, hiddenSiteIds);
 		resetForm();
 		hiddenUpdated = true;
 		m_reloadTop = Boolean.TRUE;
