@@ -427,6 +427,25 @@ final class GradebookUi {
         return cell;
     }
 
+    /** Selects the grade cell of an item for a student, without editing it, for the keyboard to take over. */
+    Locator select(String username, String itemId) {
+        filterStudents(username);
+        Locator cell = cell(itemId);
+        // The click edits the cell when the filter left it selected; Escape keeps it selected and closes the editor.
+        cell.click();
+        if (cell.locator("input.tabulator-input").count() > 0) {
+            cell.press("Escape");
+        }
+        assertThat(cell).hasClass(SELECTED);
+        assertThat(cell.locator("input.tabulator-input")).hasCount(0);
+        return cell;
+    }
+
+    /** Whether a grade cell is the selected one. */
+    static void assertSelected(Locator cell) {
+        assertThat(cell).hasClass(SELECTED);
+    }
+
     /** Follows an option of the gear menu of a grade cell, a course grade cell or the Course Grade column. */
     void gearMenu(Locator owner, String option) {
         // As in the item headers, Bootstrap gets the clicks alone so that Tabulator does not select or move anything.
