@@ -36,7 +36,10 @@ export class SakaiRubricStudentButton extends rubricsApiMixin(RubricsElement) {
 
     super.attributeChangedCallback(name, oldValue, newValue);
 
-    if (this.toolId && this.entityId) {
+    const rubricId = this.getAttribute("rubric-id");
+    if (rubricId && this.hasAttribute("dont-check-association")) {
+      this._rubricId = rubricId;
+    } else if (this.siteId && this.toolId && this.entityId) {
       this._setRubricId();
     }
   }
