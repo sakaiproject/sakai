@@ -51,6 +51,7 @@ import org.sakaiproject.entity.api.ResourceProperties;
 import org.sakaiproject.entity.api.ResourcePropertiesEdit;
 import org.sakaiproject.event.cover.NotificationService;
 import org.sakaiproject.exception.IdUnusedException;
+import org.sakaiproject.portal.api.PortalService;
 import org.sakaiproject.portal.util.PortalUtils;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService.SelectionType;
@@ -1899,10 +1900,11 @@ public class UserPrefsTool
 
 	public String processHiddenSites()
 	{
+		String userId = getUserId();
 		String label = prefTabLabel;
-		String[] hiddenSiteIds = hiddenSitesInput == null || hiddenSitesInput.isEmpty()
-				? new String[0] : hiddenSitesInput.split(",");
-		if (!preferencesService.applyEditWithAutoCommit(getUserId(), edit -> {
+		List<String> hiddenSiteIds = StringUtils.isBlank(hiddenSitesInput)
+				? List.of() : Arrays.asList(hiddenSitesInput.split(","));
+		if (!preferencesService.applyEditWithAutoCommit(userId, edit -> {
 			ResourcePropertiesEdit props = edit.getPropertiesEdit(PreferencesService.SITENAV_PREFS_KEY);
 			props.removeProperty(EXCLUDE_SITE_LISTS);
 			for (String siteId : hiddenSiteIds) {
@@ -1913,6 +1915,7 @@ public class UserPrefsTool
 			showSaveError();
 			return null;
 		}
+		ComponentManager.get(PortalService.class).removeSitesfromPinnedAndRecent(userId, hiddenSiteIds);
 		resetForm();
 		hiddenUpdated = true;
 		m_reloadTop = Boolean.TRUE;
