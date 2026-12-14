@@ -22,12 +22,15 @@ import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.ajax.markup.html.form.AjaxButton;
 import org.apache.wicket.behavior.Behavior;
 import org.apache.wicket.feedback.FeedbackMessage;
+import org.apache.wicket.markup.head.IHeaderResponse;
+import org.apache.wicket.markup.head.OnDomReadyHeaderItem;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.form.*;
 import org.apache.wicket.markup.html.panel.FeedbackPanel;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.Model;
 import org.apache.wicket.model.PropertyModel;
+import org.apache.wicket.model.ResourceModel;
 import org.sakaiproject.attendance.model.AttendanceSite;
 import org.sakaiproject.attendance.model.AttendanceStatus;
 import org.sakaiproject.attendance.model.GradingRule;
@@ -95,6 +98,19 @@ public class GradingRulesPanel extends BasePanel {
             private static final long serialVersionUID = 1L;
 
             @Override
+            public void renderHead(IHeaderResponse response) {
+                super.renderHead(response);
+                response.render(OnDomReadyHeaderItem.forScript("""
+                    {
+                        const button = document.getElementById('%s');
+                        const update = () => button.disabled = button.form.matches(':invalid');
+                        button.form.addEventListener('input', update);
+                        update();
+                    }
+                    """.formatted(getMarkupId())));
+            }
+
+            @Override
             protected void onSubmit(final AjaxRequestTarget target) {
 
                 final GradingRule gradingRule = (GradingRule) getForm().getModelObject();
@@ -155,6 +171,8 @@ public class GradingRulesPanel extends BasePanel {
         }
 
         final DropDownChoice<Status> status = new DropDownChoice<>("status", new PropertyModel<>(formModel, "status"), activeStatuses, new EnumChoiceRenderer<>(this));
+        status.setLabel(new ResourceModel("attendance.settings.grading.status.label"));
+        status.setRequired(true);
         form.add(status);
 
         // Container for the start-range field
@@ -165,6 +183,8 @@ public class GradingRulesPanel extends BasePanel {
 
         // FROM
         final TextField<Integer> startRange = new TextField<>("start-range", new PropertyModel<Integer>(formModel, "startRange"));
+        startRange.setLabel(new ResourceModel("attendance.settings.grading.after.label"));
+        startRange.setRequired(true);
         startRangeContainer.add(startRange);
 
         startRangeContainer.add(new Behavior() {
@@ -199,6 +219,8 @@ public class GradingRulesPanel extends BasePanel {
         });
 
         final TextField<Double> points = new TextField<>("points", new PropertyModel<Double>(formModel, "points"));
+        points.setLabel(new ResourceModel("attendance.settings.grading.points.label"));
+        points.setRequired(true);
         form.add(points);
 
         add(form);

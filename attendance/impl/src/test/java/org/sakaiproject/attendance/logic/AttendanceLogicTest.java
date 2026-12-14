@@ -209,6 +209,23 @@ public class AttendanceLogicTest {
         assertEquals(Double.valueOf(42), logic.getAttendanceGrade(currentGrade.getId()).getGrade());
     }
     @Test
+    public void rejectsIncompleteGradingRulesAndAcceptsZeroPoints() {
+        AttendanceSite site = logic.getAttendanceSite(UUID.randomUUID().toString());
+        GradingRule rule = new GradingRule(site);
+        rule.setStatus(Status.PRESENT);
+        rule.setStartRange(1);
+        assertFalse(logic.addGradingRule(rule));
+        persistence.flush();
+        assertTrue(logic.getGradingRulesForSite(site).isEmpty());
+
+        rule.setPoints(0.0);
+        assertTrue(logic.addGradingRule(rule));
+        persistence.flush();
+        persistence.clear();
+        assertEquals(Double.valueOf(0), logic.getGradingRulesForSite(site).get(0).getPoints());
+    }
+
+    @Test
     public void deletesEventsAndRulesWithResolvableSiteScopedReferences() {
         AttendanceSite site = logic.getAttendanceSite(UUID.randomUUID().toString());
         AttendanceEvent event = new AttendanceEvent();

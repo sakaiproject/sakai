@@ -48,16 +48,12 @@
         </div>
         <form wicket:id="grading-rule-add-form" class="addRuleForm">
             <div>
-                <label>
-                    <wicket:message key="attendance.settings.grading.status.label"/> <br />
-                    <select wicket:id="status"></select>
-                </label>
+                <label wicket:for="status"><wicket:message key="attendance.settings.grading.status.label" /></label><br />
+                <select wicket:id="status" required="required"></select>
             </div>
             <div wicket:id="start-range-container">
-                <label>
-                    <wicket:message key="attendance.settings.grading.after.label"/> <br />
-                    <input type="text" wicket:id="start-range" size="5" />
-                </label>
+                <label wicket:for="start-range"><wicket:message key="attendance.settings.grading.after.label" /></label><br />
+                <input type="text" wicket:id="start-range" size="5" required="required" pattern=".*\S.*" />
             </div>
             <div wicket:id="end-range-container">
                 <label>
@@ -66,10 +62,8 @@
                 </label>
             </div>
             <div>
-                <label>
-                    <wicket:message key="attendance.settings.grading.points.label"/> <br />
-                    <input type="text" wicket:id="points" size="5" />
-                </label>
+                <label wicket:for="points"><wicket:message key="attendance.settings.grading.points.label" /></label><br />
+                <input type="text" wicket:id="points" size="5" required="required" pattern=".*\S.*" />
             </div>
             <div>
                 <input type="submit" wicket:id="add-rule-submit" wicket:message="value:attendance.settings.grading.add.rule"/>

@@ -70,6 +70,8 @@ public class AttendanceGradeFormPanel extends BasePanel {
 
     private void init() {
         add(createSettingsForm());
+        gradingRulesPanel = createGradingRulesPanel();
+        add(gradingRulesPanel);
     }
 
     private GradingRulesPanel createGradingRulesPanel() {
@@ -146,10 +148,6 @@ public class AttendanceGradeFormPanel extends BasePanel {
                 updateAttendanceSiteGrading(aS);
             }
         };
-
-        gradingRulesPanel = createGradingRulesPanel();
-        gradingRulesPanel.setOutputMarkupId(true);
-        aSForm.add(gradingRulesPanel);
 
         final WebMarkupContainer grading = new WebMarkupContainer("grading") {
             @Override
