@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.BoundingBox;
 import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.options.SelectOption;
 import java.util.List;
@@ -49,7 +50,7 @@ class AttendanceTest extends SakaiUiTestBase {
         Locator modal = page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Edit Attendance Item"));
         Locator itemName = modal.getByLabel("Attendance Item Name");
         actions.click();
-        edit.click();
+        clickActionEdge(row, "Edit");
         assertThat(itemName).isFocused();
         itemName.fill("Discard this edit");
         page.keyboard().press("Escape");
@@ -72,7 +73,7 @@ class AttendanceTest extends SakaiUiTestBase {
 
         updated.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Actions")).click();
         page.onceDialog(dialog -> dialog.accept());
-        updated.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Delete").setExact(true)).click();
+        clickActionEdge(updated, "Delete");
         assertThat(page.locator("#feedbackSpan")).containsText(name + " updated deleted successfully.");
         assertThat(page.locator("#overviewTable")).isVisible();
         assertThat(updated).hasCount(0);
@@ -94,7 +95,7 @@ class AttendanceTest extends SakaiUiTestBase {
         Locator print = dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Print").setExact(true));
 
         actions.click();
-        printLink.click();
+        clickActionEdge(row, "Print");
         assertThat(dialog).containsText(name);
         assertThat(dialog.getByLabel("Group")).isFocused();
         assertThat(dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName("Sign-In Sheet"))).isChecked();
@@ -283,6 +284,13 @@ class AttendanceTest extends SakaiUiTestBase {
         page.locator("input#startDateTime").fill("2026-10-22T10:00");
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create").setExact(true)).click();
         assertThat(eventRow(name)).isVisible();
+    }
+
+    private void clickActionEdge(Locator row, String action) {
+        Locator item = row.locator(".dropdown-menu > li").filter(new Locator.FilterOptions().setHasText(action));
+        assertThat(item).isVisible();
+        BoundingBox bounds = item.boundingBox();
+        item.click(new Locator.ClickOptions().setPosition(bounds.width - 5, bounds.height / 2));
     }
 
     private Locator eventRow(String name) {
