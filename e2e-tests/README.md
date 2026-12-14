@@ -66,12 +66,12 @@ content.zip.download.maxtotalsize=104857600
 export PLAYWRIGHT_BROWSER=chromium  # default, or firefox/webkit
 ```
 
-CI runs four separate test processes against the same Sakai server. Each process reuses
+CI runs six separate test processes against the same Sakai server. Each process reuses
 one browser across classes, with a fresh browser context for every test. Methods within
 each class remain sequential. To use the same parallelism locally:
 
 ```bash
-mvn -Pe2e -Dsakai.test.forks=4 test
+mvn -Pe2e -Dsakai.test.forks=6 test
 ```
 
 CI skips scheduler-dependent Samigo checks because its Sakai scheduler is disabled.
