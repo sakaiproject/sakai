@@ -54,6 +54,29 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
     }
 
     @Test
+    void tabMovesFocusBetweenGradeCellsWhileSavingScores() {
+        String firstItem = openGradebookWithNewItem("First item");
+        String secondItem = addGradebookItem("Second item");
+        Locator firstCell = assignmentCells(firstItem).first();
+        Locator secondCell = assignmentCells(secondItem).first();
+
+        startEditing(firstCell);
+        page.keyboard().type("71");
+        page.keyboard().press("Tab");
+        assertThat(firstCell.locator(".gb-value")).hasText("71");
+        assertThat(secondCell).hasClass(RANGE_SELECTED);
+        assertThat(secondCell).isFocused();
+
+        page.keyboard().type("82");
+        page.keyboard().press("Shift+Tab");
+        assertThat(secondCell.locator(".gb-value")).hasText("82");
+        assertThat(firstCell).hasClass(RANGE_SELECTED);
+        assertThat(firstCell).isFocused();
+        assertThat(firstCell).hasClass(SAVE_SUCCESS);
+        assertThat(secondCell).hasClass(SAVE_SUCCESS);
+    }
+
+    @Test
     void enterMovesDownThroughFilteredStudents() {
         String assignmentId = openGradebookWithNewItem("Filtered entry");
         List<Locator> cells = filterStudents(assignmentId);
@@ -339,7 +362,10 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
         page.navigate(siteUrl);
         sakai.toolClick("Gradebook");
         assertThat(page.locator(".gb-view-grade-summary").nth(1)).isVisible();
+        return addGradebookItem(titlePrefix);
+    }
 
+    private String addGradebookItem(String titlePrefix) {
         String title = titlePrefix + " " + UUID.randomUUID();
         page.locator("button.gb-add-gradebook-item-button").click();
         Locator dialog = page.locator(".gb-modal-dialog:visible");

@@ -914,6 +914,11 @@ GbGradeTable.renderTable = function (elementId, tableData) {
           e.stopPropagation();
           success(input.value);
           GbGradeTable.selectCellBelow(cell);
+        } else if (e.key === "Tab") {
+          // Commit before Tabulator handles Tab or Shift+Tab using the selected range.
+          if (success(input.value)) {
+            cell.getElement().focus();
+          }
         } else if (e.key === "Escape") {
           cancel();
         }
