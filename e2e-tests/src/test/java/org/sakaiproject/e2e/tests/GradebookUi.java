@@ -22,8 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.microsoft.playwright.ElementHandle;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Response;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.LoadState;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,6 +41,7 @@ final class GradebookUi {
     private static final double SAVE_TIMEOUT = 15_000;
     private static final Pattern SELECTED = Pattern.compile("\\btabulator-range-only-cell-selected\\b");
     private static final Pattern SAVE_SUCCESS = Pattern.compile("\\bgb-save-success\\b");
+    private static final Pattern REQUEST_ID = Pattern.compile("\"_requestId\":(\\d+)");
 
     /** A Gradebook item as the Add Gradebook Item dialog creates it. */
     record Item(String title, String points, String category, boolean extraCredit, boolean released, boolean counted) {
@@ -90,6 +94,7 @@ final class GradebookUi {
         sakai.toolClick("Gradebook");
         page.waitForFunction("() => Boolean(window.Wicket && window.Wicket.Ajax)");
         assertThat(page.locator("button.gb-add-gradebook-item-button")).isVisible();
+        settle();
     }
 
     /** Follows a link of the tool menu (Grades, Settings, Import / Export...) by its text. */
@@ -358,20 +363,77 @@ final class GradebookUi {
 
     /** Types a grade for a student in the grade table and waits for it to be saved. */
     void grade(String username, String itemId, String score) {
+        // The table can mark the cell again with the status of an earlier save before this one ends, so the
+        // response to this save is what tells that it was saved. It is told apart from other saves by the
+        // student, the item and the score.
+        filterStudents(username);
+        String userId = (String) page.evaluate("() => GbGradeTable.instance.getData('active')[0][0].userId");
+        List<Pattern> fields = List.of(
+            Pattern.compile("\"action\":\"setScore\""),
+            Pattern.compile("\"studentId\":\"" + Pattern.quote(userId) + "\""),
+            Pattern.compile("\"assignmentId\":\"?" + Pattern.quote(itemId) + "\"?[,}]"),
+            Pattern.compile("\"newScore\":\"" + Pattern.quote(score) + "\""));
+        // The table sends nothing for a score it already holds, so there would be no save to wait for.
+        assertTrue(!score.equals(value(cell(itemId)).innerText().trim()),
+            () -> "The cell already holds " + score + ", so typing it again saves nothing");
+        // The page records the result of each save, as the body of a response is read with no time limit.
+        page.evaluate("() => { if (!window.e2eSaves) { window.e2eSaves = {}; const complete = GbGradeTable.ajaxComplete;"
+            + " GbGradeTable.ajaxComplete = (id, status, data) => { window.e2eSaves[id] = { status, data };"
+            + " return complete(id, status, data); }; } }");
+        // The wait covers only the Enter that sends the score, so the time spent finding the cell is not taken from it.
+        Locator cell = editGrade(username, itemId, score);
+        Response response = page.waitForResponse(saved -> {
+            if (saved.request().headerValue("wicket-ajax") == null) {
+                return false;
+            }
+            String request = URLDecoder.decode(saved.request().url() + "&" + saved.request().postData(),
+                StandardCharsets.UTF_8);
+            return fields.stream().allMatch(field -> field.matcher(request).find());
+        }, () -> cell.locator("input.tabulator-input").press("Enter"));
+        Matcher requestId = REQUEST_ID.matcher(URLDecoder.decode(response.request().url() + "&"
+            + response.request().postData(), StandardCharsets.UTF_8));
+        assertTrue(requestId.find(), "The save has no request id");
+        int id = Integer.parseInt(requestId.group(1));
+        page.waitForFunction("id => window.e2eSaves[id] !== undefined", id,
+            new Page.WaitForFunctionOptions().setTimeout(SAVE_TIMEOUT));
+        String result = (String) page.evaluate("id => JSON.stringify(window.e2eSaves[id])", id);
+        assertTrue(result.contains("\"status\":\"OK\""), "The grade was not saved: " + result);
+        assertThat(cell).hasClass(SAVE_SUCCESS, new LocatorAssertions.HasClassOptions().setTimeout(SAVE_TIMEOUT));
+    }
+
+    /** Types a grade for a student in the grade table, without waiting for it to be saved, and returns its cell. */
+    Locator typeGrade(String username, String itemId, String score) {
+        Locator cell = editGrade(username, itemId, score);
+        cell.locator("input.tabulator-input").press("Enter");
+        return cell;
+    }
+
+    /** Types a grade for a student in the editor of its cell, without sending it, and returns the cell. */
+    private Locator editGrade(String username, String itemId, String score) {
         filterStudents(username);
         Locator cell = cell(itemId);
         // A save marks the cell for two seconds, so the mark of an earlier save of this cell has to go first,
         // or it could be taken for the result of this one.
         assertThat(cell).not().hasClass(SAVE_SUCCESS, new LocatorAssertions.HasClassOptions().setTimeout(SAVE_TIMEOUT));
         // A click selects a cell, and only a click on the selected cell edits it; Enter edits it either way.
-        cell.click();
-        assertThat(cell).hasClass(SELECTED);
+        if (!SELECTED.matcher(String.valueOf(cell.getAttribute("class"))).find()) {
+            cell.click();
+            assertThat(cell).hasClass(SELECTED);
+        }
         cell.press("Enter");
         Locator editor = cell.locator("input.tabulator-input");
         assertThat(editor).isFocused();
         editor.fill(score);
-        editor.press("Enter");
-        assertThat(cell).hasClass(SAVE_SUCCESS, new LocatorAssertions.HasClassOptions().setTimeout(SAVE_TIMEOUT));
+        return cell;
+    }
+
+    /** Follows an option of the gear menu of a grade cell. */
+    void cellMenu(Locator cell, String option) {
+        // As in the column headers, Bootstrap gets the clicks alone so that Tabulator does not select a range.
+        cell.locator("button.dropdown-toggle").dispatchEvent("click");
+        Locator item = cell.locator(".dropdown-menu.show a.dropdown-item").filter(new Locator.FilterOptions().setHasText(option));
+        assertThat(item).isVisible();
+        item.dispatchEvent("click");
     }
 
     /**
