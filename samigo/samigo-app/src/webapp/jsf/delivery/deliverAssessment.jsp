@@ -273,6 +273,12 @@ document.links[newindex].onclick();
 
     <!-- FORM ... note, move these hiddens to whereever they are needed as fparams-->
     <h:messages styleClass="sak-banner-error" rendered="#{! empty facesContext.maximumSeverity}" layout="table"/>
+    <h:panelGroup layout="block" styleClass="sak-banner-error"
+                  rendered="#{not empty requestScope['upload.exception']}">
+      <h:outputText value="#{deliveryMessages.file_upload_error}" />
+      <h:outputText value=" #{deliveryMessages.max_file_size} #{delivery.fileUploadSizeMax}#{deliveryMessages.unit}"
+                    rendered="#{requestScope['upload.status'] eq 'size_limit_exceeded'}" />
+    </h:panelGroup>
     <h:inputHidden id="assessmentID" value="#{delivery.assessmentId}"/>
     <h:inputHidden id="assessTitle" value="#{delivery.assessmentTitle}" />
 
