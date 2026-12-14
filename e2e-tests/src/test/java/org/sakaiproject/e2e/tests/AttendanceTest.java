@@ -202,6 +202,7 @@ class AttendanceTest extends SakaiUiTestBase {
     void validatesGradingRulesBeforeSaving() {
         openAttendance();
         page.locator(".navIntraTool").getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Grading")).click();
+        sakai.waitForPortalFocus();
         Locator maximum = page.locator("#maximumGrade");
         maximum.fill("100");
         assertThat(page.locator("#multiply-grading")).isVisible();
