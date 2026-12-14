@@ -94,6 +94,7 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
         page.keyboard().press("Tab");
 
         assertThat(page.locator(".gb-live-feedback")).hasText("All changes saved.");
+        assertThat(first).hasClass(SAVE_SUCCESS);
         assertThat(editorIn(second)).hasValue("8");
         assertThat(editorIn(second)).isFocused();
         page.keyboard().type("2");
