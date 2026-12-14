@@ -64,16 +64,16 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
         page.keyboard().type("71");
         page.keyboard().press("Tab");
         assertThat(firstCell.locator(".gb-value")).hasText("71");
+        assertThat(firstCell).hasClass(SAVE_SUCCESS);
         assertThat(secondCell).hasClass(RANGE_SELECTED);
         assertThat(secondCell).isFocused();
 
         page.keyboard().type("82");
         page.keyboard().press("Shift+Tab");
         assertThat(secondCell.locator(".gb-value")).hasText("82");
+        assertThat(secondCell).hasClass(SAVE_SUCCESS);
         assertThat(firstCell).hasClass(RANGE_SELECTED);
         assertThat(firstCell).isFocused();
-        assertThat(firstCell).hasClass(SAVE_SUCCESS);
-        assertThat(secondCell).hasClass(SAVE_SUCCESS);
     }
 
     @Test

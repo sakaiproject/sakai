@@ -1026,11 +1026,11 @@ GbGradeTable.renderTable = function (elementId, tableData) {
 
       GbGradeTable.setScore(studentId, assignmentId, oldScore, newScore)
         .then(() => {
-          cell.getRow().reformat();
+          GbGradeTable.reformatRow(cell.getRow());
         })
         .catch(error => {
           console.error("Error updating score:", error);
-          cell.getRow().reformat();
+          GbGradeTable.reformatRow(cell.getRow());
         });
     }
   });
@@ -1872,12 +1872,24 @@ GbGradeTable.redrawCell = function(rowIndex, colIndex) {
   GbGradeTable.redrawCells([[rowIndex, colIndex]]);
 };
 
+// Tabulator replaces the cells when reformatting a row, including the one reached by Tab.
+GbGradeTable.reformatRow = function(row) {
+  const focused = document.activeElement;
+  const field = focused?.parentElement === row.getElement() ? focused.getAttribute("tabulator-field") : null;
+
+  row.reformat();
+
+  if (field !== null) {
+    row.getCell(field).getElement().focus({ preventScroll: true });
+  }
+};
+
 GbGradeTable.redrawCells = function(cells) {
   cells.forEach(function(cell) {
 
     const rowComponent = GbGradeTable.instance.getRows()[cell[0]];
 
-    rowComponent && rowComponent.reformat();
+    rowComponent && GbGradeTable.reformatRow(rowComponent);
   });
 };
 
