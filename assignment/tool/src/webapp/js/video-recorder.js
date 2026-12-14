@@ -44,13 +44,14 @@ const sakaiVideoRecorder = {
     // TODO: Ideally we want a different mechanism to send the file to the backend as it's sent by a classic form post.
     // Would be good to work on formats and browser support, this could be a serious problem with Safari.
     let fileObject = new File([sakaiVideoRecorder.recorder.getBlob()], "video.webm", {type: sakaiVideoRecorder.mimeType});
-    sakaiVideoRecorder.getBase64(fileObject).then(
-      (data) => sakaiVideoRecorder.recordingHiddenInput.value = data
-    ).catch(
-      (error) => alert('Unable to process your recording. Please record it again.')
-    ).finally(
-      () => sakaiVideoRecorder.setProceedEnabled(true)
-    );
+    sakaiVideoRecorder.getBase64(fileObject).then(data => {
+      sakaiVideoRecorder.recordingHiddenInput.value = data;
+      sakaiVideoRecorder.setProceedEnabled(true);
+    }).catch(() => {
+      sakaiVideoRecorder.setProceedEnabled(false);
+      sakaiVideoRecorder.recordingHiddenInput.value = '';
+      alert(sakaiVideoRecorder.player.dataset.conversionError);
+    });
 
     sakaiVideoRecorder.recorder.camera.stop();
     sakaiVideoRecorder.recorder.destroy();
