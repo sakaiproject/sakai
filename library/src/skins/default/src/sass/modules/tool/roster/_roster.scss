@@ -212,7 +212,7 @@
             background-color: var(--successBanner-bgcolor);
             border-color: var(--successBanner-bordercolor);
 
-            .fa {
+            [class~="fa"] {
                 color: var(--successBanner-color);
             }
         }

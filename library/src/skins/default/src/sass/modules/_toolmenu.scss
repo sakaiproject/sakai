@@ -134,7 +134,7 @@ body.is-logged-out{
 							text-align: center;
 						}
 						
-						.fa{
+						[class~="fa"] {
 							@include transform( scaleX(-1) ); // flip horizontally
 						}
 					}

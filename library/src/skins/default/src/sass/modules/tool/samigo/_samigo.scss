@@ -99,7 +99,7 @@
 
 	.samigo-inline-radio {
 		label,
-		&.fa {
+		&[class~="fa"] {
 			margin-right: $standard-spacing;
 		}
 	}
@@ -370,25 +370,21 @@
 			text-align: right;
 
 			> a.paginate_button {
-				@extend input, [type="submit"];
-
-				&.disabled {
-					@extend input, [type="submit"], [disabled="disabled"];
-				}
+				@include sakai_secondary_button();
 			}
 
 			span {
 				.paginate_button {
 					color: var(--sakai-text-color-1) !important;
 
-					@extend button;
-
 					&:hover {
 						color: var(--sakai-text-color-1) !important;
 					}
 
 					&.current {
-						@extend .btn-default, :active, :hover;
+						background: var(--button-active-background);
+						border-color: var(--button-active-border-color);
+						box-shadow: var(--button-active-shadow);
 					}
 				}
 
@@ -436,10 +432,7 @@
 	}
 
 	#{'#authorIndexForm\\:remove-selected'} {
-		@extend button;
-
 		&.disabled {
-			@extend input, [type="submit"], [disabled="disabled"];
 			background: var(--button-disabled-background);
 			border-color: var(--button-disabled-border-color);
 			color: var(--button-disabled-text-color) !important;

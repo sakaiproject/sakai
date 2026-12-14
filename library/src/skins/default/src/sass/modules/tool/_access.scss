@@ -1,7 +1,7 @@
 // Reusable Mixin for File Icons
 @mixin fa-file-icon($icon) {
   .faicon {
-    @extend .fa, #{$icon};
+    @extend %sakai-fa-icon, #{$icon};
   }
 }
 
@@ -49,7 +49,7 @@
       }
 
       &.folder a:hover .faicon {
-        @extend .fa, .fa-folder-open-o;
+        @extend %sakai-fa-icon, .fa-folder-open-o;
       }
 
       &.upfolder {
@@ -69,7 +69,7 @@
           }
 
           .faicon {
-            @extend .fa, .fa-level-up;
+            @extend %sakai-fa-icon, .fa-level-up;
           }
         }
       }
@@ -100,6 +100,6 @@ p#toggle {
 
 $background-pos: center left no-repeat !important;
 
-.fa:before {
+.fa:before, %sakai-fa-icon:before {
   padding-right: 5px;
 }
