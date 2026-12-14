@@ -27,6 +27,7 @@ import com.microsoft.playwright.ElementHandle;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.LoadState;
+import com.microsoft.playwright.options.SelectOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -75,6 +76,40 @@ class GradebookTest extends SakaiUiTestBase {
 
         page.locator(".act button.active").first().click();
         assertThat(page.getByText("The settings were successfully updated", new Page.GetByTextOptions().setExact(true))).isVisible();
+    }
+
+    @Test
+    void quickEntrySavesOnTheFirstUpdateClick() {
+        sakai.login("instructor1");
+        page.navigate(sakai.createFreshCourse("instructor1", List.of("sakai.gradebookng")));
+        sakai.toolClick("Gradebook");
+
+        String itemTitle = "Quick Entry item";
+        page.locator("button.gb-add-gradebook-item-button").click();
+        Locator dialog = page.locator(".gb-modal-dialog:visible");
+        dialog.locator("input[name$='title']").fill(itemTitle);
+        dialog.locator("input[name$='points']").fill("100");
+        dialog.locator("button.gb-create-or-save").click();
+        assertThat(dialog).isHidden();
+
+        page.locator(".navIntraTool a").filter(new Locator.FilterOptions().setHasText("Quick Entry")).click();
+        Locator form = page.locator("#gbQuickEntryForm");
+        form.locator("select[name='itempicker']").selectOption(new SelectOption().setLabel(itemTitle));
+        Locator grade = form.locator("input.enabledGrade").first();
+        Locator update = form.locator("#quickentrySubmit");
+
+        assertThat(grade).isVisible();
+        page.waitForLoadState(LoadState.LOAD);
+        // The portal resets focus 50 ms after the item picker navigates.
+        page.waitForTimeout(100);
+        assertThat(update).isDisabled();
+        grade.pressSequentially("84");
+        assertThat(grade).hasValue("84");
+        assertThat(grade).isFocused();
+        assertThat(update).isEnabled();
+        update.click();
+        assertThat(page.getByText("Scores for item " + itemTitle + " have been updated in Quick Entry.")).isVisible();
+        assertThat(grade).hasValue("84");
     }
 
     @Test
