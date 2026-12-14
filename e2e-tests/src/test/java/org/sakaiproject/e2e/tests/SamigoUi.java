@@ -65,10 +65,7 @@ final class SamigoUi {
 
     /** Opens the tool on its landing page, which is the assessment list for staff and the student index otherwise. */
     void open(String siteUrl) {
-        page.navigate(siteUrl);
-        assertThat(page.locator("li.site-list-item.is-current-site").first())
-            .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
-        sakai.toolClick("Tests & Quizzes");
+        sakai.openTool(siteUrl, TOOL_ID);
         assertThat(page.locator("#authorIndexForm, #selectIndexForm").first())
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
     }

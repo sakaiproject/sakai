@@ -76,12 +76,12 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     void openCourse() {
         samigo = new SamigoUi(page, sakai);
         if (siteUrl == null) {
-            sakai.login(COURSE_OWNER);
+            sakai.loginForTool(COURSE_OWNER);
             siteUrl = sakai.createFreshCourse(COURSE_OWNER, List.of(SamigoUi.TOOL_ID));
         }
         // These tests switch accounts many times, so the instructor stays out of the course roster too.
         instructor = samigo.newMember(siteUrl, "samigo-feedback", "Instructor");
-        sakai.login(instructor.username());
+        sakai.loginForTool(instructor.username());
     }
 
     @AfterEach
@@ -111,7 +111,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             Page studentPage = studentContext.newPage();
             SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
             SamigoUi studentSamigo = new SamigoUi(studentPage, studentSakai);
-            studentSakai.login(student.username());
+            studentSakai.loginForTool(student.username());
             takeQuiz(studentSamigo, title, false, true);
             String studentListUrl = studentPage.url();
 
@@ -273,7 +273,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         String title = quiz("Quiz Settings 5");
         publish(title, IMMEDIATE, true);
         try (TestUser student = newStudent()) {
-            sakai.login(student.username());
+            sakai.loginForTool(student.username());
             samigo.open(siteUrl);
             samigo.begin(title);
             Locator showFeedback = page.locator("[id='takeAssessmentForm:assessmentDeliveryHeading:showFeedback']");
@@ -356,7 +356,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     }
 
     private void openPublishedSettings(String title) {
-        sakai.login(instructor.username());
+        sakai.loginForTool(instructor.username());
         samigo.open(siteUrl);
         samigo.openPublishedSettings(title);
     }
@@ -393,13 +393,13 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     }
 
     private void studentList(TestUser student) {
-        sakai.login(student.username());
+        sakai.loginForTool(student.username());
         samigo.open(siteUrl);
     }
 
     /** Takes the quiz, answering each question right or wrong, submits it and returns to the list. */
     private void takeQuiz(TestUser student, String title, boolean mcRight, boolean tfRight) {
-        sakai.login(student.username());
+        sakai.loginForTool(student.username());
         takeQuiz(samigo, title, mcRight, tfRight);
     }
 

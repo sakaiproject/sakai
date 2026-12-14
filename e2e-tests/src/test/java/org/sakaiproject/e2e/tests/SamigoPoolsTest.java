@@ -59,7 +59,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @BeforeEach
     void openCourse() {
         samigo = new SamigoUi(page, sakai);
-        sakai.login(INSTRUCTOR);
+        sakai.loginForTool(INSTRUCTOR);
         if (siteUrl == null) {
             siteUrl = sakai.createFreshCourse(INSTRUCTOR, List.of(SamigoUi.TOOL_ID));
         }
@@ -86,7 +86,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     }
 
     private void importPool(TestUser owner, Path fixture) {
-        sakai.login(owner.username());
+        sakai.loginForTool(owner.username());
         samigo.openPools(siteUrl);
         samigo.importPool(fixture);
     }
@@ -297,7 +297,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             page.locator("[id='questionpoolshare:Submit']").click();
             assertThat(page.locator("[id='questionpool:add']")).isVisible();
 
-            sakai.login(colleague.username());
+            sakai.loginForTool(colleague.username());
             samigo.openPools(siteUrl);
             samigo.openPool(IMPORTED_POOL);
             page.locator("[id='editform:questionpool-questions:0:modify']").click();
@@ -305,7 +305,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             samigo.clickSubmit("Save");
             assertThat(page.locator("[id='editform:questionpool-questions']")).containsText("edited by a colleague");
 
-            sakai.login(owner.username());
+            sakai.loginForTool(owner.username());
             samigo.openPools(siteUrl);
             samigo.openPool(IMPORTED_POOL);
             assertThat(page.locator("[id='editform:questionpool-questions']")).containsText("edited by a colleague");
@@ -395,7 +395,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void questionsAddedByHandAreCountedAndCancelledOnesAreNot() {
         try (TestUser owner = newInstructor()) {
-            sakai.login(owner.username());
+            sakai.loginForTool(owner.username());
             samigo.openPools(siteUrl);
             samigo.addPool("Manual Questions");
             samigo.openPool("Manual Questions");
@@ -431,7 +431,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void transferredPoolMovesToTheNewOwnerUnlessCancelled() {
         try (TestUser owner = newInstructor(); TestUser colleague = newColleague()) {
-            sakai.login(owner.username());
+            sakai.loginForTool(owner.username());
             samigo.openPools(siteUrl);
             samigo.addPool("Manual Questions");
             page.locator("[id='questionpool:transfer']").click();
@@ -445,7 +445,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             assertThat(page.locator("[id='questionpool:add']")).isVisible();
             assertThat(page.locator("#questionpool")).not().containsText("Manual Questions");
 
-            sakai.login(colleague.username());
+            sakai.loginForTool(colleague.username());
             samigo.openPools(siteUrl);
             Locator row = poolList().locator("tr").filter(new Locator.FilterOptions().setHasText("Manual Questions")).first();
             assertThat(row).containsText("Colleague Test");

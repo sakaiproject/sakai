@@ -108,7 +108,11 @@ Shared helpers live in `src/test/java/org/sakaiproject/e2e/support`:
 
 - Add new `*Test.java` under `src/test/java/org/sakaiproject/e2e/tests`.
 - Extend `SakaiUiTestBase`.
-- Use `sakai.login(...)`, `sakai.createCourse(...)`, `sakai.toolClick(...)` instead of duplicating flow code.
+- For tool tests, use `sakai.loginForTool(username)` followed by the tool's `open(siteUrl)` helper
+  or `sakai.openTool(siteUrl, toolId)`. This skips Home and leaves the browser on a blank page.
+  Direct navigation resets the first matching placement. Assert the expected tool content after opening it.
+- Use `sakai.login(username)` when you need Home, and `sakai.toolClick(label)` when testing the site
+  menu or selecting a specific named placement. Use `sakai.createCourse(...)` for course fixtures.
 - Routine sites are copied from an empty wizard-created template using SakaiScript,
   retaining the demo roster and roles. Each process has its own templates and site cache.
 - Use `sakai.createSiteThroughUi(...)` when the site creation wizard is the flow under test.

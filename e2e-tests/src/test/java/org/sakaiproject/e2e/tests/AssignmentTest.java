@@ -75,9 +75,8 @@ class AssignmentTest extends SakaiUiTestBase {
     @Order(2)
     void canCreateLetterGradeAssignment() {
         String courseUrl = ensureCourseUrl();
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
 
         openAddAssignmentForm();
         page.locator("#new_assignment_title").fill("Letter Grades");
@@ -98,9 +97,8 @@ class AssignmentTest extends SakaiUiTestBase {
     @Order(3)
     void canCreatePointsAssignment() {
         String courseUrl = ensureCourseUrl();
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
 
         openAddAssignmentForm();
         page.locator("#new_assignment_title").fill(ASSIGN_TITLE);
@@ -138,8 +136,7 @@ class AssignmentTest extends SakaiUiTestBase {
         assertThat(page.locator("sakai-rubric .rubric-name")
                 .filter(new Locator.FilterOptions().setHasText(rubricTitle))).hasText(rubricTitle);
 
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         goToAssignmentsList();
         openAddAssignmentForm();
 
@@ -187,8 +184,7 @@ class AssignmentTest extends SakaiUiTestBase {
         assertThat(draftButton).hasAttribute("aria-disabled", "true");
         assertThat(draftButton).hasAttribute("title", "Unlink this rubric from all items before saving it as a draft.");
 
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         assertThat(page.locator("#assignments-list")).isVisible();
         editAssignment(rubricAssignmentTitle);
         assertThat(rubricSelector).hasValue(rubricId);
@@ -231,9 +227,8 @@ class AssignmentTest extends SakaiUiTestBase {
             String title = "Resubmission " + System.currentTimeMillis();
             String assignmentId = sakai.createAssignment(siteUrl, title);
             sakai.addMember(siteUrl, "student0012", "access");
-            sakai.login("student0012");
-            sakai.gotoPath(siteUrl);
-            sakai.toolClick("Assignments");
+            sakai.loginForTool("student0012");
+            sakai.openTool(siteUrl, AssignmentsUi.TOOL_ID);
             page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
             sakai.typeCkEditor("Assignment.view_submission_text", "<p>Work to resubmit.</p>");
             page.locator("#confirm").click();
@@ -242,8 +237,7 @@ class AssignmentTest extends SakaiUiTestBase {
             assertThat(page.locator("body")).containsText("Submission Confirmation");
             sakai.login(grader.username());
             sakai.setAssignmentGrader(true);
-            sakai.gotoPath(siteUrl);
-            sakai.toolClick("Assignments");
+            sakai.openTool(siteUrl, AssignmentsUi.TOOL_ID);
             Locator row = page.locator("tr").filter(new Locator.FilterOptions().setHasText(title));
             row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions()
                 .setName("Grade " + title).setExact(true)).click();
@@ -285,9 +279,8 @@ class AssignmentTest extends SakaiUiTestBase {
         String nonElectronicTitle = "Non-electronic Assignment " + System.currentTimeMillis();
         String courseUrl = ensureCourseUrl();
 
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         goToAssignmentsList();
 
         openAddAssignmentForm();
@@ -315,9 +308,8 @@ class AssignmentTest extends SakaiUiTestBase {
         String courseUrl = ensureCourseUrl();
         String title = "Single-file assignment " + sakai.randomId();
         sakai.addMemberToSite(courseUrl, "student0011", "Student");
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         goToAssignmentsList();
         openAddAssignmentForm();
         page.locator("#new_assignment_title").fill(title);
@@ -327,9 +319,8 @@ class AssignmentTest extends SakaiUiTestBase {
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Post").setExact(true)).click();
         assertThat(page.locator("#assignments-list")).isVisible();
 
-        sakai.login("student0011");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("student0011");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
         assertThat(page.locator("#attachmentspanel input[type=file]")).isVisible();
         page.getByLabel("Choose File:").setInputFiles(new FilePayload(
@@ -349,9 +340,8 @@ class AssignmentTest extends SakaiUiTestBase {
         String firstTitle = titlePrefix + "01";
         String lastTitle = titlePrefix + "21";
 
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
 
         for (int i = 1; i <= 21; i++) {
             sakai.createAssignment(courseUrl, titlePrefix + String.format("%02d", i));
@@ -413,9 +403,8 @@ class AssignmentTest extends SakaiUiTestBase {
         String taggedTitle = "Tagged assignment " + suffix;
         String otherTitle = "Other assignment " + suffix;
         String tagLabel = "Assignment tag " + suffix;
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         createSimpleAssignment(otherTitle);
 
         openAddAssignmentForm();
@@ -463,9 +452,8 @@ class AssignmentTest extends SakaiUiTestBase {
         String courseUrl = ensureCourseUrl();
         String title = "Preserved tags " + System.currentTimeMillis();
         String label = "Saved assignment tag " + System.currentTimeMillis();
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         openAddAssignmentForm();
         page.locator("#new_assignment_title").fill(title);
         Locator gradeAssignment = page.locator("#gradeAssignment").first();
@@ -529,9 +517,8 @@ class AssignmentTest extends SakaiUiTestBase {
     @Test
     void externalToolPickerDisplaysItsContent() {
         String courseUrl = ensureCourseUrl();
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         openAddAssignmentForm();
 
         page.locator("#subType").selectOption(new SelectOption().setLabel("External Tool (LTI)"));
@@ -575,9 +562,8 @@ class AssignmentTest extends SakaiUiTestBase {
     void deletedAssignmentHasNoActiveLessonsLink() {
         String courseUrl = ensureCourseUrl();
         String title = "Deleted lesson assignment " + System.currentTimeMillis();
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         createSimpleAssignment(title);
 
         sakai.toolClick("Lessons");
@@ -607,9 +593,8 @@ class AssignmentTest extends SakaiUiTestBase {
         String courseUrl = ensureCourseUrl();
         String title = "Literal tag " + System.currentTimeMillis();
         String label = "<img src=x onerror=alert(1)> & \"literal\"";
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         openAddAssignmentForm();
         page.locator("#new_assignment_title").fill(title);
         Locator gradeAssignment = page.locator("#gradeAssignment").first();
@@ -635,9 +620,8 @@ class AssignmentTest extends SakaiUiTestBase {
     void canSavePrivateNoteAfterDeletingAndReplacingIt(boolean existingAssignment) {
         String courseUrl = ensureCourseUrl();
         String title = "Replacement private note " + System.currentTimeMillis();
-        sakai.login("instructor1");
-        sakai.gotoPath(courseUrl);
-        sakai.toolClick("Assignments");
+        sakai.loginForTool("instructor1");
+        sakai.openTool(courseUrl, AssignmentsUi.TOOL_ID);
         openAddAssignmentForm();
         page.locator("#new_assignment_title").fill(title);
         page.locator("#gradeAssignment").uncheck();
@@ -809,16 +793,14 @@ class AssignmentTest extends SakaiUiTestBase {
         sakai.login("instructor1");
         String course = sakai.createFreshCourse("instructor1", List.of("sakai\\.assignment\\.grades", "sakai\\.gradebookng"));
         String title = "Gradebook association " + sakai.randomId();
-        sakai.gotoPath(course);
-        sakai.toolClick("Gradebook");
+        sakai.openTool(course, "sakai.gradebookng");
         page.locator(".navIntraTool a").filter(new Locator.FilterOptions().setHasText("Settings")).first().click();
         page.locator(".accordion button").filter(new Locator.FilterOptions().setHasText("Categories")).first().click();
         page.getByLabel("Categories only", new Page.GetByLabelOptions().setExact(true)).check();
         page.locator(".gb-category-row input[name$=name]").first().fill("Selected category");
         page.locator(".act button.active").first().click();
         assertThat(page.getByText("The settings were successfully updated", new Page.GetByTextOptions().setExact(true))).isVisible();
-        sakai.gotoPath(course);
-        sakai.toolClick("Gradebook");
+        sakai.openTool(course, "sakai.gradebookng");
         page.locator("button.gb-add-gradebook-item-button").click();
         Locator dialog = page.locator(".gb-modal-dialog:visible");
         dialog.locator("input[name$=title]").fill(title);
@@ -849,8 +831,7 @@ class AssignmentTest extends SakaiUiTestBase {
         assertTrue(assignments.get(0).getAsJsonObject().get("gradebookItemId").isJsonNull());
         String draftId = assignments.get(0).getAsJsonObject().get("id").getAsString();
         assertThat(page.locator("input[name=assignmentId]")).hasValue(draftId);
-        sakai.gotoPath(course);
-        sakai.toolClick("Assignments");
+        sakai.openTool(course, AssignmentsUi.TOOL_ID);
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Edit " + title).setExact(true)).click();
         assertThat(page.locator("#new_assignment_send_to_gradebook")).isChecked();
         assertThat(page.locator("#create-gradebook-item")).isChecked();
@@ -890,8 +871,7 @@ class AssignmentTest extends SakaiUiTestBase {
         String course = sakai.createFreshCourse("instructor1", List.of("sakai\\.assignment\\.grades", "sakai\\.gradebookng"));
         String original = "Original item " + sakai.randomId();
         String linked = "Linked assignment " + sakai.randomId();
-        sakai.gotoPath(course);
-        sakai.toolClick("Assignments");
+        sakai.openTool(course, AssignmentsUi.TOOL_ID);
 
         openPointAssignmentForGradebook(original, "100");
         LocalDateTime dueDate = LocalDateTime.parse(page.locator("#duedate input[type=datetime-local]").inputValue());

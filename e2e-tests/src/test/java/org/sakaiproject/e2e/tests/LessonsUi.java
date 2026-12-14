@@ -45,12 +45,7 @@ final class LessonsUi {
     }
 
     void open(String siteUrl) {
-        page.navigate(siteUrl);
-        // The site menu is drawn after the page loads, and toolClick only expands it if it is already there.
-        // Both can take longer than the default timeout while the server is busy, e.g. after a site import.
-        assertThat(page.locator("li.site-list-item.is-current-site").first())
-            .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
-        sakai.toolClick("Lessons");
+        sakai.openTool(siteUrl, "sakai.lessonbuildertool");
         assertThat(page.locator("#lessonsCurrentPageId"))
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
     }

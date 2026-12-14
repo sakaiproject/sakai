@@ -17,6 +17,7 @@ package org.sakaiproject.e2e.support;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIRequestContext;
@@ -97,27 +98,67 @@ public class SakaiHelper {
     }
 
     public void login(String username) {
-        String resolvedUsername = resolveUser(username);
-
-        // Cancel the previous page before replacing its authenticated session.
-        page.navigate("about:blank");
-        page.context().clearCookies();
-        APIResponse response = page.request().post(baseUrl + "/portal/xlogin", RequestOptions.create()
-            .setTimeout(15_000).setForm(FormData.create()
-                .set("eid", resolvedUsername).set("pw", passwordFor(resolvedUsername))));
-        try {
-            if (!response.ok()) {
-                throw new IllegalStateException("Unable to log in as " + resolvedUsername + ": HTTP " + response.status());
-            }
-        } finally {
-            response.dispose();
-        }
+        authenticate(username, true);
         gotoPath("/portal/");
         assertThat(page.locator("#sakai-account-panel")).hasCount(1);
 
         dismissTutorial();
         setTutorialFlags();
         assertThat(page.locator("body")).isVisible();
+    }
+
+    /** Skip Home when the next step opens and checks a protected tool. */
+    public void loginForTool(String username) {
+        if (page.url().startsWith(baseUrl + "/")) {
+            // Clear the previous user's storage before leaving the Sakai origin.
+            setTutorialFlags();
+        }
+        authenticate(username, false);
+    }
+
+    private void authenticate(String username, boolean followRedirects) {
+        String resolvedUsername = resolveUser(username);
+
+        // Cancel the previous page before replacing its authenticated session.
+        page.navigate("about:blank");
+        page.context().clearCookies();
+        RequestOptions options = RequestOptions.create().setTimeout(15_000).setForm(FormData.create()
+            .set("eid", resolvedUsername).set("pw", passwordFor(resolvedUsername)));
+        if (!followRedirects) {
+            options.setMaxRedirects(0);
+        }
+        APIResponse response = page.request().post(baseUrl + "/portal/xlogin", options);
+        try {
+            if (followRedirects ? !response.ok() : response.status() != 302) {
+                throw new IllegalStateException("Unable to log in as " + resolvedUsername + ": HTTP " + response.status());
+            }
+        } finally {
+            response.dispose();
+        }
+    }
+
+    /** Open the first placement of a fixture tool on its landing page, using the current user's permissions. */
+    public void openTool(String siteUrl, String toolId) {
+        String siteId = siteIdFromUrl(siteUrl);
+        String registration = normalizeToolId(toolId);
+        APIResponse pages = page.request().get("/direct/site/" + siteId + "/pages.json");
+        try {
+            if (!pages.ok()) {
+                throw new IllegalStateException("Cannot list pages for " + siteId + ": HTTP " + pages.status());
+            }
+            for (JsonElement sitePage : JsonParser.parseString(pages.text()).getAsJsonArray()) {
+                for (JsonElement element : sitePage.getAsJsonObject().getAsJsonArray("tools")) {
+                    JsonObject tool = element.getAsJsonObject();
+                    if (registration.equals(tool.get("toolId").getAsString())) {
+                        gotoPath("/portal/site/" + siteId + "/tool-reset/" + tool.get("placementId").getAsString());
+                        return;
+                    }
+                }
+            }
+        } finally {
+            pages.dispose();
+        }
+        throw new IllegalStateException("No placement of " + registration + " in " + siteId);
     }
 
     /** Saves the signed-in user's timezone through Preferences and reloads their session. */

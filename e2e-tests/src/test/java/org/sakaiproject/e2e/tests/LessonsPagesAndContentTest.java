@@ -41,7 +41,7 @@ class LessonsPagesAndContentTest extends SakaiUiTestBase {
     @BeforeEach
     void openCourse() {
         lessons = new LessonsUi(page, sakai);
-        sakai.login(INSTRUCTOR);
+        sakai.loginForTool(INSTRUCTOR);
         if (siteUrl == null) {
             siteUrl = sakai.createFreshCourse(INSTRUCTOR, TOOLS);
         }
@@ -217,7 +217,7 @@ class LessonsPagesAndContentTest extends SakaiUiTestBase {
         lessons.addText("<p>Visible to students</p>");
 
         try (TestUser student = newStudent("lessons-student-view")) {
-            sakai.login(student.username());
+            sakai.loginForTool(student.username());
             page.navigate(siteUrl);
             sakai.toolClick(title);
 
@@ -236,7 +236,7 @@ class LessonsPagesAndContentTest extends SakaiUiTestBase {
         lessons.addChecklist("Weekly checklist", "Read the notes", "Do the exercise");
 
         try (TestUser student = newStudent("lessons-checklist")) {
-            sakai.login(student.username());
+            sakai.loginForTool(student.username());
             page.navigate(siteUrl);
             sakai.toolClick(title);
             Locator boxes = lessons.item("Weekly checklist").locator("input[type=checkbox].checklist-checkbox");
@@ -260,18 +260,18 @@ class LessonsPagesAndContentTest extends SakaiUiTestBase {
             lessons.studentCanUpdate().check();
             lessons.savePermissions();
 
-            sakai.login(student.username());
+            sakai.loginForTool(student.username());
             lessons.open(permissionsSite);
             assertThat(page.locator("#addcontent")).isVisible();
 
-            sakai.login(INSTRUCTOR);
+            sakai.loginForTool(INSTRUCTOR);
             lessons.open(permissionsSite);
             lessons.openPermissions();
             assertThat(lessons.studentCanUpdate()).isChecked();
             lessons.studentCanUpdate().uncheck();
             lessons.savePermissions();
 
-            sakai.login(student.username());
+            sakai.loginForTool(student.username());
             lessons.open(permissionsSite);
             assertThat(page.locator("#addcontent")).not().isVisible();
         }
