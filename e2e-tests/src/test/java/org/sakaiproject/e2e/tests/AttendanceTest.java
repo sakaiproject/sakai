@@ -83,6 +83,46 @@ class AttendanceTest extends SakaiUiTestBase {
     }
 
     @Test
+    void printsSheetsFromOverviewAndEvent() throws Exception {
+        openAttendance();
+        String name = "Print" + sakai.randomId();
+        createEvent(name);
+        Locator row = eventRow(name);
+        Locator actions = row.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Actions"));
+        Locator printLink = row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Print").setExact(true));
+        Locator dialog = page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Print Sign-In or Attendance Sheet"));
+        Locator print = dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Print").setExact(true));
+
+        actions.click();
+        printLink.click();
+        assertThat(dialog).containsText(name);
+        assertThat(dialog.getByLabel("Group")).isFocused();
+        assertThat(dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName("Sign-In Sheet"))).isChecked();
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
+        assertThat(actions).isFocused();
+
+        actions.click();
+        printLink.click();
+        assertThat(dialog.getByLabel("Group")).isFocused();
+        assertSheetDownload(print, name + "-signin.pdf");
+        assertThat(dialog).isHidden();
+
+        row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName(name)).click();
+        page.locator("#event-buttons").getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Print").setExact(true)).click();
+        dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName("Attendance Sheet")).check();
+        assertSheetDownload(print, name + "-attendance.pdf");
+        assertThat(dialog).isHidden();
+    }
+
+    private void assertSheetDownload(Locator print, String filename) throws Exception {
+        Download download = page.waitForDownload(print::click);
+        org.junit.jupiter.api.Assertions.assertEquals(filename, download.suggestedFilename());
+        try (InputStream input = download.createReadStream()) {
+            org.junit.jupiter.api.Assertions.assertEquals("%PDF-", new String(input.readNBytes(5), StandardCharsets.US_ASCII));
+        }
+    }
+
+    @Test
     void savesAttendanceAndShowsStudentsReadOnlyRecords() {
         String siteUrl = openAttendance();
         String name = "Attendance status " + sakai.randomId();

@@ -33,12 +33,15 @@ import org.apache.wicket.model.CompoundPropertyModel;
 import org.apache.wicket.model.Model;
 import org.apache.wicket.model.ResourceModel;
 import org.apache.wicket.spring.injection.annot.SpringBean;
+import org.danekja.java.util.function.serializable.SerializableFunction;
 import org.sakaiproject.attendance.api.AttendanceGradebookProvider;
 import org.sakaiproject.attendance.logic.AttendanceLogic;
 import org.sakaiproject.attendance.logic.SakaiProxy;
 import org.sakaiproject.attendance.model.AttendanceEvent;
 import org.sakaiproject.attendance.model.Status;
+import org.sakaiproject.attendance.tool.panels.BasePanel;
 import org.sakaiproject.attendance.tool.panels.EventInputPanel;
+import org.sakaiproject.attendance.tool.panels.PrintPanel;
 import org.sakaiproject.attendance.tool.util.AttendanceFeedbackPanel;
 import org.sakaiproject.component.cover.ServerConfigurationService;
 
@@ -164,7 +167,7 @@ public class BasePage extends WebPage implements IHeaderContributor {
 			getSession().error((new ResourceModel("attendance.site.syncing.error")).getObject());
 		}
 
-		add(new WebMarkupContainer("editItem").setOutputMarkupId(true));
+		add(new WebMarkupContainer("itemPanel").setOutputMarkupId(true));
 		getSession().setLocale(sakaiProxy.getLocale());
     }
 	
@@ -222,21 +225,30 @@ public class BasePage extends WebPage implements IHeaderContributor {
 		}
 	}
 
-	protected AjaxLink<?> getAddEditWindowAjaxLink(final AttendanceEvent obj, final String id) {
+	protected AjaxLink<Void> editItemLink(String id, AttendanceEvent event) {
+		return itemModalLink(id, panelId -> new EventInputPanel(panelId, new CompoundPropertyModel<>(event)));
+	}
+
+	protected AjaxLink<Void> printItemLink(AttendanceEvent event) {
+		return itemModalLink("print-link", panelId -> new PrintPanel(panelId, Model.of(event)));
+	}
+
+	private AjaxLink<Void> itemModalLink(String id, SerializableFunction<String, BasePanel> createPanel) {
 		return new AjaxLink<Void>(id) {
 			private static final long serialVersionUID = 1L;
 
 			public void onClick(AjaxRequestTarget target) {
-				EventInputPanel panel = new EventInputPanel("editItem", new CompoundPropertyModel<>(obj));
+				BasePanel panel = createPanel.apply("itemPanel");
 				panel.setOutputMarkupId(true);
 				BasePage.this.addOrReplace(panel);
 				target.add(panel);
 				target.appendJavaScript("""
 					{
-						const modal = document.getElementById('attendance-edit-modal');
-						const edit = document.getElementById('%s');
-						const trigger = edit.closest('.btn-group')?.querySelector('[data-bs-toggle="dropdown"]') ?? edit;
-						modal.addEventListener('shown.bs.modal', () => modal.querySelector('#name').focus(), { once: true });
+						const modal = document.getElementById('attendance-item-modal');
+						const link = document.getElementById('%s');
+						const trigger = link.closest('.btn-group')?.querySelector('[data-bs-toggle="dropdown"]') ?? link;
+						const field = modal.querySelector('.modal-body .form-control, .modal-body .form-select');
+						modal.addEventListener('shown.bs.modal', () => field.focus(), { once: true });
 						modal.addEventListener('hidden.bs.modal', () => trigger.focus(), { once: true });
 						bootstrap.Modal.getOrCreateInstance(modal).show();
 					}

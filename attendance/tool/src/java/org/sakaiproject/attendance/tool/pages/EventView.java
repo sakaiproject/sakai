@@ -19,12 +19,10 @@ package org.sakaiproject.attendance.tool.pages;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.wicket.AttributeModifier;
 import org.apache.wicket.Component;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.ajax.form.AjaxFormSubmitBehavior;
 import org.apache.wicket.extensions.ajax.markup.html.AjaxLazyLoadPanel;
-import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.form.DropDownChoice;
 import org.apache.wicket.markup.html.form.EnumChoiceRenderer;
@@ -47,7 +45,6 @@ import org.sakaiproject.attendance.tool.dataproviders.AttendanceRecordProvider;
 import org.sakaiproject.attendance.tool.dataproviders.AttendanceStatusProvider;
 import org.sakaiproject.attendance.tool.models.ProfileImage;
 import org.sakaiproject.attendance.tool.panels.AttendanceRecordFormDataPanel;
-import org.sakaiproject.attendance.tool.panels.PrintPanel;
 import org.sakaiproject.attendance.tool.panels.StatisticsPanel;
 
 import java.time.Instant;
@@ -79,8 +76,6 @@ public class EventView extends BasePage {
 
     private                 String                  selectedGroup;
 
-                            PrintPanel              printPanel;
-                            WebMarkupContainer      printContainer;
                             AttendanceStatusProvider attendanceStatusProvider;
 
     public EventView(Long id, String fromPage) {
@@ -171,17 +166,6 @@ public class EventView extends BasePage {
             }
         });
         add(setAllForm);
-
-        this.printContainer = new WebMarkupContainer("print-container");
-        printContainer.setOutputMarkupId(true);
-
-        this.printPanel = new PrintPanel("print-panel", new Model<>(attendanceEvent));
-
-        printContainer.add(printPanel);
-
-        printContainer.add(AttributeModifier.append("class", "printHidden"));
-
-        add(printContainer);
     }
 
     private void createStatsTable() {
@@ -196,7 +180,8 @@ public class EventView extends BasePage {
     }
 
     private void createHeader() {
-        add(getAddEditWindowAjaxLink(attendanceEvent, "edit-link"));
+        add(editItemLink("edit-link", attendanceEvent));
+        add(printItemLink(attendanceEvent));
     }
 
     private void createTable() {

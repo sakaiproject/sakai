@@ -103,7 +103,7 @@ img.overviewInfo:hover + div.overviewInfo {
     box-shadow: 0 8px 6px -6px black;
 }
 
-div.overviewInfo, div.statisticsInfo, .printHidden {
+div.overviewInfo, div.statisticsInfo {
     display: none;
 }
 
@@ -229,7 +229,7 @@ th.overviewStatusCol, th.takeAttendanceStatusCol {
     background-color: #e0f7e0 !important;
 }
 
-td.itemListRemoveCol, td.overviewPrintCol, p.printAction {
+td.itemListRemoveCol, td.overviewPrintCol {
     text-align: center;
 }
 
@@ -392,58 +392,16 @@ p.setAll {
     z-index: 40;
 }
 
-div.printContainer {
-    position: fixed;
-    min-width: 300px;
-    padding: .5em 1em;
-    background: #fff;
-    border: 1px solid #004b8d;
-    line-height: 1.5em;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    -ms-transform: translate(-50%, -50%);
-    -webkit-transform: translate(-50%, -50%);
-    font-weight: normal;
-    -webkit-box-shadow: 0 8px 6px -6px black;
-    -moz-box-shadow: 0 8px 6px -6px black;
-    box-shadow: 0 8px 6px -6px black;
-    z-index: 999;
-    background-color: var(--sakai-background-color-3);
-}
-
-.printTable td {
-    vertical-align: top;
-    padding:.5em;
-}
-
-.printTable td:nth-child(odd) {
-    font-weight: bold;
-    text-align: right;
-    color: var(--sakai-text-color-1);
-}
-
-h2.printHeader {
-    margin: .5em 0;
-    padding: 0;
-}
-
-div.printMask:hover, .printImage:hover {
-    cursor: pointer;
-    margin-right: .5em;
-    /*margin-left: 2em;*/
-}
-
 .commentToggle:hover, .div-table-col input:hover {
     cursor: pointer;
 }
 
-span.cancelPrint, span.cancelAddComment {
+span.cancelAddComment {
     color: var(--link-color);
     padding-left: .5em;
 }
 
-span.cancelPrint:hover, span.cancelAddComment:hover {
+span.cancelAddComment:hover {
     text-decoration: underline;
     cursor: pointer;
 }
@@ -609,10 +567,6 @@ form.gradeSettingsForm {
 #rulesHowLink {
     display:block;
     margin-top: 1em;
-}
-
-.printVisible {
-    display: block;
 }
 
 span.status-group-container {
