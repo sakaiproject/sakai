@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.KeyboardModifier;
 import com.microsoft.playwright.options.LoadState;
@@ -74,6 +75,33 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
         assertThat(secondCell).hasClass(SAVE_SUCCESS);
         assertThat(firstCell).hasClass(RANGE_SELECTED);
         assertThat(firstCell).isFocused();
+    }
+
+    @Test
+    void savingFirstScoreKeepsNextEditorOpen() {
+        Locator first = assignmentCells(openGradebookWithNewItem("First score")).first();
+        Locator second = assignmentCells(addGradebookItem("Next score")).first();
+        // Deliver the first save response halfway through typing the second score.
+        page.route("**/*setScore*", route -> {
+            Route.FulfillOptions response = new Route.FulfillOptions().setResponse(route.fetch());
+            page.keyboard().type("8");
+            assertThat(editorIn(second)).hasValue("8");
+            route.fulfill(response);
+        }, new Page.RouteOptions().setTimes(1));
+
+        startEditing(first);
+        page.keyboard().type("71");
+        page.keyboard().press("Tab");
+
+        assertThat(page.locator(".gb-live-feedback")).hasText("All changes saved.");
+        assertThat(editorIn(second)).hasValue("8");
+        assertThat(editorIn(second)).isFocused();
+        page.keyboard().type("2");
+        page.keyboard().press("Shift+Tab");
+        assertThat(second).hasClass(SAVE_SUCCESS);
+        page.reload();
+        assertThat(first.locator(".gb-value")).hasText("71");
+        assertThat(second.locator(".gb-value")).hasText("82");
     }
 
     @Test

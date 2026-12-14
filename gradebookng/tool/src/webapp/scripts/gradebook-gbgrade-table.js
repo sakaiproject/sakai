@@ -914,11 +914,6 @@ GbGradeTable.renderTable = function (elementId, tableData) {
           e.stopPropagation();
           success(input.value);
           GbGradeTable.selectCellBelow(cell);
-        } else if (e.key === "Tab") {
-          // Commit before Tabulator handles Tab or Shift+Tab using the selected range.
-          if (success(input.value)) {
-            cell.getElement().focus();
-          }
         } else if (e.key === "Escape") {
           cancel();
         }
@@ -950,6 +945,8 @@ GbGradeTable.renderTable = function (elementId, tableData) {
     resizable: allowColumnResizing,
     editTriggerEvent:"click",
     selectableRange:1,
+    selectableRangeBlurEditOnNavigate: true,
+    selectableRangeCommitEditOnNavigate: true,
     selectableRangeColumns:true,
     selectableRangeClearCells:true,
 
@@ -1874,6 +1871,20 @@ GbGradeTable.redrawCell = function(rowIndex, colIndex) {
 
 // Tabulator replaces the cells when reformatting a row, including the one reached by Tab.
 GbGradeTable.reformatRow = function(row) {
+  const editingCell = row.getElement().querySelector(".tabulator-cell.tabulator-editing");
+  if (editingCell) {
+    // Tabulator removes the editor on both commit and cancel. Refresh save feedback then.
+    if (!editingCell.pendingReformat) {
+      editingCell.pendingReformat = new MutationObserver(() => {
+        editingCell.pendingReformat.disconnect();
+        delete editingCell.pendingReformat;
+        GbGradeTable.reformatRow(row);
+      });
+      editingCell.pendingReformat.observe(editingCell, { childList: true });
+    }
+    return;
+  }
+
   const focused = document.activeElement;
   const field = focused?.parentElement === row.getElement() ? focused.getAttribute("tabulator-field") : null;
 
