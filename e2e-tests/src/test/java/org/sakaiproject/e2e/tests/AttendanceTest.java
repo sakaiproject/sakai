@@ -256,6 +256,50 @@ class AttendanceTest extends SakaiUiTestBase {
     }
 
     @Test
+    void validatesGradingRulesBeforeSaving() {
+        openAttendance();
+        page.locator(".navIntraTool").getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Grading")).click();
+        sakai.waitForPortalFocus();
+        Locator maximum = page.locator("#maximumGrade");
+        maximum.fill("100");
+        assertThat(page.locator("#multiply-grading")).isVisible();
+        maximum.blur();
+        assertThat(page.locator("#feedbackSpan")).containsText("Successfully saved grading settings");
+        page.locator("#multiply-grading").check();
+
+        Locator form = page.locator(".addRuleForm");
+        Locator addRule = form.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Add Rule"));
+        Locator points = form.getByLabel("Points");
+        assertThat(addRule).isDisabled();
+        form.getByLabel("Status").selectOption("PRESENT");
+        assertThat(addRule).isDisabled();
+        points.fill("   ");
+        assertThat(addRule).isDisabled();
+        points.fill("");
+        // Bypass the disabled button to exercise Wicket validation.
+        addRule.evaluate("button => { button.disabled = false; button.click(); }");
+        assertThat(page.locator(".addRulesContainer")).containsText("Points is required");
+        assertThat(page.locator(".rulesList li")).hasCount(0);
+        points.fill("5");
+        addRule.click();
+        assertThat(page.locator(".rulesList li")).hasCount(1);
+        page.reload();
+        assertThat(page.locator(".rulesList li")).hasCount(1);
+
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Settings")).click();
+        assertThat(page.locator("#feedbackSpan")).containsText("Successfully saved grading settings");
+        page.locator("#add-grading").check();
+        form.getByLabel("From").fill("1");
+        form.getByLabel("Status").selectOption("LATE");
+        points.fill("");
+        assertThat(addRule).isDisabled();
+        points.fill("0");
+        assertThat(addRule).isEnabled();
+        form.getByLabel("From").fill("");
+        assertThat(addRule).isDisabled();
+    }
+
+    @Test
     void informationPopupsFitNarrowViewport() throws Exception {
         page.setViewportSize(320, 640);
         String css = Files.readString(java.nio.file.Path.of("../attendance/tool/src/webapp/css/attendance.css"));
