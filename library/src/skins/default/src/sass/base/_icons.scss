@@ -6,6 +6,11 @@
 $fa-font-path: "./fonts";
 @import "../font-awesome/scss/font-awesome.scss";
 
+// Share the icon font without extending every tool rule that targets .fa.
+%sakai-fa-icon {
+  @include fa-icon();
+}
+
 /*
  * Mixin sakai-icons
  * This mixin should never be called directly as its only use is to output css for icons.

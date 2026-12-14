@@ -25,7 +25,7 @@
 #selectQuickLink {
   /* Re-use the Sites pop styles. */
   @extend #selectSite;
-  @extend ul, .favoriteSiteList !optional;
+  @extend .favoriteSiteList !optional;
 }
 
 #quickLinks{

@@ -78,7 +78,7 @@
 	// display an icon indicating banner type on the left of the text
 	&:before {
 		content: '';
-		@extend .fa;
+		@extend %sakai-fa-icon;
 		@extend .fa-fw;		// fixed width icons
 		@extend #{$icon};	// icon passed in through mixin's parameter
 		position: absolute;
@@ -105,7 +105,7 @@
 		
 		&:before {
 			content: '';
-			@extend .fa;
+			@extend %sakai-fa-icon;
 			@extend .fa-fw;	// fixed width icons
 			@extend .fa-close;
 		}
@@ -141,7 +141,7 @@
 	// display an icon indicating banner type on the left of the text
 	&:before {
 		content: '';
-		@extend .fa;
+		@extend %sakai-fa-icon;
 		@extend .fa-fw;		// fixed width icons
 		@extend #{$icon};	// icon passed in through mixin's parameter
 		top: calc(50% - 7px); 	// half the height of the icon
@@ -167,7 +167,7 @@
 
 		&:before {
 			content: '';
-			@extend .fa;
+			@extend %sakai-fa-icon;
 			@extend .fa-fw;	// fixed width icons
 			@extend .fa-close;
 		}
