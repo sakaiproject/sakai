@@ -32,6 +32,7 @@ import org.sakaiproject.entity.api.Entity;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.Reference;
 import org.sakaiproject.entity.api.ResourceProperties;
+import org.sakaiproject.exception.PermissionException;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -56,6 +57,8 @@ public class AssignmentEntity implements Entity {
                 assignment = assignmentService.getAssignment(assignmentId);
                 this.assignmentId = assignmentId;
                 reference = entityManager.newReference(AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference());
+            } catch (PermissionException e) {
+                log.debug("No permission to read assignment {}", assignmentId);
             } catch (Exception e) {
                 log.warn("Could not initialize entity with assignment id {}", assignmentId, e);
             }
