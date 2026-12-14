@@ -53,10 +53,10 @@
 							<wicket:message key="attendance.overview.header.event.actions" />
 							<span class="caret"></span>
 						</button>
-						<ul class="dropdown-menu row actions-dropdown">
-							<li><a wicket:id="event-edit-link"><wicket:message key="attendance.overview.header.event.edit" /></a></li>
-							<li><a wicket:id="print-link"><wicket:message key="attendance.overview.header.print" /></a></li>
-							<li><a wicket:id="delete-link"><wicket:message key="attendance.delete" /></a></li>
+						<ul class="dropdown-menu actions-dropdown">
+							<li><a class="dropdown-item" wicket:id="event-edit-link"><wicket:message key="attendance.overview.header.event.edit" /></a></li>
+							<li><a class="dropdown-item" wicket:id="print-link"><wicket:message key="attendance.overview.header.print" /></a></li>
+							<li><a class="dropdown-item" wicket:id="delete-link"><wicket:message key="attendance.delete" /></a></li>
 						</ul>
 					</span>
 				</td>
@@ -73,12 +73,6 @@
 		</tbody>
 	</table>
 	</div>
-	<div id="printContainer" class="printContainer" wicket:id="print-container">
-		<span wicket:id="print-panel"/>
-	</div>
-
-	<div id="printMask" class="printMask" style="display:none;"></div>
-
 	<script type="text/javascript" src="javascript/jquery.metadata.js"></script>
 	<script type="text/javascript">
 		$(document).ready(function(){
@@ -92,7 +86,6 @@
 			});
 		})
 	</script>
-	<script type="text/javascript" src="javascript/print.js"></script>
 
 </wicket:extend>
 </body>

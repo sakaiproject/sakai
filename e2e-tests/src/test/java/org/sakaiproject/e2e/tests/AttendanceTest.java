@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.BoundingBox;
 import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.options.SelectOption;
 import java.util.List;
@@ -44,11 +45,27 @@ class AttendanceTest extends SakaiUiTestBase {
         Locator row = eventRow(name);
         assertThat(row).isVisible();
 
-        row.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Actions")).click();
-        row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Edit").setExact(true)).click();
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Edit Attendance Item"))).isVisible();
-        page.locator("input#name").fill(name + " updated");
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Changes").setExact(true)).click();
+        Locator actions = row.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Actions"));
+        Locator edit = row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Edit").setExact(true));
+        Locator modal = page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Edit Attendance Item"));
+        Locator itemName = modal.getByLabel("Attendance Item Name");
+        actions.click();
+        clickActionEdge(row, "Edit");
+        assertThat(itemName).isFocused();
+        itemName.fill("Discard this edit");
+        page.keyboard().press("Escape");
+        assertThat(actions).isFocused();
+
+        actions.click();
+        edit.click();
+        assertThat(itemName).hasValue(name);
+        assertThat(itemName).isFocused();
+        Locator save = modal.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save Changes"));
+        itemName.fill("");
+        save.click();
+        assertThat(modal.getByRole(AriaRole.ALERT)).containsText("required");
+        itemName.fill(name + " updated");
+        save.click();
         Locator updated = eventRow(name + " updated");
         assertThat(updated).isVisible();
         page.reload();
@@ -56,7 +73,7 @@ class AttendanceTest extends SakaiUiTestBase {
 
         updated.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Actions")).click();
         page.onceDialog(dialog -> dialog.accept());
-        updated.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Delete").setExact(true)).click();
+        clickActionEdge(updated, "Delete");
         assertThat(page.locator("#feedbackSpan")).containsText(name + " updated deleted successfully.");
         assertThat(page.locator("#overviewTable")).isVisible();
         assertThat(updated).hasCount(0);
@@ -64,6 +81,46 @@ class AttendanceTest extends SakaiUiTestBase {
         sakai.toolClick("Attendance");
         assertThat(page.locator("#overviewTable")).isVisible();
         assertThat(eventRow(name + " updated")).hasCount(0);
+    }
+
+    @Test
+    void printsSheetsFromOverviewAndEvent() throws Exception {
+        openAttendance();
+        String name = "Print" + sakai.randomId();
+        createEvent(name);
+        Locator row = eventRow(name);
+        Locator actions = row.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Actions"));
+        Locator printLink = row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Print").setExact(true));
+        Locator dialog = page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Print Sign-In or Attendance Sheet"));
+        Locator print = dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Print").setExact(true));
+
+        actions.click();
+        clickActionEdge(row, "Print");
+        assertThat(dialog).containsText(name);
+        assertThat(dialog.getByLabel("Group")).isFocused();
+        assertThat(dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName("Sign-In Sheet"))).isChecked();
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
+        assertThat(actions).isFocused();
+
+        actions.click();
+        printLink.click();
+        assertThat(dialog.getByLabel("Group")).isFocused();
+        assertSheetDownload(print, name + "-signin.pdf");
+        assertThat(dialog).isHidden();
+
+        row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName(name)).click();
+        page.locator("#event-buttons").getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Print").setExact(true)).click();
+        dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName("Attendance Sheet")).check();
+        assertSheetDownload(print, name + "-attendance.pdf");
+        assertThat(dialog).isHidden();
+    }
+
+    private void assertSheetDownload(Locator print, String filename) throws Exception {
+        Download download = page.waitForDownload(print::click);
+        org.junit.jupiter.api.Assertions.assertEquals(filename, download.suggestedFilename());
+        try (InputStream input = download.createReadStream()) {
+            org.junit.jupiter.api.Assertions.assertEquals("%PDF-", new String(input.readNBytes(5), StandardCharsets.US_ASCII));
+        }
     }
 
     @Test
@@ -227,6 +284,13 @@ class AttendanceTest extends SakaiUiTestBase {
         page.locator("input#startDateTime").fill("2026-10-22T10:00");
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create").setExact(true)).click();
         assertThat(eventRow(name)).isVisible();
+    }
+
+    private void clickActionEdge(Locator row, String action) {
+        Locator item = row.locator(".dropdown-menu > li").filter(new Locator.FilterOptions().setHasText(action));
+        assertThat(item).isVisible();
+        BoundingBox bounds = item.boundingBox();
+        item.click(new Locator.ClickOptions().setPosition(bounds.width - 5, bounds.height / 2));
     }
 
     private Locator eventRow(String name) {

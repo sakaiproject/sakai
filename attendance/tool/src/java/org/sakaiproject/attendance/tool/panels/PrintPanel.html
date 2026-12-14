@@ -18,63 +18,40 @@
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:wicket="http://wicket.apache.org">
 <body>
 <wicket:panel>
-    <form wicket:id="print-form">
-
-        <h2 class="printHeader"><wicket:message key="attendance.print.header" /></h2>
-
-        <table class="printTable">
-            <tbody>
-            <tr>
-                <td>
-                    <wicket:message key="attendance.print.item.name" />
-                </td>
-                <td>
-                    <span wicket:id="event-name"/>
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    <wicket:message key="attendance.print.item.date" />
-                </td>
-                <td>
-                    <span wicket:id="event-date"/>
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    <wicket:message key="attendance.print.group" />
-                </td>
-                <td>
-                    <select wicket:id="group-choice" />
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    <wicket:message key="attendance.print.format" />
-                </td>
-                <td>
-                    <span wicket:id="print-format" />
-                </td>
-            </tr>
-            </tbody>
-        </table>
-
-        <p class="printAction">
-            <input type="submit" wicket:id="print"  wicket:message="value:attendance.overview.header.print" class="printButton">
-            <span id="cancelPrint" class="cancelPrint"><wicket:message key="attendance.print.cancel" /></span>
-        </p>
-        <script type="text/javascript">
-            $("#cancelPrint").on("click", function(){
-                $("#printContainer").slideUp("fast");
-                $("#printMask").hide();
-            });
-            $(".printButton").on("click", function(){
-                $("#printContainer").hide();
-                $("#printMask").hide();
-                return true;
-            });
-        </script>
-
+    <form wicket:id="print-form" class="modal-content mb-0">
+        <div class="modal-header">
+            <h2 class="modal-title fs-5" id="attendance-dialog-title"><wicket:message key="attendance.print.header" /></h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" wicket:message="aria-label:attendance.event.link.close"></button>
+        </div>
+        <div class="modal-body">
+            <dl class="row mb-3">
+                <dt class="col-sm-4"><wicket:message key="attendance.print.item.name" /></dt>
+                <dd class="col-sm-8 text-break" wicket:id="event-name"></dd>
+                <wicket:enclosure child="event-date">
+                    <dt class="col-sm-4"><wicket:message key="attendance.print.item.date" /></dt>
+                    <dd class="col-sm-8" wicket:id="event-date"></dd>
+                </wicket:enclosure>
+            </dl>
+            <div class="mb-3">
+                <label wicket:for="group-choice" class="form-label"><wicket:message key="attendance.print.group" /></label>
+                <select wicket:id="group-choice" class="form-select"></select>
+            </div>
+            <fieldset wicket:id="print-format">
+                <legend class="form-label fs-6"><wicket:message key="attendance.print.format" /></legend>
+                <label class="form-check form-check-inline">
+                    <input type="radio" class="form-check-input" wicket:id="sign-in" />
+                    <wicket:message key="attendance.overview.sign.in.sheet" />
+                </label>
+                <label class="form-check form-check-inline">
+                    <input type="radio" class="form-check-input" wicket:id="attendance" />
+                    <wicket:message key="attendance.overview.attendance.sheet" />
+                </label>
+            </fieldset>
+        </div>
+        <div class="modal-footer">
+            <button type="submit" class="btn btn-primary" data-bs-dismiss="modal"><wicket:message key="attendance.overview.header.print" /></button>
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><wicket:message key="attendance.print.cancel" /></button>
+        </div>
     </form>
 </wicket:panel>
 </body>

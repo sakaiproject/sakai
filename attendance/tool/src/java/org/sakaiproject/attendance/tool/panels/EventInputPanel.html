@@ -18,33 +18,27 @@
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:wicket="http://wicket.apache.org">
 <body>
 <wicket:panel>
-    <h2 wicket:id="dialog-title" id="attendance-dialog-title"></h2>
-    <form wicket:id="event" class="form-horizontal">
-        <div wicket:id="addEditItemFeedback"></div>
-
-        <div class="form-group">
-            <label wicket:for="name" class="col-xs-4 control-label">
-                <wicket:message key="attendance.add.label.name" />
-            </label><span class="addEditReq">*</span>
-            <div class="col-sm-7">
-                <input type="text" wicket:id="name" id="name" maxlength="200" class="form-control"/>
-            </div>
+    <form wicket:id="event" class="modal-content mb-0">
+        <div class="modal-header">
+            <h2 class="modal-title fs-5" id="attendance-dialog-title"><wicket:message key="attendance.add.edit.header" /></h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" wicket:message="aria-label:attendance.event.link.close"></button>
         </div>
-        <div class="form-group">
-            <label wicket:for="startDateTime" class="col-xs-4 control-label">
+        <div class="modal-body">
+            <div wicket:id="addEditItemFeedback" role="alert"></div>
+            <div class="mb-3">
+                <label wicket:for="name" class="form-label">
+                    <wicket:message key="attendance.add.label.name" />
+                </label>
+                <input type="text" wicket:id="name" id="name" maxlength="200" aria-required="true" class="form-control" />
+            </div>
+            <label wicket:for="startDateTime" class="form-label">
                 <wicket:message key="attendance.add.label.startDateTime" />
             </label>
-            <div class="col-xs-8">
-                <input wicket:id="startDateTime" id="startDateTime" type="datetime-local" />
-            </div>
+            <input wicket:id="startDateTime" id="startDateTime" type="datetime-local" class="form-control" />
         </div>
-
-        <div class="col-xs-offset-4 col-xs-8">
-            <button type="submit" wicket:id="submit" value="Save" class="btn btn-primary"><wicket:container wicket:id="submitLabel" /></button>
-            <button type="submit" wicket:id="submitAndAddAnother" class="button" value="SaveAndAddAnother">
-                <wicket:message key="attendance.add.create.another" />
-            </button>
-            <button type="button" wicket:id="cancel" class="button"><wicket:message key="button.cancel" /></button>
+        <div class="modal-footer">
+            <button type="submit" wicket:id="submit" class="btn btn-primary"><wicket:message key="attendance.add.edit" /></button>
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><wicket:message key="button.cancel" /></button>
         </div>
     </form>
 </wicket:panel>

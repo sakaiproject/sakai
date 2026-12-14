@@ -20,12 +20,10 @@ import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.form.DropDownChoice;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.form.IChoiceRenderer;
-import org.apache.wicket.markup.html.form.RadioChoice;
-import org.apache.wicket.markup.html.form.SubmitLink;
+import org.apache.wicket.markup.html.form.Radio;
+import org.apache.wicket.markup.html.form.RadioGroup;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.Model;
-import org.apache.wicket.model.PropertyModel;
-import org.apache.wicket.model.ResourceModel;
 import org.apache.wicket.request.handler.resource.ResourceStreamRequestHandler;
 import org.apache.wicket.util.resource.AbstractResourceStreamWriter;
 import org.sakaiproject.attendance.model.AttendanceEvent;
@@ -34,30 +32,21 @@ import org.sakaiproject.user.api.User;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
 /**
- * PrintPanel is a panel which allows users to pring an Attendance Sheet or
- * Sign-in Sheet
+ * Print a sign-in or attendance sheet for an attendance item.
  *
  * @author David Bauer [dbauer1 (at) udayton (dot) edu]
  */
 public class PrintPanel extends BasePanel {
 	private static final long serialVersionUID = 1L;
-	// TODO: Internationalize
-	private static final List<String> PRINT_OPTIONS = Arrays.asList(
-			new ResourceModel("attendance.overview.sign.in.sheet").getObject().toString(),
-			new ResourceModel("attendance.overview.attendance.sheet").getObject().toString());
-
 	private IModel<AttendanceEvent> eventModel;
 	private DropDownChoice<String> groupChoice;
 	private transient List<User> userList;
 	private String groupOrSiteTitle;
-
-	private String selected = new ResourceModel("attendance.overview.sign.in.sheet").getObject().toString();
 
 	public PrintPanel(String id, IModel<AttendanceEvent> event) {
 		super(id, event);
@@ -68,6 +57,7 @@ public class PrintPanel extends BasePanel {
 
 	private Form<?> createPrintForm() {
 
+		IModel<Boolean> signIn = Model.of(true);
 		final Form<?> printForm = new Form<Void>("print-form") {
 
 			@Override
@@ -81,7 +71,7 @@ public class PrintPanel extends BasePanel {
 					groupOrSiteTitle = sakaiProxy.getGroupTitleForCurrentSite(groupChoice.getModelObject());
 				}
 
-				final boolean isSignIn = selected.equals(new ResourceModel("attendance.overview.sign.in.sheet").getObject().toString());
+				final boolean isSignIn = signIn.getObject();
 				String filename = eventModel.getObject().getName().trim().replaceAll("\\s+", "")
 						+ (isSignIn ? "-signin.pdf" : "-attendance.pdf");
 
@@ -103,14 +93,9 @@ public class PrintPanel extends BasePanel {
 			}
 		};
 
-		if (eventModel.getObject() != null) {
-			printForm.add(new Label("event-name", eventModel.getObject().getName()));
-			Instant start = eventModel.getObject().getStartDateTime();
-			printForm.add(new Label("event-date", sakaiProxy.formatDateTime(start)));
-		} else {
-			printForm.add(new Label("event-name", ""));
-			printForm.add(new Label("event-date", ""));
-		}
+		printForm.add(new Label("event-name", eventModel.getObject().getName()));
+		Instant start = eventModel.getObject().getStartDateTime();
+		printForm.add(new Label("event-date", sakaiProxy.formatDateTime(start)).setVisible(start != null));
 
 		List<String> groupIds = sakaiProxy.getAvailableGroupsForCurrentSite();
 		Collections.sort(groupIds, new Comparator<String>() {
@@ -142,14 +127,10 @@ public class PrintPanel extends BasePanel {
 		groupChoice.setNullValid(true);
 		printForm.add(groupChoice);
 
-		RadioChoice<String> printFormat = new RadioChoice<String>("print-format",
-				new PropertyModel<String>(this, "selected"), PRINT_OPTIONS);
-
+		RadioGroup<Boolean> printFormat = new RadioGroup<>("print-format", signIn);
+		printFormat.add(new Radio<>("sign-in", Model.of(true)));
+		printFormat.add(new Radio<>("attendance", Model.of(false)));
 		printForm.add(printFormat);
-
-		SubmitLink print = new SubmitLink("print");
-
-		printForm.add(print);
 
 		return printForm;
 	}
