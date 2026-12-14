@@ -16,19 +16,13 @@
 
 package org.sakaiproject.attendance.tool.pages;
 
-import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import org.apache.wicket.AttributeModifier;
-import org.apache.wicket.Component;
-import org.apache.wicket.Session;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.ajax.markup.html.AjaxLink;
 import org.apache.wicket.behavior.AttributeAppender;
-import org.apache.wicket.extensions.ajax.markup.html.modal.ModalDialog;
-import org.apache.wicket.extensions.ajax.markup.html.modal.theme.DefaultTheme;
 import org.apache.wicket.markup.html.WebMarkupContainer;
-import org.apache.wicket.feedback.FeedbackMessage;
 import org.apache.wicket.markup.head.*;
 import org.apache.wicket.markup.html.IHeaderContributor;
 import org.apache.wicket.markup.html.WebPage;
@@ -83,9 +77,6 @@ public class BasePage extends WebPage implements IHeaderContributor {
 
 	FeedbackPanel feedbackPanel;
 
-	@Getter
-	ModalDialog addOrEditItemWindow;
-	
 	public BasePage() {
 		
 		log.debug("BasePage()");
@@ -173,17 +164,7 @@ public class BasePage extends WebPage implements IHeaderContributor {
 			getSession().error((new ResourceModel("attendance.site.syncing.error")).getObject());
 		}
 
-		this.addOrEditItemWindow = new ModalDialog("addOrEditItemWindow") {
-            @Override
-            protected WebMarkupContainer newDialog(String id) {
-                WebMarkupContainer dialog = super.newDialog(id);
-                dialog.add(new AttributeModifier("aria-labelledby", "attendance-dialog-title"));
-                return dialog;
-            }
-        };
-		this.addOrEditItemWindow.add(new DefaultTheme());
-        this.addOrEditItemWindow.closeOnEscape().trapFocus();
-		add(this.addOrEditItemWindow);
+		add(new WebMarkupContainer("editItem").setOutputMarkupId(true));
 		getSession().setLocale(sakaiProxy.getLocale());
     }
 	
@@ -246,9 +227,20 @@ public class BasePage extends WebPage implements IHeaderContributor {
 			private static final long serialVersionUID = 1L;
 
 			public void onClick(AjaxRequestTarget target) {
-				final ModalDialog window = getAddOrEditItemWindow();
-				window.setContent(new EventInputPanel(ModalDialog.CONTENT_ID, window, new CompoundPropertyModel<>(obj)));
-				window.open(target);
+				EventInputPanel panel = new EventInputPanel("editItem", new CompoundPropertyModel<>(obj));
+				panel.setOutputMarkupId(true);
+				BasePage.this.addOrReplace(panel);
+				target.add(panel);
+				target.appendJavaScript("""
+					{
+						const modal = document.getElementById('attendance-edit-modal');
+						const edit = document.getElementById('%s');
+						const trigger = edit.closest('.btn-group')?.querySelector('[data-bs-toggle="dropdown"]') ?? edit;
+						modal.addEventListener('shown.bs.modal', () => modal.querySelector('#name').focus(), { once: true });
+						modal.addEventListener('hidden.bs.modal', () => trigger.focus(), { once: true });
+						bootstrap.Modal.getOrCreateInstance(modal).show();
+					}
+					""".formatted(getMarkupId()));
 			}
 		};
 	}

@@ -44,11 +44,27 @@ class AttendanceTest extends SakaiUiTestBase {
         Locator row = eventRow(name);
         assertThat(row).isVisible();
 
-        row.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Actions")).click();
-        row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Edit").setExact(true)).click();
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Edit Attendance Item"))).isVisible();
-        page.locator("input#name").fill(name + " updated");
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Changes").setExact(true)).click();
+        Locator actions = row.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Actions"));
+        Locator edit = row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Edit").setExact(true));
+        Locator modal = page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Edit Attendance Item"));
+        Locator itemName = modal.getByLabel("Attendance Item Name");
+        actions.click();
+        edit.click();
+        assertThat(itemName).isFocused();
+        itemName.fill("Discard this edit");
+        page.keyboard().press("Escape");
+        assertThat(actions).isFocused();
+
+        actions.click();
+        edit.click();
+        assertThat(itemName).hasValue(name);
+        assertThat(itemName).isFocused();
+        Locator save = modal.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save Changes"));
+        itemName.fill("");
+        save.click();
+        assertThat(modal.getByRole(AriaRole.ALERT)).containsText("required");
+        itemName.fill(name + " updated");
+        save.click();
         Locator updated = eventRow(name + " updated");
         assertThat(updated).isVisible();
         page.reload();

@@ -71,7 +71,11 @@
 		
 		<wicket:child />
 
-		<div wicket:id="addOrEditItemWindow" />
+		<div class="modal fade" id="attendance-edit-modal" tabindex="-1" aria-labelledby="attendance-dialog-title" aria-hidden="true" data-bs-backdrop="static">
+			<div class="modal-dialog">
+				<div wicket:id="editItem"></div>
+			</div>
+		</div>
 	
 	</div>
 </body>

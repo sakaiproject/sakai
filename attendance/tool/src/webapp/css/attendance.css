@@ -306,11 +306,6 @@ h3.activeStatusHeader, h3.commentHeader, h3.containerHeading {
     font-weight: normal;
 }
 
-label.addEditReq {
-    color: red;
-    font-size: 1.2em;
-}
-
 td.noEventsCol, td.noStudentsCol {
     text-align: center;
     font-style: italic;
@@ -829,25 +824,6 @@ div a.delete:hover {
     color: red;
 }
 
-/* Janked from gradebook-grades.css. Credit goes to steveswinsburg & payten */
-div.wicket-modal div.w_content_3 {
-    border: none; /** don't want border wrapping content inside the modal **/
-}
-
-div.wicket-modal div.w_caption {
-    cursor: move;
-    min-height: 60px;
-    height: auto;
-}
-
-/* End janking */
-
-div.wicket-modal div.w_content_3 div.messageSuccess, div.wicket-modal div.w_content_3 div.alertMessage {
-    margin-top: 0;
-    margin-bottom: 10px;
-    padding: 7px 30px 7px 30px;
-}
-
 .iclPage{
     padding-left: 35px;
 }
@@ -881,11 +857,6 @@ div.wicket-modal div.w_content_3 div.messageSuccess, div.wicket-modal div.w_cont
 .eventTablePager {
     text-align: center;
     font-size: 1.3em;
-}
-
-/* Wicket dialogs do not use Bootstrap's .modal-content, which normally restores pointer events. */
-.modal-dialog-overlay > .modal-dialog {
-    pointer-events: auto;
 }
 
 @media (max-width: 575.98px) {
