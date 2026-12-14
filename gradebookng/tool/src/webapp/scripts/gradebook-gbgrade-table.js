@@ -1924,7 +1924,8 @@ GbGradeTable.getFilteredColumns = function() {
         width: 180,
         sorter: (a, b) => GbGradeTable.parseGradeValue(a) - GbGradeTable.parseGradeValue(b),
         editor: column.type === 'category' || column.externallyMaintained ? false : "GbGradeTableEditor",
-        editable: () => !GbGradeTable.clickOnCellControl,
+        editable: cell => !GbGradeTable.clickOnCellControl
+          && !GbGradeTable.isReadOnly(cell.getRow().getData()[GbGradeTable.STUDENT_COLUMN_INDEX], column.assignmentId),
       }))
   );
 };
