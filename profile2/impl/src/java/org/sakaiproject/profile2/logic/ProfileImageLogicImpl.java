@@ -455,6 +455,14 @@ public class ProfileImageLogicImpl implements ProfileImageLogic {
 	
 	@Override
 	public boolean resetProfileImage(final String userUuid) {
+		String currentUserUuid = sakaiProxy.getCurrentUserId();
+		if (currentUserUuid == null) {
+			throw new SecurityException("You must be logged in to remove a user's profile image.");
+		}
+		if (!sakaiProxy.isSuperUser() && !StringUtils.equals(currentUserUuid, userUuid)) {
+			throw new SecurityException("Not allowed to remove a user's profile image.");
+		}
+
 		if(dao.invalidateCurrentProfileImage(userUuid)) {
 			log.info("Invalidated profile image for user: " + userUuid);
 			return true;
