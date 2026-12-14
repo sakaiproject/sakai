@@ -103,11 +103,11 @@
           .edit-actions {
             float: right;
 
-            .fa {
+            [class~="fa"] {
               color: var(--sakai-text-color-1) !important;
             }
           }
-          .fa.fa-arrows {
+          [class~="fa"].fa-arrows {
             color: var(--sakai-text-color-1) !important;
           }
 
