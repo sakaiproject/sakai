@@ -617,6 +617,9 @@ public class AttendanceLogicImpl implements AttendanceLogic, EntityTransferrer {
         if (gradingRule.getId() != null) {
             throw new IllegalArgumentException("New grading rules must not have an ID");
         }
+        if (gradingRule.getStatus() == null || gradingRule.getStartRange() == null || gradingRule.getPoints() == null) {
+            return false;
+        }
 		updateModifier(gradingRule);
 		return dao.addGradingRule(gradingRule);
 	}
