@@ -20,15 +20,12 @@ import org.apache.wicket.AttributeModifier;
 import org.apache.wicket.Page;
 import org.apache.wicket.RestartResponseException;
 import org.apache.wicket.ajax.AjaxRequestTarget;
-import org.apache.wicket.ajax.markup.html.AjaxLink;
-import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.form.SubmitLink;
 import org.apache.wicket.markup.html.link.Link;
 import org.apache.wicket.markup.repeater.Item;
 import org.apache.wicket.markup.repeater.data.DataView;
-import org.apache.wicket.model.Model;
 import org.apache.wicket.model.ResourceModel;
 import org.apache.wicket.model.StringResourceModel;
 import org.sakaiproject.attendance.model.AttendanceEvent;
@@ -37,7 +34,6 @@ import org.sakaiproject.attendance.model.AttendanceStatus;
 import org.sakaiproject.attendance.model.Status;
 import org.sakaiproject.attendance.tool.dataproviders.AttendanceStatusProvider;
 import org.sakaiproject.attendance.tool.dataproviders.EventDataProvider;
-import org.sakaiproject.attendance.tool.panels.PrintPanel;
 import org.sakaiproject.attendance.tool.util.ConfirmationLink;
 
 import java.time.Instant;
@@ -53,12 +49,7 @@ import java.time.Instant;
 public class Overview extends BasePage {
 	private static final long serialVersionUID = 1L;
 
-	PrintPanel printPanel;
-	WebMarkupContainer printContainer;
-
 	private AttendanceStatusProvider attendanceStatusProvider;
-
-	private Model<String> printHiddenClass = new Model<String>("printHidden");
 
 	public Overview() {
 		disableLink(this.homepageLink);
@@ -71,17 +62,6 @@ public class Overview extends BasePage {
 		
 		createHeaders();
 		createTable();
-
-		this.printContainer = new WebMarkupContainer("print-container");
-		printContainer.setOutputMarkupId(true);
-
-		this.printPanel = new PrintPanel("print-panel", new Model<>());
-
-		printContainer.add(printPanel);
-
-		printContainer.add(AttributeModifier.append("class", printHiddenClass));
-
-		add(printContainer);
 
 		createTakeAttendanceNow();
 		//createAddAttendanceItem();
@@ -151,19 +131,8 @@ public class Overview extends BasePage {
 					}
 				};
 				item.add(activeStatusStats);
-				final AjaxLink eventEditLink = getAddEditWindowAjaxLink(modelObject, "event-edit-link");
-				item.add(eventEditLink);
-				final AjaxLink printLink = new AjaxLink<Void>("print-link"){
-					@Override
-					public void onClick(AjaxRequestTarget ajaxRequestTarget) {
-						printPanel = new PrintPanel("print-panel", item.getModel());
-						printContainer.setOutputMarkupId(true);
-						printContainer.addOrReplace(printPanel);
-						printHiddenClass.setObject("printVisible");
-						ajaxRequestTarget.add(printContainer);
-					}
-				};
-				item.add(printLink);
+				item.add(editItemLink("event-edit-link", modelObject));
+				item.add(printItemLink(modelObject));
 
 				ConfirmationLink<Void> deleteLink = new ConfirmationLink<Void>("delete-link", getString("attendance.delete.confirm")) {
 					private static final long serialVersionUID = 1L;

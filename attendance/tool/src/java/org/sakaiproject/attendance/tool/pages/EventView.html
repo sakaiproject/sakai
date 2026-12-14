@@ -25,7 +25,7 @@
             <span wicket:id="event-date"></span>
             <span id="event-buttons">
                 <a wicket:id="edit-link"><span class="fa fa-pencil-square-o fa-lg"></span><span class="sr-only"><wicket:message key="attendance.icon.settings.alt"/></span></a>
-                <span class="fa fa-print fa-lg printImage" id="eventPrintLink"><span class="sr-only"><wicket:message key="attendance.icon.print.alt"/></span></span>
+                <a wicket:id="print-link"><span class="fa fa-print fa-lg" aria-hidden="true"></span><span class="sr-only"><wicket:message key="attendance.icon.print.alt"/></span></a>
             </span>
         </h2>
     </div>
@@ -79,14 +79,6 @@
         </div>
     </div>
     <div wicket:id="statsPanelSlow" class="table-responsive"></div>
-    <div id="printContainer" class="printContainer" wicket:id="print-container">
-        <span wicket:id="print-panel"/>
-    </div>
-
-    <div id="printMask" class="printMask" style="display:none;"></div>
-
-    <script type="text/javascript" src="javascript/print.js"></script>
-
 </wicket:extend>
 </body>
 </html>

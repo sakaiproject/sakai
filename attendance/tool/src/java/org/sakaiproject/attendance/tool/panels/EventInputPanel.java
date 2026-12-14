@@ -17,31 +17,23 @@
 package org.sakaiproject.attendance.tool.panels;
 
 import lombok.extern.slf4j.Slf4j;
-import org.apache.wicket.Page;
 import org.apache.wicket.ajax.AjaxRequestTarget;
-import org.apache.wicket.ajax.markup.html.form.AjaxButton;
 import org.apache.wicket.ajax.markup.html.form.AjaxSubmitLink;
-import org.apache.wicket.extensions.ajax.markup.html.modal.ModalDialog;
 import org.apache.wicket.extensions.markup.html.form.datetime.LocalDateTimeTextField;
-import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.form.TextField;
 import org.apache.wicket.markup.html.panel.FeedbackPanel;
 import java.time.Instant;
 import java.time.LocalDateTime;
 
-import org.apache.wicket.model.CompoundPropertyModel;
 import org.apache.wicket.model.IModel;
-import org.apache.wicket.model.Model;
-import org.apache.wicket.model.ResourceModel;
 import org.apache.wicket.model.StringResourceModel;
 import org.sakaiproject.attendance.model.AttendanceEvent;
 import org.sakaiproject.attendance.tool.pages.EventView;
-import org.sakaiproject.attendance.tool.pages.Overview;
 import org.sakaiproject.attendance.tool.util.AttendanceFeedbackPanel;
 
 /**
- * EventInputPanel is used to get AttendanceEvent settings for a new or existing AttendanceEvent
+ * Edit an existing attendance item.
  *
  * @author Leonardo Canessa [lcanessa1 (at) udayton (dot) edu]
  * @author David Bauer [dbauer1 (at) udayton (dot) edu]
@@ -50,78 +42,37 @@ import org.sakaiproject.attendance.tool.util.AttendanceFeedbackPanel;
 public class EventInputPanel extends BasePanel {
     private static final long serialVersionUID = 1L;
 
-    private IModel<AttendanceEvent> eventModel;
-    private AttendanceEvent attendanceEvent;
-    private ModalDialog window;
-    private boolean isEditing;
-    private boolean recursiveAddAnother;
-
-    public EventInputPanel(String id, final ModalDialog window, final IModel<AttendanceEvent> event) {
-        this(id, window, event, false);
-    }
-
-    public EventInputPanel(String id, final ModalDialog window, final IModel<AttendanceEvent> event, boolean recursive) {
+    public EventInputPanel(String id, IModel<AttendanceEvent> event) {
         super(id, event);
-        this.window = window;
-        this.recursiveAddAnother = recursive;
-
-        if(event == null) {
-            this.isEditing = false;
-            this.attendanceEvent = new AttendanceEvent();
-            this.eventModel = new CompoundPropertyModel<>(attendanceEvent);
-        } else {
-            this.isEditing = true;
-            this.eventModel = event;
-            attendanceEvent = event.getObject();
-        }
-
-        add(new Label("dialog-title", new ResourceModel(isEditing ? "attendance.add.edit.header" : "attendance.add.header")));
-        add(createEventInputForm());
-    }
-
-    private Form<AttendanceEvent> createEventInputForm() {
-        Form<AttendanceEvent> eventForm = new Form<>("event", this.eventModel);
-
+        Form<AttendanceEvent> eventForm = new Form<>("event", event);
         eventForm.add(new AttendanceFeedbackPanel("addEditItemFeedback"));
-
-        AjaxSubmitLink submit = createSubmitLink("submit", eventForm, false);
-
-        submit.add(new Label("submitLabel", getSubmitLabel()));
-        eventForm.add(submit);
-
-        eventForm.add(createSubmitLink("submitAndAddAnother", eventForm, true));
-
-        final AjaxButton cancel = new AjaxButton("cancel") {
-            private static final long serialVersionUID = 1L;
+        eventForm.add(new AjaxSubmitLink("submit", eventForm) {
+            @Override
+            protected void onSubmit(AjaxRequestTarget target) {
+                processSave(target, eventForm);
+            }
 
             @Override
-            public void onSubmit(final AjaxRequestTarget target) {
-                window.close(target);
-
-                if(recursiveAddAnother) { // assumes will only occur from Overview page
-                    setResponsePage(getPage().getPageClass());
-                }
+            public boolean isEnabled() {
+                return !attendanceLogic.getCurrentAttendanceSite().getIsSyncing();
             }
-        };
-        cancel.setDefaultFormProcessing(false);
-        eventForm.add(cancel);
-        createValues(eventForm);
 
-        return eventForm;
+            @Override
+            protected void onError(AjaxRequestTarget target) {
+                target.addChildren(eventForm, FeedbackPanel.class);
+            }
+        });
+        createValues(eventForm);
+        add(eventForm);
     }
 
-    private void processSave(AjaxRequestTarget target, Form<?> form, boolean addAnother) {
-        AttendanceEvent e = (AttendanceEvent) form.getModelObject();
+    private void processSave(AjaxRequestTarget target, Form<AttendanceEvent> form) {
+        AttendanceEvent e = form.getModelObject();
         e.setAttendanceSite(attendanceLogic.getCurrentAttendanceSite());
-        boolean newEvent = e.getId() == null;
         boolean result;
         try {
             result = attendanceLogic.updateAttendanceEvent(e);
         } catch (org.springframework.dao.DataAccessException | jakarta.persistence.PersistenceException failure) {
-            // A rolled-back identity insert may have assigned an ID to the page model.
-            if (newEvent) {
-                e.setId(null);
-            }
             log.warn("Unable to save attendance event {}", e.getId(), failure);
             result = false;
         }
@@ -136,53 +87,11 @@ public class EventInputPanel extends BasePanel {
             return;
         }
 
-        final Class<? extends Page> currentPageClass = getPage().getPageClass();
-        if(addAnother) {
-            if(Overview.class.equals(currentPageClass)) {
-                window.close(target);
-
-                Overview overviewPage = (Overview) getPage();
-                final ModalDialog window2 = overviewPage.getAddOrEditItemWindow();
-                window2.setContent(new EventInputPanel(ModalDialog.CONTENT_ID, window2, null, true));
-                target.addChildren(form, FeedbackPanel.class);
-                window2.open(target);
-            }
+        if (getPage() instanceof EventView view) {
+            setResponsePage(new EventView(e, view.getReturnPage()));
         } else {
-            if(EventView.class.equals(currentPageClass)) {
-                setResponsePage(new EventView(attendanceEvent, ((EventView)getPage()).getReturnPage()));
-            } else {
-                setResponsePage(currentPageClass);
-            }
+            setResponsePage(getPage().getPageClass());
         }
-    }
-
-    private AjaxSubmitLink createSubmitLink(final String id, final Form<?> form, final boolean createAnother) {
-        return new AjaxSubmitLink(id, form) {
-            @Override
-            protected void onSubmit(AjaxRequestTarget target) {
-                super.onSubmit(target);
-                processSave(target, form, createAnother);
-            }
-
-            @Override
-            public boolean isEnabled() {
-                return !attendanceLogic.getCurrentAttendanceSite().getIsSyncing();
-            }
-
-            @Override
-            protected void onError(AjaxRequestTarget target) {
-                target.addChildren(form, FeedbackPanel.class);
-            }
-
-            @Override
-            public boolean isVisible() {
-                if(createAnother) {
-                    return !isEditing;
-                }
-
-                return super.isVisible();
-            }
-        };
     }
 
     private void createValues(Form<AttendanceEvent> event) {
@@ -194,18 +103,13 @@ public class EventInputPanel extends BasePanel {
 
             @Override
             public LocalDateTime getObject() {
-                Instant start = eventModel.getObject().getStartDateTime();
+                Instant start = event.getModelObject().getStartDateTime();
                 return start != null ? LocalDateTime.ofInstant(start, sakaiProxy.getZoneId()) : null;
             }
 
             @Override
             public void setObject(LocalDateTime object) {
-                eventModel.getObject().setStartDateTime(object != null ? object.atZone(sakaiProxy.getZoneId()).toInstant() : null);
-            }
-
-            @Override
-            public void detach() {
-                eventModel.detach();
+                event.getModelObject().setStartDateTime(object != null ? object.atZone(sakaiProxy.getZoneId()).toInstant() : null);
             }
         };
 
@@ -219,14 +123,4 @@ public class EventInputPanel extends BasePanel {
         event.add(name);
         event.add(startDateTime);
     }
-
-    private ResourceModel getSubmitLabel() {
-        if(this.isEditing) {
-            return new ResourceModel("attendance.add.edit");
-        }
-
-        return new ResourceModel("attendance.add.create");
-    }
 }
-
-
