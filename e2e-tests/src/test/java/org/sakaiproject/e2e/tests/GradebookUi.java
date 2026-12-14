@@ -23,6 +23,7 @@ import com.microsoft.playwright.ElementHandle;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
+import com.microsoft.playwright.TimeoutError;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.LoadState;
 import java.net.URLDecoder;
@@ -449,9 +450,17 @@ final class GradebookUi {
     /** Follows an option of the gear menu of a grade cell, a course grade cell or the Course Grade column. */
     void gearMenu(Locator owner, String option) {
         // As in the item headers, Bootstrap gets the clicks alone so that Tabulator does not select or move anything.
-        owner.locator("button.dropdown-toggle").dispatchEvent("click");
         Locator item = owner.locator(".dropdown-menu.show a.dropdown-item")
             .getByText(option, new Locator.GetByTextOptions().setExact(true));
+        // A row drawn again just after a save drops the menu opened on it, so it is opened again then.
+        for (int attempt = 0; attempt < 3 && !item.isVisible(); attempt++) {
+            owner.locator("button.dropdown-toggle").dispatchEvent("click");
+            try {
+                item.waitFor(new Locator.WaitForOptions().setTimeout(2_000));
+            } catch (TimeoutError dropped) {
+                // The loop opens it again; the assertion below reports it if it never shows.
+            }
+        }
         assertThat(item).isVisible();
         item.dispatchEvent("click");
     }
