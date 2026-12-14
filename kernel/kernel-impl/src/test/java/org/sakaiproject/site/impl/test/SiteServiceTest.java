@@ -318,19 +318,8 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		group1.setTitle("group1");
 		siteService.save(site);
 		
-		//This should get an IllegalArgumentException
-		try {
-			site.addGroup();
-			siteService.save(site);
-			Assert.fail("Should not be able to save a group without a title");
-		}
-		catch (IllegalArgumentException e) {
-			log.error(e.getMessage(), e);
-		}
-		catch (RuntimeException e) {
-			log.error(e.getMessage(), e);
-			Assert.fail();
-		}
+		site.addGroup();
+		Assert.assertThrows(IllegalArgumentException.class, () -> siteService.save(site));
 	}
 	
 	@Test
