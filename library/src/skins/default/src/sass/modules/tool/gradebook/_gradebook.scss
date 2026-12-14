@@ -486,24 +486,25 @@
   .tabulator .tabulator-header .tabulator-col {
     overflow: visible; /* Allow content in header cells to overflow */
   }  
-  .gb-hidden-column-visual-cue {
+  #gradeTableWrapper .gb-hidden-column-visual-cue {
     position: absolute;
-    top: -6px;
+    top: -4px;
     right: -16px;
+    z-index: 1;
     cursor: pointer;
-    width: 30px;
+    width: 22px;
     border: 1px solid transparent;
     height: 15px;
     line-height: 14px;
-    padding: 0 1px;
+    padding: 0;
+    text-align: center;
     border-radius: 2px;
   }
-  .gb-grouped-by-category .gb-hidden-column-visual-cue {
-    top: -10px;
+  // Keep the resize handle below the arrow so clicks reach the link.
+  #gradeTableWrapper .tabulator-col:has(.gb-hidden-column-visual-cue) + .tabulator-col-resize-handle {
+    clip-path: inset(15px 0 0);
   }
-  .gb-hidden-column-visual-cue:hover,
-  .gb-hidden-column-visual-cue:active,
-  .gb-hidden-column-visual-cue:focus {
+  #gradeTableWrapper .gb-hidden-column-visual-cue:is(:hover, :active, :focus) {
     text-decoration: none;
     background-color: var(--sakai-background-color-1);
     border-color: var(--sakai-active-color-1);
