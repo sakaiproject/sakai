@@ -1,0 +1,400 @@
+/*
+ * Copyright (c) 2003-2026 The Apereo Foundation
+ *
+ * Licensed under the Educational Community License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *             http://opensource.org/licenses/ecl2
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.sakaiproject.e2e.tests;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.microsoft.playwright.ElementHandle;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.assertions.LocatorAssertions;
+import com.microsoft.playwright.options.LoadState;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.sakaiproject.e2e.support.SakaiHelper;
+
+/** Steps shared by the Gradebook tests: the tool, its settings, its items and the grades in its table. */
+final class GradebookUi {
+
+    static final String TOOL_ID = "sakai\\.gradebookng";
+
+    /** A save of the grade table, which takes longer than other steps under load. */
+    private static final double SAVE_TIMEOUT = 15_000;
+    private static final Pattern SELECTED = Pattern.compile("\\btabulator-range-only-cell-selected\\b");
+    private static final Pattern SAVE_SUCCESS = Pattern.compile("\\bgb-save-success\\b");
+
+    /** A Gradebook item as the Add Gradebook Item dialog creates it. */
+    record Item(String title, String points, String category, boolean extraCredit, boolean released, boolean counted) {
+
+        /** An item released to students and counted in the course grade, outside any category. */
+        static Item of(String title, String points) {
+            return new Item(title, points, null, false, true, true);
+        }
+
+        Item inCategory(String name) {
+            return new Item(title, points, name, extraCredit, released, counted);
+        }
+
+        Item asExtraCredit() {
+            return new Item(title, points, category, true, released, counted);
+        }
+
+        Item hidden() {
+            return new Item(title, points, category, extraCredit, false, counted);
+        }
+
+        Item notCounted() {
+            return new Item(title, points, category, extraCredit, released, false);
+        }
+    }
+
+    /** A category of the Settings page; the weight, a percentage, only counts with weighting. */
+    record Category(String name, String weight, boolean extraCredit) {
+
+        static Category of(String name, String weight) {
+            return new Category(name, weight, false);
+        }
+
+        static Category extraCredit(String name, String weight) {
+            return new Category(name, weight, true);
+        }
+    }
+
+    private final Page page;
+    private final SakaiHelper sakai;
+
+    GradebookUi(Page page, SakaiHelper sakai) {
+        this.page = page;
+        this.sakai = sakai;
+    }
+
+    /** Opens the Gradebook of a site on its grade table. */
+    void open(String siteUrl) {
+        page.navigate(siteUrl);
+        sakai.toolClick("Gradebook");
+        page.waitForFunction("() => Boolean(window.Wicket && window.Wicket.Ajax)");
+        assertThat(page.locator("button.gb-add-gradebook-item-button")).isVisible();
+    }
+
+    /** Follows a link of the tool menu (Grades, Settings, Import / Export...) by its text. */
+    void menu(String name) {
+        Locator link = page.locator(".navIntraTool a").filter(new Locator.FilterOptions().setHasText(name)).first();
+        // The link of the page in view is disabled and loads nothing.
+        boolean current = "page".equals(link.getAttribute("aria-current"));
+        page.evaluate("() => { window.e2eLeavingPage = true; }");
+        link.click();
+        if (!current) {
+            // The controls of the new page show before they work, so the page has to finish loading first.
+            page.waitForFunction("() => !window.e2eLeavingPage && document.readyState === 'complete'"
+                + " && Boolean(window.Wicket && window.Wicket.Ajax)");
+            settle();
+        }
+    }
+
+    /**
+     * Opens a section of the Settings page (Grade Entry, Categories & Weighting, Grade Release Rules...)
+     * by the text of its accordion button.
+     */
+    Locator settingsSection(String name) {
+        Locator button = page.locator(".accordion button").filter(new Locator.FilterOptions().setHasText(name)).first();
+        assertThat(button).isVisible();
+        Locator panel = page.locator("#" + button.getAttribute("aria-controls"));
+        if (!"true".equals(button.getAttribute("aria-expanded"))) {
+            ElementHandle old = panel.elementHandle();
+            button.click();
+            // Bootstrap reveals the old panel before Wicket replaces it through AJAX.
+            page.waitForFunction("panel => !panel.isConnected", old);
+            old.dispose();
+        }
+        return panel;
+    }
+
+    /** Saves the Settings page and checks it was saved. */
+    void saveSettings() {
+        // The save loads the page again, and the message of an earlier save can still be on the page in view, so
+        // the new page has to load before the message counts; its controls also only work once it has loaded.
+        page.evaluate("() => { window.e2eLeavingPage = true; }");
+        page.locator(".act button.active").first().click();
+        page.waitForFunction("() => !window.e2eLeavingPage && document.readyState === 'complete'"
+            + " && Boolean(window.Wicket && window.Wicket.Ajax)", null,
+            new Page.WaitForFunctionOptions().setTimeout(SAVE_TIMEOUT));
+        assertThat(page.getByText("The settings were successfully updated", new Page.GetByTextOptions().setExact(true)))
+            .isVisible();
+        settle();
+    }
+
+    /**
+     * Sets the categories of the Gradebook from the Settings page and saves them: "No categories",
+     * "Categories only" or "Categories & weighting", and the categories in order.
+     */
+    void categories(String type, Category... categories) {
+        menu("Settings");
+        Locator panel = settingsSection("Categories");
+        page.getByLabel(type, new Page.GetByLabelOptions().setExact(true)).check();
+        Locator rows = panel.locator(".gb-category-row");
+        // Choosing the type draws the list again; counting its rows before that adds one too many.
+        if (!type.startsWith("No")) {
+            assertThat(rows.first().locator("input[name$=':name']")).isVisible();
+        }
+        for (int i = 0; i < categories.length; i++) {
+            if (rows.count() <= i) {
+                panel.getByText("Add a category", new Locator.GetByTextOptions().setExact(true)).click();
+                assertThat(rows).hasCount(i + 1);
+            }
+            Category category = categories[i];
+            Locator row = rows.nth(i);
+            row.locator("input[name$=':name']").fill(category.name());
+            if (type.contains("weighting")) {
+                row.locator("input[name$=':weight']").fill(category.weight());
+            }
+            row.locator("input[name$=':extraCredit']").setChecked(category.extraCredit());
+            // Each field saves through AJAX when it loses the focus and the list is drawn again; a click
+            // on Add a category during that is lost, so the last field is left and its save awaited.
+            page.keyboard().press("Tab");
+            page.waitForLoadState(LoadState.NETWORKIDLE);
+        }
+        saveSettings();
+    }
+
+    /** The Add Gradebook Item dialog, or the dialog of an item being edited. */
+    Locator dialog() {
+        return page.locator(".gb-modal-dialog:visible");
+    }
+
+    /** Opens the Add Gradebook Item dialog once it has focused its title. */
+    Locator openNewItem() {
+        page.locator("button.gb-add-gradebook-item-button").click();
+        Locator dialog = dialog();
+        // The dialog focuses its title 500 ms after opening; waiting for it keeps the typing in place.
+        assertThat(dialog.locator("input[name$='title']")).isFocused();
+        return dialog;
+    }
+
+    /** Creates an item from the grade table and returns its id, as the table's columns carry it. */
+    String addItem(Item item) {
+        Locator dialog = openNewItem();
+        fillItem(dialog, item);
+        saveItem(dialog);
+        return itemId(item.title());
+    }
+
+    /** Saves the item dialog, Create or Save Changes, and waits for the grade table to be drawn again. */
+    void saveItem(Locator dialog) {
+        dialog.locator("button.gb-create-or-save").click();
+        assertThat(dialog).isHidden(new LocatorAssertions.IsHiddenOptions().setTimeout(SAVE_TIMEOUT));
+        settle();
+    }
+
+    /**
+     * Waits after a change that loads the grade table again: the portal resets the focus 50 ms after the
+     * load, which would close an editor opened before it.
+     */
+    void settle() {
+        page.waitForLoadState(LoadState.LOAD);
+        page.waitForTimeout(100);
+    }
+
+    /** The validation errors of the item dialog. */
+    Locator dialogErrors(Locator dialog) {
+        return dialog.locator("li.feedbackPanelERROR");
+    }
+
+    /** Opens the gear menu of an item's column and returns its visible options. */
+    Locator itemMenu(String title) {
+        Locator column = column(title);
+        // Bring the column into view; the promise is not awaited, as it never settles for a column already in it.
+        column.evaluate("column => { GbGradeTable.instance.scrollToColumn(column.getAttribute('tabulator-field'), 'middle', true); }");
+        // Tabulator takes a mouse press on a header as the start of a column move, so Bootstrap gets the click alone.
+        column.locator("button.dropdown-toggle").dispatchEvent("click");
+        Locator options = column.locator(".dropdown-menu.show a.dropdown-item:visible");
+        assertThat(options.first()).isVisible();
+        return options;
+    }
+
+    /** Follows an option of the gear menu of an item's column. */
+    void itemMenu(String title, String option) {
+        // The menu lies inside the column header, so its options are not pressed with the mouse either.
+        itemMenu(title).filter(new Locator.FilterOptions().setHasText(option)).dispatchEvent("click");
+    }
+
+    /** Opens the dialog of an existing item through Edit Item Details. */
+    Locator editItem(String title) {
+        itemMenu(title, "Edit Item Details");
+        Locator dialog = dialog();
+        assertThat(dialog.locator("input[name$='title']")).hasValue(title);
+        return dialog;
+    }
+
+    /** Opens the Bulk Edit Items dialog. */
+    Locator bulkEdit() {
+        page.locator("#bulkEditItemsToolbarItem").click();
+        Locator dialog = dialog();
+        assertThat(dialog.locator(".gb-modal-title")).hasText("Bulk Edit Items");
+        return dialog;
+    }
+
+    /** The row of an item in the Bulk Edit Items dialog. */
+    static Locator bulkEditRow(Locator dialog, String title) {
+        return dialog.locator("tbody tr").filter(new Locator.FilterOptions().setHas(
+            dialog.page().locator(".itemTitle").filter(new Locator.FilterOptions().setHasText(exactly(title)))));
+    }
+
+    /** Saves the Bulk Edit Items dialog when it deletes nothing. */
+    void saveBulkEdit(Locator dialog) {
+        dialog.locator("#gb-bulk-edit-fake-submit").click();
+        assertThat(dialog).isHidden(new LocatorAssertions.IsHiddenOptions().setTimeout(SAVE_TIMEOUT));
+        assertThat(message("The gradebook items were successfully updated")).isVisible();
+        settle();
+    }
+
+    /** A message of the page, such as the result of a save, by its exact text. */
+    Locator message(String text) {
+        return page.getByText(text, new Page.GetByTextOptions().setExact(true));
+    }
+
+    /** Fills the fields of the item dialog. */
+    void fillItem(Locator dialog, Item item) {
+        dialog.locator("input[name$='title']").fill(item.title());
+        dialog.locator("input[name$='points']").fill(item.points());
+        Locator categories = dialog.locator("select[name$='category']");
+        // A gradebook without categories has no selector. Uncategorized is the empty option, and in a weighted
+        // gradebook a category is shown with its weight, such as "Lab (25%)", so the name is matched up to it.
+        if (categories.count() > 0) {
+            String category = "";
+            if (item.category() != null) {
+                Pattern label = Pattern.compile("^\\s*" + Pattern.quote(item.category()) + "(\\s+\\(.*\\))?\\s*$");
+                List<String> matches = categories.locator("option").all().stream()
+                    .filter(option -> label.matcher(option.textContent()).find())
+                    .map(option -> option.getAttribute("value"))
+                    .toList();
+                assertEquals(1, matches.size(), () -> "Category " + item.category() + " matches " + matches);
+                category = matches.get(0);
+            }
+            String chosen = category;
+            if (!chosen.equals(categories.inputValue())) {
+                // A change of category draws the boxes below again, so they are set once its response comes.
+                page.waitForResponse(response -> response.request().headerValue("wicket-ajax") != null,
+                    () -> categories.selectOption(chosen));
+            }
+        }
+        dialog.locator("input[name$='extraCredit']").setChecked(item.extraCredit());
+        dialog.locator("input[name$='released']").setChecked(item.released());
+        dialog.locator("input[name$='counted']").setChecked(item.counted());
+    }
+
+    /** The column heading of an item in the grade table. */
+    Locator column(String title) {
+        return page.locator(".tabulator-col[data-assignment-id]").filter(new Locator.FilterOptions().setHas(
+            page.locator("a.gb-title").filter(new Locator.FilterOptions().setHasText(exactly(title)))));
+    }
+
+    /** A text that is the whole text of an element, so that "Quiz" leaves out "Quiz practice". */
+    private static Pattern exactly(String text) {
+        // Playwright runs the pattern as a JavaScript one, which has no \Q...\E, so the text is escaped by hand.
+        return Pattern.compile("^\\s*" + text.replaceAll("[\\\\^$.|?*+()\\[\\]{}]", "\\\\$0") + "\\s*$");
+    }
+
+    String itemId(String title) {
+        Locator column = column(title);
+        assertThat(column).isVisible();
+        return column.getAttribute("data-assignment-id");
+    }
+
+    /**
+     * Shows only the students matching a text in the grade table, whose rows outside the viewport are
+     * not rendered.
+     */
+    void filterStudents(String text) {
+        Locator filter = page.locator("#studentFilterInput");
+        // The field shows before the page has finished loading, and a text typed then can be lost, so the table
+        // has to be ready first.
+        page.waitForFunction("() => Boolean(window.GbGradeTable && GbGradeTable.instance"
+            + " && window.Wicket && window.Wicket.Ajax)");
+        settle();
+        filter.fill(text);
+        filter.press("Enter");
+        assertThat(filter).hasValue(text);
+        // The filter is applied once the table shows just the students the text matches, however many they are.
+        page.waitForFunction("() => { const ids = rows => rows.map(row => row[GbGradeTable.STUDENT_COLUMN_INDEX].userId)"
+            + ".sort().join(); return ids(GbGradeTable.instance.getData('active')) === ids(GbGradeTable.getFilteredData()); }");
+    }
+
+    /** The grade cell of an item for the only student the filter shows. */
+    Locator cell(String itemId) {
+        Locator cells = page.locator(".tabulator-cell[data-assignment-id='" + itemId + "']");
+        Locator header = page.locator(".tabulator-col[data-assignment-id='" + itemId + "']");
+        // The table draws only the columns in view, and after a new item it scrolls to that item by itself, which
+        // can take the column out of view again, so it is brought into view until its cell shows. The promise is
+        // not awaited, as it never settles for a column already in view.
+        for (int attempt = 0; attempt < 5; attempt++) {
+            header.evaluate("column => { GbGradeTable.instance.scrollToColumn(column.getAttribute('tabulator-field'),"
+                + " 'middle', false); }");
+            try {
+                cells.first().waitFor(new Locator.WaitForOptions().setTimeout(1_000));
+                break;
+            } catch (TimeoutError notDrawn) {
+                // The loop scrolls again; the assertion below reports it if the cell never shows.
+            }
+        }
+        assertThat(cells).hasCount(1);
+        return cells.first();
+    }
+
+    /** Types a grade for a student in the grade table and waits for it to be saved. */
+    void grade(String username, String itemId, String score) {
+        filterStudents(username);
+        Locator cell = cell(itemId);
+        // A save marks the cell for two seconds, so the mark of an earlier save of this cell has to go first,
+        // or it could be taken for the result of this one.
+        assertThat(cell).not().hasClass(SAVE_SUCCESS, new LocatorAssertions.HasClassOptions().setTimeout(SAVE_TIMEOUT));
+        // A click selects a cell, and only a click on the selected cell edits it; Enter edits it either way.
+        cell.click();
+        assertThat(cell).hasClass(SELECTED);
+        cell.press("Enter");
+        Locator editor = cell.locator("input.tabulator-input");
+        assertThat(editor).isFocused();
+        editor.fill(score);
+        editor.press("Enter");
+        assertThat(cell).hasClass(SAVE_SUCCESS, new LocatorAssertions.HasClassOptions().setTimeout(SAVE_TIMEOUT));
+    }
+
+    /**
+     * The course grade cell, such as "B- (80%)", of the only student the filter shows. Its text also holds
+     * the white space of the cell's markup, so check it with containsText.
+     */
+    Locator courseGrade() {
+        Locator cells = page.locator(".tabulator-cell[data-course-grade-id]");
+        assertThat(cells).hasCount(1);
+        return cells.first();
+    }
+
+    /** The percentage of the course grade, such as 80 in "B- (80%)", of the only student the filter shows. */
+    double coursePercentage() {
+        Locator cell = courseGrade();
+        assertThat(cell).containsText("%");
+        // The percentage is grouped by thousands, as in "1,000%".
+        Matcher matcher = Pattern.compile("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]+)?)%").matcher(cell.innerText());
+        assertTrue(matcher.find(), () -> "No percentage in " + cell.innerText());
+        return Double.parseDouble(matcher.group(1).replace(",", ""));
+    }
+
+    /** The score shown in a grade cell. */
+    static Locator value(Locator cell) {
+        return cell.locator(".gb-value");
+    }
+}
