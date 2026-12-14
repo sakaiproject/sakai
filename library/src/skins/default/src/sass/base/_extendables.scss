@@ -429,8 +429,8 @@ input::placeholder {
 		}
 	}
 
-	&[disabled="disabled"], &[disabled], &[disabled="true"], &.disabled {
-		&, &:hover, &:active, &:focus {
+	&:is([disabled], .disabled) {
+		&, &:is(:hover, :active, :focus) {
 			color: var(--button-disabled-text-color);
 			text-decoration: none;
 			background: var(--button-disabled-background);

@@ -99,7 +99,7 @@
 
 	.samigo-inline-radio {
 		label,
-		&.fa {
+		&[class~="fa"] {
 			margin-right: $standard-spacing;
 		}
 	}

@@ -151,7 +151,7 @@
 						margin: 0;
 						display: flex;
 						min-width: 200px;
-						.fa {
+						[class~="fa"] {
 							margin-top: 3px;
 							font-size: 16px;
 							margin-left: auto;
