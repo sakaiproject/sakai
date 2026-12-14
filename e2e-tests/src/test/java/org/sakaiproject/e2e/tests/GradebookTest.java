@@ -78,6 +78,42 @@ class GradebookTest extends SakaiUiTestBase {
     }
 
     @Test
+    void quickEntrySavesOnTheFirstUpdateClick() {
+        sakai.login("instructor1");
+        page.navigate(sakai.createFreshCourse("instructor1", List.of("sakai.gradebookng")));
+        sakai.toolClick("Gradebook");
+
+        String itemTitle = "Quick Entry item";
+        page.locator("button.gb-add-gradebook-item-button").click();
+        Locator dialog = page.locator(".gb-modal-dialog:visible");
+        dialog.locator("input[name$='title']").fill(itemTitle);
+        dialog.locator("input[name$='points']").fill("100");
+        dialog.locator("button.gb-create-or-save").click();
+        assertThat(dialog).isHidden();
+
+        Locator column = page.locator(".tabulator-col[data-assignment-id]")
+            .filter(new Locator.FilterOptions().setHasText(itemTitle));
+        column.locator(".dropdown-toggle").click();
+        column.locator(".gb-quick-entry").click();
+        Locator form = page.locator("#gbQuickEntryForm");
+        Locator grade = form.locator("input.enabledGrade").first();
+        Locator update = form.locator("#quickentrySubmit");
+
+        assertThat(grade).isVisible();
+        page.waitForLoadState(LoadState.LOAD);
+        // The portal resets focus 50 ms after the page loads.
+        page.waitForTimeout(100);
+        assertThat(update).isDisabled();
+        grade.pressSequentially("84");
+        assertThat(grade).hasValue("84");
+        assertThat(grade).isFocused();
+        assertThat(update).isEnabled();
+        update.click();
+        assertThat(page.getByText("Scores for item " + itemTitle + " have been updated in Quick Entry.")).isVisible();
+        assertThat(grade).hasValue("84");
+    }
+
+    @Test
     @Order(10)
     void canSwitchBetweenDropAndKeepRulesInOneEdit() {
         sakai.login("instructor1");
