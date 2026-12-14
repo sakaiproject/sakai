@@ -113,7 +113,7 @@ class GradebookGradeEntryTest extends SakaiUiTestBase {
             assertThat(gradebook.courseGrade()).containsText("(65%)");
 
             // 7.09: the entries of the same minute do not keep the order they were made in.
-            gradebook.cellMenu(cell, "Grade Log");
+            gradebook.gearMenu(cell, "Grade Log");
             Locator log = page.locator(".grade-log-item");
             assertThat(log).hasCount(3);
             // The display name of instructor1 depends on the server, so only its username is checked.
@@ -129,7 +129,7 @@ class GradebookGradeEntryTest extends SakaiUiTestBase {
             // 7.10
             otherGradebook.filterStudents(student.username());
             Locator otherCell = otherGradebook.cell(q2);
-            otherGradebook.cellMenu(otherCell, "Excuse/Include Grade");
+            otherGradebook.gearMenu(otherCell, "Excuse/Include Grade");
             assertThat(otherCell).hasClass(EXCUSED);
             assertThat(otherGradebook.courseGrade()).containsText("(80%)");
 

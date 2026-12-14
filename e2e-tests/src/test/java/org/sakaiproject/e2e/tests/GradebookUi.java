@@ -427,13 +427,24 @@ final class GradebookUi {
         return cell;
     }
 
-    /** Follows an option of the gear menu of a grade cell. */
-    void cellMenu(Locator cell, String option) {
-        // As in the column headers, Bootstrap gets the clicks alone so that Tabulator does not select a range.
-        cell.locator("button.dropdown-toggle").dispatchEvent("click");
-        Locator item = cell.locator(".dropdown-menu.show a.dropdown-item").filter(new Locator.FilterOptions().setHasText(option));
+    /** Follows an option of the gear menu of a grade cell, a course grade cell or the Course Grade column. */
+    void gearMenu(Locator owner, String option) {
+        // As in the item headers, Bootstrap gets the clicks alone so that Tabulator does not select or move anything.
+        owner.locator("button.dropdown-toggle").dispatchEvent("click");
+        Locator item = owner.locator(".dropdown-menu.show a.dropdown-item")
+            .getByText(option, new Locator.GetByTextOptions().setExact(true));
         assertThat(item).isVisible();
         item.dispatchEvent("click");
+    }
+
+    /** The heading of the Course Grade column. */
+    Locator courseGradeColumn() {
+        return page.locator(".tabulator-col[aria-label='Course Grade']");
+    }
+
+    /** The summary of the columns the grade table shows, such as "Showing 2 of 3 columns". */
+    Locator columnCount() {
+        return page.locator("#gradebookGradesToolbar li:has(.gb-item-summary-counts)");
     }
 
     /**
