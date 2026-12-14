@@ -1245,20 +1245,6 @@
   form.quickEntryForm span.detailsFont {
       font-size: 16px;
   }
-  div.quickEntryBulk div#buttonDiv {
-      margin-top: 1em;
-  }
-  div.quickEntryBulk div.bulkInputArea {
-      padding: 2em;
-      margin-top: 1em;
-      background-color: var(--sakai-background-color-2);
-      border: 1px solid var(--sakai-border-color-1);
-  }
-  div.quickEntryBulk textarea {
-      display: block;
-      width: 485px;
-      height: 100px;
-  }
 
   .dropdown-toggle::after {
     display: none;
