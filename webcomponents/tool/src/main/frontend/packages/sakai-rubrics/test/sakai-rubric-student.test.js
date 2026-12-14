@@ -1,4 +1,5 @@
 import "../sakai-rubric-student.js";
+import "../sakai-rubric-student-button.js";
 import "../sakai-rubrics-utils.js";
 import * as data from "./data.js";
 import { elementUpdated, expect, html, fixture, waitUntil } from "@open-wc/testing";
@@ -31,6 +32,28 @@ describe("sakai-rubric-student tests", () => {
     }
   });
 
+
+  it("uses the supplied rubric without requesting the association for each grade button", async () => {
+    const el = await fixture(html`
+      <sakai-rubric-student-button rubric-id="${data.rubric1.id}" site-id="${data.siteId}"
+          dont-check-association tool-id="${data.toolId}" entity-id="${data.entityId}" instructor>
+      </sakai-rubric-student-button>
+    `);
+
+    await waitUntil(() => el.querySelector("a"));
+    expect(fetchMock.callHistory.called(data.associationUrl)).to.be.false;
+  });
+
+  it("still checks the association for a student with a supplied rubric ID", async () => {
+    const el = await fixture(html`
+      <sakai-rubric-student-button rubric-id="${data.rubric1.id}" site-id="${data.siteId}"
+          tool-id="${data.toolId}" entity-id="${data.entityId}">
+      </sakai-rubric-student-button>
+    `);
+
+    await waitUntil(() => el.querySelector("a"));
+    expect(fetchMock.callHistory.called(data.associationUrl)).to.be.true;
+  });
 
   it ("renders a rubric student correctly", async () => {
 
