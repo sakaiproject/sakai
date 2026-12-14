@@ -27,7 +27,6 @@ import com.microsoft.playwright.ElementHandle;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.LoadState;
-import com.microsoft.playwright.options.SelectOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -92,15 +91,17 @@ class GradebookTest extends SakaiUiTestBase {
         dialog.locator("button.gb-create-or-save").click();
         assertThat(dialog).isHidden();
 
-        page.locator(".navIntraTool a").filter(new Locator.FilterOptions().setHasText("Quick Entry")).click();
+        Locator column = page.locator(".tabulator-col[data-assignment-id]")
+            .filter(new Locator.FilterOptions().setHasText(itemTitle));
+        column.locator(".dropdown-toggle").click();
+        column.locator(".gb-quick-entry").click();
         Locator form = page.locator("#gbQuickEntryForm");
-        form.locator("select[name='itempicker']").selectOption(new SelectOption().setLabel(itemTitle));
         Locator grade = form.locator("input.enabledGrade").first();
         Locator update = form.locator("#quickentrySubmit");
 
         assertThat(grade).isVisible();
         page.waitForLoadState(LoadState.LOAD);
-        // The portal resets focus 50 ms after the item picker navigates.
+        // The portal resets focus 50 ms after the page loads.
         page.waitForTimeout(100);
         assertThat(update).isDisabled();
         grade.pressSequentially("84");
