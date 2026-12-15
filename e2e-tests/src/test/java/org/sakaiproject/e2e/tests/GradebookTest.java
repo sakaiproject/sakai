@@ -93,6 +93,10 @@ class GradebookTest extends SakaiUiTestBase {
 
         Locator column = page.locator(".tabulator-col[data-assignment-id]")
             .filter(new Locator.FilterOptions().setHasText(itemTitle));
+        // Wait for the new item's initial selection before opening its menu.
+        String assignmentId = column.getAttribute("data-assignment-id");
+        Locator firstGrade = page.locator(".tabulator-cell[data-assignment-id='" + assignmentId + "']").first();
+        assertThat(firstGrade).hasClass(Pattern.compile(".*tabulator-range-only-cell-selected.*"));
         column.locator(".dropdown-toggle").click();
         column.locator(".gb-quick-entry").click();
         Locator form = page.locator("#gbQuickEntryForm");
