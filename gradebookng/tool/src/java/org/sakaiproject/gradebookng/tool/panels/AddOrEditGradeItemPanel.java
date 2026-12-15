@@ -19,11 +19,7 @@ import java.text.MessageFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
-import lombok.extern.slf4j.Slf4j;
-
-import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.wicket.Component;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.markup.html.basic.Label;
@@ -40,6 +36,7 @@ import org.sakaiproject.gradebookng.tool.component.GbFeedbackPanel;
 import org.sakaiproject.gradebookng.tool.model.GbModalWindow;
 import org.sakaiproject.gradebookng.tool.model.UiMode;
 import org.sakaiproject.gradebookng.tool.pages.GradebookPage;
+import org.sakaiproject.grading.api.AssessmentInUseException;
 import org.sakaiproject.grading.api.Assignment;
 import org.sakaiproject.grading.api.AssignmentHasIllegalPointsException;
 import org.sakaiproject.grading.api.CategoryDefinition;
@@ -50,7 +47,6 @@ import org.sakaiproject.grading.api.GradingConstants;
 import org.sakaiproject.grading.api.InvalidGradeItemNameException;
 import org.sakaiproject.grading.api.model.Gradebook;
 import org.sakaiproject.rubrics.api.RubricsConstants;
-import org.sakaiproject.rubrics.api.beans.AssociationTransferBean;
 
 /**
  * The panel for the add and edit grade item window
@@ -58,7 +54,6 @@ import org.sakaiproject.rubrics.api.beans.AssociationTransferBean;
  * @author Steve Swinsburg (steve.swinsburg@gmail.com)
  *
  */
-@Slf4j
 public class AddOrEditGradeItemPanel extends BasePanel {
 
 	private static final long serialVersionUID = 1L;
@@ -200,29 +195,6 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 	private void createGradeItem(final AjaxRequestTarget target, final Form<?> form, final boolean createAnother) {
 		final Assignment assignment = (Assignment) form.getModelObject();
 
-		Map<String, String> rubricParams = getRubricParameters("");
-		long requestedRubricId = NumberUtils.toLong(rubricParams.get(RubricsConstants.RBCS_LIST));
-		if (requestedRubricId > 0 && assignment.getId() != null) {
-			Optional<String> scoreTool = businessService.getGradebookScoreToolTitle(currentSiteId, assignment);
-			if (scoreTool.isPresent()) {
-				Optional<Long> existingRubricId;
-				try {
-					existingRubricId = rubricsService.getAssociationForToolAndItem(RubricsConstants.RBCS_TOOL_GRADEBOOKNG,
-							assignment.getId().toString(), currentSiteId).map(AssociationTransferBean::getRubricId);
-				} catch (RuntimeException e) {
-					log.warn("Could not check rubric association for Gradebook item {} in site {}", assignment.getId(), currentSiteId, e);
-					error(getString("error.rubric_lti_lookup"));
-					target.addChildren(form, FeedbackPanel.class);
-					return;
-				}
-				if (existingRubricId.filter(id -> id == requestedRubricId).isEmpty()) {
-					error(MessageFormat.format(getString("info.rubric_lti_item"), scoreTool.get()));
-					target.addChildren(form, FeedbackPanel.class);
-					return;
-				}
-			}
-		}
-
 		boolean validated = true;
 
 		// PRE VALIDATION
@@ -279,6 +251,7 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 				else {
 					assignmentId = AddOrEditGradeItemPanel.this.businessService.addAssignment(currentGradebookUid, currentSiteId, assignment);
 				}
+				Map<String, String> rubricParams = getRubricParameters("");
 				if (!rubricParams.isEmpty()) {
 					rubricsService.saveRubricAssociation(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, assignmentId.toString(), rubricParams);
 				}
@@ -291,6 +264,10 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 				success = false;
 			} catch (final ConflictingExternalIdException e) {
 				error(new ResourceModel("error.addgradeitem.exception").getObject());
+				success = false;
+			} catch (final AssessmentInUseException e) {
+				String toolTitle = businessService.getGradebookScoreToolTitle(currentSiteId, assignment).orElse("LTI");
+				error(MessageFormat.format(getString("info.rubric_lti_item"), toolTitle));
 				success = false;
 			} catch (final Exception e) {
 				error(new ResourceModel("error.addgradeitem.exception").getObject());

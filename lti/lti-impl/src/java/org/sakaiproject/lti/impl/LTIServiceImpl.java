@@ -1959,7 +1959,7 @@ public class LTIServiceImpl implements LTIService {
 	}
 
 	private Optional<GradebookScoreTool> getActiveGradebookScoreTool(String siteId, Long toolId) {
-		ToolLinkFilter placements = new ToolLinkFilter(siteId, false, toolId, Map.of(), null, '=', List.of(siteId));
+		ToolLinkFilter placements = new ToolLinkFilter(siteId, true, toolId, Map.of(), null, '=', List.of(siteId));
 		return contentRepository.countToolLinks(placements) == 0
 			? Optional.empty() : toolRepository.findById(toolId)
 				.map(tool -> new GradebookScoreTool(toolId, StringUtils.defaultIfBlank(tool.getTitle(), "LTI")));
