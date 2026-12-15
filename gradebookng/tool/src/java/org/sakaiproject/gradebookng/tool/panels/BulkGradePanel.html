@@ -2,14 +2,14 @@
 <html xmlns:wicket="http://wicket.apache.org">
 <body>
 <wicket:panel >
-    <div class="sak-banner-info my-3" wicket:id="bulkcaption" />
-    <div class="bulkInputArea my-3">
+    <div class="sak-banner-info mt-0" wicket:id="bulkcaption" />
+    <div class="my-3">
         <strong><span wicket:id="replacelabel" /></strong>
         <input wicket:id="replacementScore" />
         <span wicket:id="pointsLabel" />
-        <textarea wicket:id="replacementComment" />
+        <textarea wicket:id="replacementComment" class="d-block w-100" rows="4"></textarea>
     </div>
-    <div id="buttonDiv">
+    <div>
         <button class="btn-link" wicket:id="replace" onclick="" >
             <wicket:message key="quickentry.comment.link" />
         </button>

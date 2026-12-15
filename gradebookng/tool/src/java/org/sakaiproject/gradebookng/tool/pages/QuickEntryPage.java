@@ -335,7 +335,6 @@ public class QuickEntryPage extends BasePage {
 
         form.add(this.bulkGrade = new GbModalWindow("bulkGradeModal"));
         bulkGrade.setTitle(getString("quickentry.replacegradelabel"));
-        bulkGrade.setInitialHeight(240);
 
         form.add(new AjaxLink<Void>("showBulkGrade") {
             @Override
@@ -351,7 +350,6 @@ public class QuickEntryPage extends BasePage {
         });
         form.add(this.bulkComment = new GbModalWindow("bulkCommentModal"));
         bulkComment.setTitle(getString("quickentry.comment.caption"));
-        bulkComment.setInitialHeight(300);
 
         form.add(new AjaxLink<Void>("showBulkComment") {
             @Override
@@ -366,8 +364,8 @@ public class QuickEntryPage extends BasePage {
             }
         });
         if(assignmentNow != null){
-            bulkGrade.setContent(new BulkGradePanel(bulkGrade.getContentId(),false,assignmentNow.getPoints(), gradeType).add(new AttributeModifier("class","quickEntryBulk")));
-            bulkComment.setContent(new BulkGradePanel(bulkComment.getContentId(),true,assignmentNow.getPoints(), gradeType).add(new AttributeModifier("class","quickEntryBulk")));
+            bulkGrade.setContent(new BulkGradePanel(bulkGrade.getContentId(), false, assignmentNow.getPoints(), gradeType));
+            bulkComment.setContent(new BulkGradePanel(bulkComment.getContentId(), true, assignmentNow.getPoints(), gradeType));
         }
         form.add(bulkGrade);
         form.add(bulkComment);
