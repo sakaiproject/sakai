@@ -93,9 +93,9 @@ public class AuthenticationManagerBackoffTest extends SakaiKernelTestBase {
         Ignite ignite = (Ignite) getService("org.sakaiproject.ignite.SakaiIgnite");
         CacheConfiguration<?, ?> configuration = ignite.cache(PasswordLoginBackoff.class.getName())
                 .getConfiguration(CacheConfiguration.class);
-        assertEquals(CacheAtomicityMode.ATOMIC, configuration.getAtomicityMode());
+        assertEquals(CacheAtomicityMode.TRANSACTIONAL, configuration.getAtomicityMode());
         assertEquals(CacheMode.REPLICATED, configuration.getCacheMode());
-        assertEquals(CacheWriteSynchronizationMode.FULL_SYNC, configuration.getWriteSynchronizationMode());
+        assertEquals(CacheWriteSynchronizationMode.FULL_ASYNC, configuration.getWriteSynchronizationMode());
         assertFalse(configuration.isReadFromBackup());
         ExpiryPolicy expiry = configuration.getExpiryPolicyFactory().create();
         // The test overrides the normal 900-second window, exercising XML property resolution.

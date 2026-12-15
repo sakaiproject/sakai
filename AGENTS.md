@@ -24,6 +24,7 @@
 - **Locking**: Prefer existing persistence patterns and simple service checks. Exotic or cross-tool locking may appear to close concurrency gaps, but Sakai's shared Hibernate sessions, transaction boundaries, and tool workflows make it prone to unexpected conflicts and regressions; do not introduce it without a demonstrated need and tests covering the affected tools through transaction commit.
 
 ### Kernel
+- Inherit Ignite’s `FULL_ASYNC` default. Avoid `FULL_SYNC` because one slow replica can stall writes.
 - **Core Services**: The Kernel provides core services that should be used by all tools
 - **User Management**: Services for fetching and managing User objects
 - **Email Service**: Centralized email sending functionality
