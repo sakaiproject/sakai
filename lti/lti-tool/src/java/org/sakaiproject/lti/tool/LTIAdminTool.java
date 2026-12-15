@@ -2080,7 +2080,7 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 				log.warn("Could not create gradebook column while processing LineItem");
 			}
 		} catch (AssessmentInUseException e) {
-			return rb.getFormattedMessage("error.contentitem.rubric.conflict", ltiToolTitle);
+			return rb.getFormattedMessage("error.contentitem.rubric.conflict", sakaiLineItem.label);
 		} catch (Exception e) { // Probably a duplicate title
 			log.warn("Could not create gradebook column while processing LineItem");
 		}
@@ -2921,11 +2921,12 @@ public List<LtiToolBean> getAvailableToolsAsBeans(String ourSite, String context
 		context.put("includeLatestJQuery", PortalUtils.includeLatestJQuery("LTIAdminTool"));
 		String returnUrl = (String) state.getAttribute(STATE_REDIRECT_URL);
 		state.removeAttribute(STATE_REDIRECT_URL);
+		Object failures = state.getAttribute(STATE_CONTENT_ITEM_FAILURES);
+		state.removeAttribute(STATE_CONTENT_ITEM_FAILURES);
 		if (returnUrl == null) {
 			return "lti_content_redirect";
 		}
-		context.put("failures", state.getAttribute(STATE_CONTENT_ITEM_FAILURES));
-		state.removeAttribute(STATE_CONTENT_ITEM_FAILURES);
+		context.put("failures", failures);
 		log.debug("Redirecting parent frame back to={}", returnUrl);
 		if (!returnUrl.startsWith("about:blank")) {
 			context.put("returnUrl", returnUrl);

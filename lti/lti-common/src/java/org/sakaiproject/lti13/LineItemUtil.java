@@ -404,12 +404,16 @@ public class LineItemUtil {
 	 * a previously detached Gradebook column appear to be owned by this tool again.
 	 */
 	public static void checkNewLineItemAdoption(String siteId, Long toolId, String title) {
+		GradingService gradingService = ComponentManager.get(GradingService.class);
+		if (gradingService == null || !gradingService.isGradebookDefined(siteId)) {
+			return;
+		}
 		List<Assignment> columns = getColumnsForContextDAO(siteId);
 		if (columns == null) {
 			throw new IllegalStateException("Could not list Gradebook columns for site " + siteId);
 		}
 		columns.stream().filter(column -> title.equals(column.getName())).findFirst().ifPresent(column ->
-				ComponentManager.get(GradingService.class).checkExternalGradeSourceAdoption(siteId, column, toolId));
+				gradingService.checkExternalGradeSourceAdoption(siteId, column, toolId));
 	}
 
 	public static Assignment createLineItem(Site site, Long tool_id, Map<String, Object> content, SakaiLineItem lineItem) {

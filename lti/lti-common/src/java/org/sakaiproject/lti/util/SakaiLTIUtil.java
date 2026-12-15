@@ -2901,7 +2901,7 @@ public class SakaiLTIUtil {
 				.get("org.sakaiproject.grading.api.GradingService");
 		String gradebookUid = gradebookColumn.getGradebookUid() != null ? gradebookColumn.getGradebookUid() : siteId;
 
-		if (lineitem_key == null) {
+		if (lineitem_key == null && tool_id != null) {
 			try {
 				gradingService.checkExternalGradeSourceAdoption(siteId, gradebookColumn, tool_id);
 			} catch (AssessmentInUseException e) {

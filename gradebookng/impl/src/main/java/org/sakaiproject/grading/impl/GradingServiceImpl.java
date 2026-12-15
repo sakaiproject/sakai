@@ -4075,7 +4075,7 @@ public class GradingServiceImpl implements GradingService {
 
     @Override
     public void setGradebookRubricLookup(LongPredicate lookup) {
-        gradebookRubricLookup = lookup;
+        gradebookRubricLookup = lookup != null ? lookup : assignmentId -> false;
     }
 
     private List<LTIService.GradebookScoreTool> getGradebookScoreTools(String siteId, Assignment assignment) {

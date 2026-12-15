@@ -17,6 +17,7 @@ package org.sakaiproject.lti.util;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -45,6 +47,8 @@ import org.sakaiproject.assignment.api.model.AssignmentSubmissionSubmitter;
 import org.sakaiproject.authz.cover.SecurityService;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.component.cover.ServerConfigurationService;
+import org.sakaiproject.grading.api.AssessmentInUseException;
+import org.sakaiproject.grading.api.GradingService;
 import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.lti13.LineItemUtil;
 import org.sakaiproject.site.api.Group;
@@ -150,6 +154,42 @@ public class SakaiLTIUtilHandleAssignmentTest {
 		assertEquals(List.of(31L, 30L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 42L, "IMS-AGS", "31|18", null));
 		assertNull(LineItemUtil.getAssignmentForGradebookLink(SITE_ID, 42L));
 		assertEquals(List.of(), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 43L, null, null, null));
+	}
+
+	@Test
+	public void checkNewLineItemAdoptionSkipsSitesWithoutGradebookAndChecksMatchingColumn() {
+		org.sakaiproject.grading.api.Assignment column = new org.sakaiproject.grading.api.Assignment();
+		column.setId(99L);
+		column.setName("Essay");
+		boolean[] gradebookDefined = { false };
+		int[] getAssignmentsCalls = { 0 };
+		GradingService gradingService = (GradingService) Proxy.newProxyInstance(
+				GradingService.class.getClassLoader(),
+				new Class<?>[] { GradingService.class },
+				(proxy, method, args) -> switch (method.getName()) {
+					case "isGradebookDefined" -> gradebookDefined[0];
+					case "getAssignments" -> {
+						getAssignmentsCalls[0]++;
+						yield List.of(column);
+					}
+					case "checkExternalGradeSourceAdoption" -> {
+						if (SITE_ID.equals(args[0]) && column.equals(args[1]) && Long.valueOf(30L).equals(args[2])) {
+							throw new AssessmentInUseException("Rubric attached");
+						}
+						yield null;
+					}
+					default -> throw new UnsupportedOperationException(method.getName());
+				});
+		componentManager.when(() -> ComponentManager.get(GradingService.class)).thenReturn(gradingService);
+		componentManager.when(() -> ComponentManager.get("org.sakaiproject.grading.api.GradingService")).thenReturn(gradingService);
+
+		LineItemUtil.checkNewLineItemAdoption(SITE_ID, 30L, "Essay");
+		assertEquals(0, getAssignmentsCalls[0]);
+
+		gradebookDefined[0] = true;
+		assertThrows(AssessmentInUseException.class, () -> LineItemUtil.checkNewLineItemAdoption(SITE_ID, 30L, "Essay"));
+		LineItemUtil.checkNewLineItemAdoption(SITE_ID, 30L, "Other title");
+		assertEquals(2, getAssignmentsCalls[0]);
 	}
 
 	@Test
