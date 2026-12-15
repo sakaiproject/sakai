@@ -18,9 +18,9 @@ package org.sakaiproject.postem.controller;
 
 import java.text.MessageFormat;
 import java.util.Locale;
-import jakarta.servlet.http.HttpServletRequest;
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.fileupload2.core.FileItem;
 import org.apache.commons.lang3.StringUtils;
 
 import org.sakaiproject.api.app.postem.data.Gradebook;
@@ -41,8 +41,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
@@ -68,11 +67,22 @@ public class UploadController {
     private static final int HEADING_MAX_LENGTH = 500;
 
     @PostMapping(value = "/uploadFile")
-    public ResponseEntity<String> uploadFile(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
+    public ResponseEntity<String> uploadFile(@RequestAttribute(name = "file", required = false) FileItem<?> file,
+            @RequestAttribute(name = "upload.status", required = false) String uploadStatus) {
         log.debug("uploadFile");
+        if (!postemSakaiService.canUpdateSite()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         String userId = sessionManager.getCurrentSessionUserId();
         final Locale locale = preferencesService.getLocale(userId);
-        String result = postemSakaiService.doDragDropUpload(file, request);
+        String result;
+        if ("size_limit_exceeded".equals(uploadStatus)) {
+            result = PostemToolConstants.FILE_TOO_BIG;
+        } else if ("exception".equals(uploadStatus)) {
+            result = PostemToolConstants.GENERIC_UPLOAD_ERROR;
+        } else {
+            result = postemSakaiService.doDragDropUpload(file);
+        }
         if (!result.equals(PostemToolConstants.RESULT_OK)) {
             return new ResponseEntity<>(messageSource.getMessage(result, null, locale), HttpStatus.INTERNAL_SERVER_ERROR);
         }

@@ -44,7 +44,7 @@ public class WebAppConfiguration implements WebApplicationInitializer {
         servletContext.addListener(new SakaiContextLoaderListener(rootContext));
 
         FilterRegistration requestFilterRegistration = servletContext.addFilter("sakai.request", RequestFilter.class);
-        requestFilterRegistration.addMappingForUrlPatterns(EnumSet.of(DispatcherType.REQUEST, DispatcherType.FORWARD, DispatcherType.INCLUDE), true, "/*");
+        requestFilterRegistration.addMappingForServletNames(EnumSet.of(DispatcherType.REQUEST, DispatcherType.FORWARD, DispatcherType.INCLUDE), true, "sakai.postem");
         requestFilterRegistration.setInitParameter(RequestFilter.CONFIG_UPLOAD_ENABLED, PostemToolConstants.POSTEM_TRUE_CONSTANT);
 
         Dynamic servlet = servletContext.addServlet("sakai.postem", new DispatcherServlet(rootContext));

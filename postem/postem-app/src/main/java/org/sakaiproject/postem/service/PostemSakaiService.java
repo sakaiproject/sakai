@@ -16,7 +16,6 @@
 
 package org.sakaiproject.postem.service;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -28,9 +27,9 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
-import jakarta.servlet.http.HttpServletRequest;
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.fileupload2.core.FileItem;
 import org.apache.commons.io.FilenameUtils;
 
 import org.sakaiproject.api.app.postem.data.Gradebook;
@@ -63,7 +62,6 @@ import org.sakaiproject.user.api.UserNotDefinedException;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @Slf4j
@@ -184,7 +182,7 @@ public class PostemSakaiService  {
         gradebookManager.updateStudent(currentStudent);
     }
 
-    public String doDragDropUpload (MultipartFile file, HttpServletRequest request) {
+    public String doDragDropUpload (FileItem<?> file) {
         String maxFileSizeMb = serverConfigurationService.getString(ContentHostingService.SAK_PROP_MAX_UPLOAD_FILE_SIZE);
         long maxBytes = 1024L * 1024L;
         String fileName = "";
@@ -204,34 +202,24 @@ public class PostemSakaiService  {
             return PostemToolConstants.MISSING_CSV;
         }
 
-        if (file.isEmpty()) {
+        if (file.getSize() == 0) {
             return PostemToolConstants.EMPTY_FILE;
 
-        } else if (null == file.getResource().getFilename() || file.getResource().getFilename().length() == 0) {
+        } else if (file.getName() == null || file.getName().isEmpty()) {
             return PostemToolConstants.GENERIC_UPLOAD_ERROR;
 
-        } else if (file.getResource().getFilename().length() > 0) {
-            fileName = FilenameUtils.getName(file.getResource().getFilename());
-            InputStream fileContentStream = null;
-            try {
-                fileContentStream = file.getInputStream();
-            } catch (IOException e1) {
-                return PostemToolConstants.GENERIC_UPLOAD_ERROR;
-            }
-
-            long contentLength = file.getSize();
-
-            if (contentLength >= maxBytes) {
+        } else {
+            fileName = FilenameUtils.getName(file.getName());
+            if (file.getSize() >= maxBytes) {
                 return PostemToolConstants.FILE_TOO_BIG;
-
-            } else if (null != fileContentStream) {
+            } else {
                 SecurityAdvisor advisor = new SecurityAdvisor() {
                     public SecurityAdvice isAllowed(String userId, String function, String reference) {
                         return SecurityAdvice.ALLOWED;
                     }
                 };
                 securityService.pushAdvisor(advisor);
-                try {
+                try (InputStream fileContentStream = file.getInputStream()) {
                     String siteId = toolManager.getCurrentPlacement().getContext();
                     String toolName = toolManager.getCurrentPlacement().getTitle();
                     String collection = Entity.SEPARATOR + "attachment" + Entity.SEPARATOR + siteId + Entity.SEPARATOR + toolName + Entity.SEPARATOR;
