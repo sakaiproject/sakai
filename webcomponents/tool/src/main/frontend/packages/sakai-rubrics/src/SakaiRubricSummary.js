@@ -149,7 +149,7 @@ export class SakaiRubricSummary extends rubricsApiMixin(RubricsElement) {
               ${this._criteria.map(c => html`
               <td class="rubrics-summary-table-cell point-cell-${c.id}">${e.criterionOutcomes.find(o => o.criterionId === c.id)?.points ?? 0}</td>
               `)}
-              <td class="rubrics-summary-table-cell rubrics-summary-average-cell point-cell-score" >${e.score}</td>
+              <td class="rubrics-summary-table-cell rubrics-summary-average-cell point-cell-score" >${e.score.toLocaleString(this.locale, { maximumFractionDigits: 2 })}</td>
             </tr>
           `)}
           </tbody>
