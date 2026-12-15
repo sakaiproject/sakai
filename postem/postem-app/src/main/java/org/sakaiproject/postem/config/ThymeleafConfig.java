@@ -18,18 +18,13 @@ package org.sakaiproject.postem.config;
 
 import java.nio.charset.StandardCharsets;
 
-import org.sakaiproject.component.api.ServerConfigurationService;
-import org.sakaiproject.content.api.ContentHostingService;
 import org.sakaiproject.util.ResourceLoaderMessageSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.multipart.MultipartResolver;
-import org.springframework.web.multipart.support.StandardServletMultipartResolver;
 import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.ViewResolver;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -43,15 +38,10 @@ import org.thymeleaf.spring6.view.ThymeleafViewResolver;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.ITemplateResolver;
 
-import jakarta.servlet.MultipartConfigElement;
-
 @Configuration
 @EnableWebMvc
 @ComponentScan("org.sakaiproject.postem")
 public class ThymeleafConfig implements WebMvcConfigurer, ApplicationContextAware {
-
-    @Autowired
-    private ServerConfigurationService serverConfigurationService;
 
     private ApplicationContext applicationContext;
 
@@ -95,18 +85,6 @@ public class ThymeleafConfig implements WebMvcConfigurer, ApplicationContextAwar
     @Bean
     public LocaleResolver localeResolver() {
         return new SessionLocaleResolver();
-    }
-
-    @Bean
-    public MultipartResolver multipartResolver() {
-       return new StandardServletMultipartResolver();
-    }
-
-    @Bean
-    public MultipartConfigElement multipartConfigElement() {
-        long uploadMax = Long.parseLong(serverConfigurationService.getString(ContentHostingService.SAK_PROP_MAX_UPLOAD_FILE_SIZE));
-        long maxSize = uploadMax * 1024;
-        return new MultipartConfigElement("", maxSize, maxSize, 0);
     }
 
     @Override
