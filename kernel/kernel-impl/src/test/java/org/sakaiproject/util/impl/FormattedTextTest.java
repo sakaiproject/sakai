@@ -65,6 +65,7 @@ public class FormattedTextTest {
     FormattedTextImpl formattedText;
     private SessionManager sessionManager;
     private ServerConfigurationService serverConfigurationService;
+    private boolean previousTestingMode;
 
     @Before
     public void setUp() throws Exception {
@@ -80,6 +81,7 @@ public class FormattedTextTest {
         basicConfigurationService.registerConfigItem(BasicConfigItem.makeDefaultedConfigItem("content.cleaner.referrer-policy", "noopener", "FormattedTextTest"));
         serverConfigurationService = basicConfigurationService;
 
+        previousTestingMode = ComponentManager.testingMode;
         ComponentManager.testingMode = true;
         // instantiate what we are testing
         formattedText = new FormattedTextImpl();
@@ -93,7 +95,11 @@ public class FormattedTextTest {
 
     @After
     public void tearDown() throws Exception {
-        ComponentManager.shutdown();
+        try {
+            ComponentManager.shutdown();
+        } finally {
+            ComponentManager.testingMode = previousTestingMode;
+        }
     }
 
     // TESTS

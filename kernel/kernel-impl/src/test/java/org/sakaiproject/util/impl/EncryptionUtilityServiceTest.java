@@ -24,10 +24,12 @@ import org.sakaiproject.component.cover.ComponentManager;
 public class EncryptionUtilityServiceTest {
 
     EncryptionUtilityServiceImpl encryptionUtilityService;
+    private boolean previousTestingMode;
 
     @Before
     public void setUp() throws Exception {
         // instantiate the services we need for our test
+        previousTestingMode = ComponentManager.testingMode;
         ComponentManager.testingMode = true;
         // instantiate what we are testing
         encryptionUtilityService = new EncryptionUtilityServiceImpl();
@@ -36,7 +38,11 @@ public class EncryptionUtilityServiceTest {
 
     @After
     public void tearDown() throws Exception {
-        ComponentManager.shutdown();
+        try {
+            ComponentManager.shutdown();
+        } finally {
+            ComponentManager.testingMode = previousTestingMode;
+        }
     }
 
     // TESTS
