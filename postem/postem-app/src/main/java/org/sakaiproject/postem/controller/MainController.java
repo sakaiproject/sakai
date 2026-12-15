@@ -79,6 +79,7 @@ public class MainController {
 
         ToolSession toolSession = sessionManager.getCurrentToolSession();
         toolSession.setAttribute("currentGradebook", null);
+        toolSession.removeAttribute("attachmentId");
 
         return PostemToolConstants.INDEX_TEMPLATE;
     }

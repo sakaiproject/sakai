@@ -16,7 +16,6 @@
 
 package org.sakaiproject.postem.service;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -211,26 +210,16 @@ public class PostemSakaiService  {
 
         } else {
             fileName = FilenameUtils.getName(file.getName());
-            InputStream fileContentStream = null;
-            try {
-                fileContentStream = file.getInputStream();
-            } catch (IOException e1) {
-                return PostemToolConstants.GENERIC_UPLOAD_ERROR;
-            }
-
-            long contentLength = file.getSize();
-
-            if (contentLength >= maxBytes) {
+            if (file.getSize() >= maxBytes) {
                 return PostemToolConstants.FILE_TOO_BIG;
-
-            } else if (null != fileContentStream) {
+            } else {
                 SecurityAdvisor advisor = new SecurityAdvisor() {
                     public SecurityAdvice isAllowed(String userId, String function, String reference) {
                         return SecurityAdvice.ALLOWED;
                     }
                 };
                 securityService.pushAdvisor(advisor);
-                try {
+                try (InputStream fileContentStream = file.getInputStream()) {
                     String siteId = toolManager.getCurrentPlacement().getContext();
                     String toolName = toolManager.getCurrentPlacement().getTitle();
                     String collection = Entity.SEPARATOR + "attachment" + Entity.SEPARATOR + siteId + Entity.SEPARATOR + toolName + Entity.SEPARATOR;

@@ -67,11 +67,22 @@ public class UploadController {
     private static final int HEADING_MAX_LENGTH = 500;
 
     @PostMapping(value = "/uploadFile")
-    public ResponseEntity<String> uploadFile(@RequestAttribute(name = "file", required = false) FileItem<?> file) {
+    public ResponseEntity<String> uploadFile(@RequestAttribute(name = "file", required = false) FileItem<?> file,
+            @RequestAttribute(name = "upload.status", required = false) String uploadStatus) {
         log.debug("uploadFile");
+        if (!postemSakaiService.canUpdateSite()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         String userId = sessionManager.getCurrentSessionUserId();
         final Locale locale = preferencesService.getLocale(userId);
-        String result = postemSakaiService.doDragDropUpload(file);
+        String result;
+        if ("size_limit_exceeded".equals(uploadStatus)) {
+            result = PostemToolConstants.FILE_TOO_BIG;
+        } else if ("exception".equals(uploadStatus)) {
+            result = PostemToolConstants.GENERIC_UPLOAD_ERROR;
+        } else {
+            result = postemSakaiService.doDragDropUpload(file);
+        }
         if (!result.equals(PostemToolConstants.RESULT_OK)) {
             return new ResponseEntity<>(messageSource.getMessage(result, null, locale), HttpStatus.INTERNAL_SERVER_ERROR);
         }
