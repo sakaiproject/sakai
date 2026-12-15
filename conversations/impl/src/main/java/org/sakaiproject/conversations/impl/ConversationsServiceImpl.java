@@ -726,6 +726,9 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
     private ConversationsTopic updateCalendarForTopic(String oldCalId, ConversationsTopic newTopic) {
 
         Calendar cal = this.getCalendar(newTopic.getSiteId());
+        if (cal == null) {
+            return newTopic;
+        }
 
         if ((newTopic.getDueDate() == null || newTopic.getDraft()) && oldCalId != null) {
 
