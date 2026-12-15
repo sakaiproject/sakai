@@ -464,7 +464,6 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
             throw new ConversationsPermissionsException("Current user cannot create discussions.");
         }
 
-        boolean wasDraft = false;
         ConversationsTopic existingTopic = null;
         String oldDueDateCalendarEventId = null;
         String oldShowMessageScheduleId = null;
@@ -473,6 +472,8 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
         Long existingGradingItemId = -1L;
 
         Instant now = Instant.now();
+        boolean wasPublished = !isNew && !storedTopic.getDraft()
+            && (storedTopic.getShowDate() == null || !storedTopic.getShowDate().isAfter(now));
         if (isNew) {
             topicBean.setCreator(currentUserId);
             topicBean.setCreated(now);
@@ -490,8 +491,6 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
 
             oldDueDateCalendarEventId = existingTopic.getDueDateCalendarEventId();
             oldShowMessageScheduleId = existingTopic.getShowMessageScheduleId();
-
-            wasDraft = existingTopic.getDraft() && !topicBean.draft;
 
             if (existingTopic.getLocked() && !isModerator) {
                 throw new ConversationsPermissionsException("Current user cannot update topic.");
@@ -578,10 +577,8 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
 
         ConversationsTopic finalTopic = topic;
 
-        boolean finalWasDraft = wasDraft;
-
         if (sendMessage) {
-            this.afterCommit(() -> this.sendOrScheduleTopicMessages(finalTopic.getId(), isNew, finalWasDraft));
+            this.afterCommit(() -> this.sendOrScheduleTopicMessages(finalTopic.getId(), isNew, wasPublished));
         }
 
         return decoratedBean;
@@ -677,7 +674,7 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
         topic = topicRepository.save(topic);
     }
 
-    private void sendOrScheduleTopicMessages(String topicId, boolean isNew, boolean wasDraft) {
+    private void sendOrScheduleTopicMessages(String topicId, boolean isNew, boolean wasPublished) {
 
         ConversationsTopic topic = topicRepository.findById(topicId)
             .orElseThrow(() -> new IllegalArgumentException("No topic for id " + topicId));
@@ -705,8 +702,11 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
                     log.error("Exception while building json context for topic message sheduler: {}", e.toString());
                 }
             })).start();
-        } else {
-            if (!topic.getDraft()) {
+        } else if (!topic.getDraft()) {
+            if (wasPublished) {
+                String ref = ConversationsReferenceReckoner.reckoner().topic(topic).reckon().getReference();
+                eventTrackingService.post(eventTrackingService.newEvent(ConversationsEvent.TOPIC_UPDATED.label, ref, topic.getSiteId(), true, NotificationService.NOTI_OPTIONAL));
+            } else {
                 topicShowDateMessager.message(topic, isNew);
             }
         }
