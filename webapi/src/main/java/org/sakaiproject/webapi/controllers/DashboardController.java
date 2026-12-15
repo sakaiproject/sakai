@@ -274,7 +274,7 @@ public class DashboardController extends AbstractSakaiApiController implements E
                 }
                 String filtersJson = props.getProperty(PROP_WIDGET_FILTERS);
                 if (StringUtils.isNotBlank(filtersJson)) {
-                    bean.setWidgetFilters(parseWidgetFilters(filtersJson));
+                    bean.setWidgetFilters(getHomeWidgetFilters(prefs, filtersJson));
                 }
             } catch (Exception e) {
                 log.warn("Failed to deserialise user dashboard config: {}", e.toString());
@@ -599,6 +599,24 @@ public class DashboardController extends AbstractSakaiApiController implements E
         return "courses".equals(widgetId) || "tasks".equals(widgetId)
                 || "announcements".equals(widgetId) || "calendar".equals(widgetId)
                 || "forums".equals(widgetId) || "grades".equals(widgetId);
+    }
+
+    private Map<String, Map<String, Object>> getHomeWidgetFilters(Preferences prefs, String filtersJson) {
+
+        Map<String, Map<String, Object>> filters = parseWidgetFilters(filtersJson);
+        List<String> hiddenSites = prefs.getProperties(PreferencesService.SITENAV_PREFS_KEY)
+                .getPropertyList(PreferencesService.SITENAV_PREFS_EXCLUDE_KEY);
+        if (hiddenSites == null || hiddenSites.isEmpty()) {
+            return filters;
+        }
+
+        // Fall back to All without changing the user's saved sort or other preferences.
+        for (Map<String, Object> filter : filters.values()) {
+            if (hiddenSites.contains(filter.get("siteId"))) {
+                filter.remove("siteId");
+            }
+        }
+        return filters;
     }
 
     private Map<String, Map<String, Object>> parseWidgetFilters(String filtersJson) {
