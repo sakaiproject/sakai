@@ -750,7 +750,7 @@ class SamigoTest extends SakaiUiTestBase {
         new SamigoUi(page, sakai).beginOpenAssessment();
         Locator file = page.locator("#takeAssessmentForm input[type='file']");
         file.setInputFiles(new FilePayload("oversized.txt", "text/plain", new byte[21 * 1024 * 1024]));
-        clickSubmit("Upload");
+        assertThat(file).hasValue("");
         Locator uploadError = page.getByText("File Upload Error");
         assertThat(uploadError).isVisible();
 

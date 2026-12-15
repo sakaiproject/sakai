@@ -65,6 +65,15 @@
 <%@ include file="/js/delivery.js" %>
 
 <script>
+document.addEventListener("change", event => {
+  const input = event.target;
+  if (!input.matches(".samigo-file-upload input[type=file]")) return;
+
+  const oversized = input.files[0]?.size > Number(input.dataset.maxBytes);
+  input.closest(".samigo-file-upload").querySelector("[role=alert]").hidden = !oversized;
+  if (oversized) input.value = "";
+});
+
 function checkRadio()
 {
   for (i=0; i<document.forms[0].elements.length; i++)

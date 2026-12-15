@@ -32,7 +32,7 @@ should be included in file importing DeliveryMessages
 <%@ include file="/jsf/delivery/item/attachment.jsp" %>
 
 <h:panelGroup rendered="#{delivery.actionString=='takeAssessment' 
-                       || delivery.actionString=='takeAssessmentViaUrl'}">
+                       || delivery.actionString=='takeAssessmentViaUrl'}" styleClass="samigo-file-upload">
   <h:outputText escape="false" value="#{deliveryMessages.upload_instruction} " />
   <h:outputText escape="false" value=" (#{deliveryMessages.max_file_size} #{delivery.fileUploadSizeMax}#{deliveryMessages.unit}) <br />" styleClass="validate"/>
 
@@ -46,6 +46,9 @@ should be included in file importing DeliveryMessages
     valueChangeListener="#{delivery.addMediaToItemGrading}" />
 
   <h:commandButton id="upl" value="#{deliveryMessages.upload}" action="#{delivery.getOutcome}" onclick="showNotif('submitnotif',this.name,'takeAssessmentForm');disableShowTimeWarning();"/>
+  <span role="alert" hidden>
+    <h:outputText styleClass="sak-banner-error" value="#{deliveryMessages.file_upload_error} - #{deliveryMessages.max_file_size} #{delivery.fileUploadSizeMax}#{deliveryMessages.unit}" />
+  </span>
 </h:panelGroup>
 <h:outputText escape="false" value="<span id=\"submitnotif\" style=\"visibility:hidden\"> #{deliveryMessages.processing}</span>"/>
 <h:panelGroup rendered="#{delivery.actionString=='previewAssessment' 
