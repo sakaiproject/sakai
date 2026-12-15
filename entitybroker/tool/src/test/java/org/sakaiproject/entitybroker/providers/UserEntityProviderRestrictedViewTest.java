@@ -16,6 +16,7 @@
 package org.sakaiproject.entitybroker.providers;
 
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -57,6 +58,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -107,6 +109,45 @@ public class UserEntityProviderRestrictedViewTest {
     public void cleanUp() {
         requestStorage.reset();
         reset(userDirectoryService, sessionManager, serverConfigurationService, securityService, siteService);
+    }
+
+    @Test
+    public void onlySuperusersCanChooseInternalIds() throws Exception {
+        when(serverConfigurationService.getString("user.registrationTypes", "registered")).thenReturn("registered");
+        when(serverConfigurationService.getString("user.nonAdminTypes", "guest")).thenReturn("guest");
+        when(securityService.isSuperUser("admin")).thenReturn(true);
+
+        when(sessionManager.getCurrentSessionUserId()).thenReturn(null);
+        assertCreatedId("registered", "path-id", "body-id", null);
+        assertCreatedId("registered", null, "body-id", null);
+
+        when(sessionManager.getCurrentSessionUserId()).thenReturn("student");
+        assertCreatedId("guest", "path-id", "body-id", null);
+        assertCreatedId("guest", null, "body-id", null);
+        assertThrows(SecurityException.class, () -> provider.createEntity(DIRECTORY_REF, new EntityUser(), Map.of()));
+
+        when(sessionManager.getCurrentSessionUserId()).thenReturn("admin");
+        assertCreatedId("staff", "path-id", "body-id", "path-id");
+        assertCreatedId("staff", null, "body-id", "body-id");
+        assertCreatedId("staff", null, null, null);
+    }
+
+    private void assertCreatedId(String type, String pathId, String bodyId, String expectedId) throws Exception {
+        EntityUser user = new EntityUser();
+        user.setType(type);
+        user.setEid("login");
+        user.setId(bodyId);
+        UserEdit edit = mock(UserEdit.class);
+        when(edit.getId()).thenReturn(expectedId == null ? "generated" : expectedId);
+        doAnswer(invocation -> {
+            assertEquals(expectedId, invocation.getArgument(0));
+            assertEquals("login", invocation.getArgument(1));
+            return edit;
+        }).when(userDirectoryService).addUser(nullable(String.class), anyString());
+        EntityReference ref = pathId == null ? DIRECTORY_REF : new EntityReference("user", pathId);
+
+        assertEquals(edit.getId(), provider.createEntity(ref, user, Map.of()));
+        verify(userDirectoryService).commitEdit(edit);
     }
 
     @Test
