@@ -151,7 +151,10 @@ const subscribe = (reg, resolve) => {
 
   const pushKeyUrl = "/api/keys/sakaipush";
   console.debug(`Fetching the push key from ${pushKeyUrl} ...`);
-  fetch(pushKeyUrl).then(r => r.text()).then(key => {
+  fetch(pushKeyUrl).then(r => {
+    if (!r.ok) throw new Error(`Push key request failed with status ${r.status}`);
+    return r.text();
+  }).then(key => {
 
     console.debug("Push key received, subscribing to push manager...");
 
@@ -189,11 +192,12 @@ const subscribe = (reg, resolve) => {
         }
 
         console.debug("Subscription details sent successfully to backend");
+        resolve("granted");
       })
       .catch (error => {
         console.error("Error sending subscription to backend:", error);
-      })
-      .finally(() => resolve("granted"));
+        resolve(PUSH_PERMISSION_STATES.ERROR);
+      });
     })
     .catch(error => {
       console.error("Push subscription failed:", error);
@@ -335,7 +339,7 @@ export const pushSetupComplete = new Promise((resolve, reject) => {
 
       setupServiceWorkerListener();
       console.debug("Worker registered and setup");
-      resolve();
+      resolve(reg);
     } else {
       console.debug("No active worker. Waiting for update ...");
 
@@ -359,7 +363,7 @@ export const pushSetupComplete = new Promise((resolve, reject) => {
 
             setupServiceWorkerListener();
             console.debug("Worker registered and setup");
-            resolve();
+            resolve(reg);
           }
         });
       });

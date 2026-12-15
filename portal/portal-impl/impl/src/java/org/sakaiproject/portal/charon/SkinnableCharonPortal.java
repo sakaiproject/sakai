@@ -1520,6 +1520,7 @@ public class SkinnableCharonPortal extends HttpServlet implements Portal {
                 }
             }
             rcontext.put("unviewedNotificationsCount", unviewedNotificationsCount);
+            rcontext.put("pushNotificationsEnabled", serverConfigurationService.getBoolean("portal.notifications.push.enabled", true));
             rcontext.put("chromeInfoUrl", serverConfigurationService.getString("notifications.chrome.info.url", ""));
             rcontext.put("firefoxInfoUrl", serverConfigurationService.getString("notifications.firefox.info.url", ""));
             rcontext.put("safariInfoUrl", serverConfigurationService.getString("notifications.safari.info.url", ""));
