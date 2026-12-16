@@ -23,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.SelectOption;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.ZipFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
@@ -356,7 +360,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     }
 
     @Test
-    void previewShowsTheFeedbackAndExportsThePool() {
+    void previewShowsTheFeedbackAndExportsThePool() throws IOException {
         try (TestUser owner = newInstructor()) {
             importPool(owner, SMALL_POOL);
             samigo.openPool(IMPORTED_POOL);
@@ -368,6 +372,14 @@ class SamigoPoolsTest extends SakaiUiTestBase {
 
             Download excel = page.waitForDownload(() -> page.locator("[id='previewPool:exportlink']").click());
             assertTrue(excel.suggestedFilename().matches("(?i).*\\.xlsx?"), excel.suggestedFilename());
+
+            try (ZipFile workbook = new ZipFile(excel.path().toFile());
+                    InputStream strings = workbook.getInputStream(workbook.getEntry("xl/sharedStrings.xml"))) {
+                String xml = new String(strings.readAllBytes(), StandardCharsets.UTF_8);
+                List<String> exportedFeedback = Pattern.compile("<t>([^<]*This is correct answer feedback)</t>")
+                    .matcher(xml).results().map(match -> match.group(1)).toList();
+                assertEquals(List.of("This is correct answer feedback"), exportedFeedback);
+            }
 
             page.locator("[id='previewPool_cancel:cancel']").click();
             assertThat(page.locator("[id='editform:namefield']")).hasValue(IMPORTED_POOL);
