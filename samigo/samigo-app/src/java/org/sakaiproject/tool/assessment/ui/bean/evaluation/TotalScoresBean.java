@@ -359,7 +359,7 @@ public class TotalScoresBean extends SpringBeanAutowiringSupport implements Seri
       // Tallying needs item gradings only; skip attachment loading to avoid extra per-student DB work.
       AssessmentGradingData assessmentGradingAux = gradingService.load(gradingId.toString(), false);
       Map<Long, List<ItemGradingData>> gradingByItem = groupGradingsByItem(assessmentGradingAux);
-      resultsByUser.put(gradingId, statisticsService.tallySubmission(items, gradingByItem, answersById, hasRandomDrawPart));
+      resultsByUser.put(gradingId, statisticsService.tallySubmission(items, gradingByItem, answersById));
     }
   }
 

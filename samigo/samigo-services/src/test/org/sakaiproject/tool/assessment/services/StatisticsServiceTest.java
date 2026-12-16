@@ -39,9 +39,11 @@ import org.sakaiproject.tool.assessment.business.entity.QuestionPoolStatistics;
 import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedAnswer;
 import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedItemData;
 import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedItemText;
+import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedSectionData;
 import org.sakaiproject.tool.assessment.data.dao.grading.ItemGradingData;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.ItemMetaDataIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.ItemTextIfc;
+import org.sakaiproject.tool.assessment.data.ifc.assessment.SectionDataIfc;
 import org.sakaiproject.tool.assessment.data.ifc.shared.TypeIfc;
 import org.sakaiproject.tool.assessment.facade.StatisticsFacadeQueries;
 import org.sakaiproject.tool.assessment.services.assessment.StatisticsService;
@@ -642,6 +644,26 @@ public class StatisticsServiceTest {
         assertEquals(Long.valueOf(1), itemStatistics.getIncorrectResponses());
         assertEquals(Long.valueOf(1), itemStatistics.getBlankResponses());
         assertEquals(Integer.valueOf(100), itemStatistics.getDifficulty());
+    }
+
+    @Test
+    public void testTallyIncludesUnansweredFixedQuestionsAndSkipsUndrawnQuestions() {
+        StatisticsService service = new StatisticsService(new GradingService(), cacheManager,
+                new QuestionPoolService(), new StatisticsFacadeQueries());
+        PublishedSectionData section = new PublishedSectionData();
+        section.addSectionMetaData(SectionDataIfc.AUTHOR_TYPE,
+                SectionDataIfc.FIXED_AND_RANDOM_DRAW_FROM_QUESTIONPOOL.toString());
+        PublishedItemData fixed = item(1L, TypeIfc.TRUE_FALSE);
+        fixed.setSection(section);
+        fixed.setIsFixed(true);
+        PublishedItemData undrawn = item(2L, TypeIfc.TRUE_FALSE);
+        undrawn.setSection(section);
+        PublishedItemData drawn = item(3L, TypeIfc.TRUE_FALSE);
+        drawn.setSection(section);
+        ItemGradingData graded = gradingData(1L, 10L, 3L);
+
+        assertEquals(List.of(1, 0, 1), service.tallySubmission(List.of(fixed, undrawn, drawn),
+                Map.of(3L, List.of(graded)), Map.of(10L, answer(10L, true, 1L, "True", null))));
     }
 
     @Test

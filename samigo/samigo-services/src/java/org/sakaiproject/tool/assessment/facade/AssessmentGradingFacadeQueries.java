@@ -448,14 +448,10 @@ public class AssessmentGradingFacadeQueries implements AssessmentGradingFacadeQu
     }
 
     public Map<Long, List<ItemGradingData>> getStudentGradingData(String assessmentGradingId) {
-        return getStudentGradingData(assessmentGradingId, true);
-    }
-
-    private Map<Long, List<ItemGradingData>> getStudentGradingData(String assessmentGradingId, boolean loadGradingAttachment) {
         try {
             Map<Long, List<ItemGradingData>> map = new HashMap<>();
             Long id = Long.parseLong(assessmentGradingId);
-            AssessmentGradingData gdata = load(id, loadGradingAttachment);
+            AssessmentGradingData gdata = load(id);
             log.debug("****#6, gdata={}", gdata);
             gdata.getItemGradingSet().forEach(data ->
                     map.computeIfAbsent(data.getPublishedItemId(), k -> new ArrayList<>()).add(data)
@@ -2762,7 +2758,6 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
         Map<Long, ItemDataIfc> publishedItemHash = pubService.preparePublishedItemHash(pubService.getPublishedAssessment(publishedAssessmentId));
 
         StatisticsService statisticsService = isOneSelectionType ? new StatisticsService() : null;
-        boolean hasRandomPart = isOneSelectionType && pubService.hasRandomPart(publishedAssessmentId);
 
         //Get this sorted to add the blank gradings for the questions not answered later.
         Set<ItemDataIfc> publishItemSet = new TreeSet<>(new ItemComparator());
@@ -2876,10 +2871,11 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     responseList.add(finalScore == null ? CellValue.EMPTY() : CellValue.DOUBLE(finalScore));
                 }
                 Long assessmentGradingId = gradingData.getAssessmentGradingId();
-                Map<Long, List<ItemGradingData>> studentGradingMap = getStudentGradingData(assessmentGradingId.toString(), false);
+                Map<Long, List<ItemGradingData>> studentGradingMap = findItemGradings(assessmentGradingId).stream()
+                        .collect(Collectors.groupingBy(ItemGradingData::getPublishedItemId));
                 if (isOneSelectionType) {
                     List<Integer> counts = gradingData.getForGrade()
-                            ? statisticsService.tallySubmission(publishedItemHash.values(), studentGradingMap, publishedAnswerHash, hasRandomPart)
+                            ? statisticsService.tallySubmission(publishedItemHash.values(), studentGradingMap, publishedAnswerHash)
                             : List.of(0, 0, 0);
                     counts.forEach(count -> responseList.add(CellValue.INTEGER(count)));
                 }

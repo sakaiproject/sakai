@@ -357,14 +357,13 @@ public class StatisticsService {
 
     /** Returns the correct, incorrect, and blank question counts for one submission, in that order. */
     public List<Integer> tallySubmission(Collection<? extends ItemDataIfc> items,
-            Map<Long, List<ItemGradingData>> gradingsByItem, Map<Long, ? extends AnswerIfc> answersById,
-            boolean hasRandomDrawPart) {
+            Map<Long, List<ItemGradingData>> gradingsByItem, Map<Long, ? extends AnswerIfc> answersById) {
         int correct = 0;
         int incorrect = 0;
         int blank = 0;
         for (ItemDataIfc item : items) {
             List<ItemGradingData> gradings = gradingsByItem.get(item.getItemId());
-            if (!supportsTotalScoresTally(item.getTypeId()) || (hasRandomDrawPart && gradings == null)) {
+            if (!supportsTotalScoresTally(item.getTypeId()) || (gradings == null && isRandomDrawItem(item))) {
                 continue;
             }
             switch (classifySubmission(item, gradings, answersById)) {
@@ -375,6 +374,18 @@ public class StatisticsService {
             }
         }
         return List.of(correct, incorrect, blank);
+    }
+
+    private boolean isRandomDrawItem(ItemDataIfc item) {
+        SectionDataIfc section = item.getSection();
+        if (section == null) {
+            return false;
+        }
+        String authorType = section.getSectionMetaDataByLabel(SectionDataIfc.AUTHOR_TYPE);
+        return SectionDataIfc.RANDOM_DRAW_FROM_QUESTIONPOOL.toString().equals(authorType)
+                || SectionDataIfc.RANDOM_DRAW_FROM_QUESTIONPOOLS.toString().equals(authorType)
+                || (SectionDataIfc.FIXED_AND_RANDOM_DRAW_FROM_QUESTIONPOOL.toString().equals(authorType)
+                        && !Boolean.TRUE.equals(item.getIsFixed()));
     }
 
     public SubmissionOutcome classifySubmission(ItemDataIfc item, Collection<ItemGradingData> submissionGradingData,
