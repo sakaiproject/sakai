@@ -292,10 +292,10 @@ public interface AssessmentGradingFacadeQueriesAPI
 
   /**
    * Exports assessment response data for a published assessment, with support for per-item
-   * correct/incorrect/empty answer tallies for single-selection questions.
+   * correct/incorrect/blank counts for the question types tallied on Total Scores.
    * <p>
    * This overloaded method extends the basic export functionality by adding, for each row, three
-   * counter cells tracking how many single-selection answers were correct, incorrect, or left empty.
+   * counter cells tracking how many questions were answered correctly, incorrectly, or left blank.
    * Only the data cells are added here; the callers supply the matching column headers. All question
    * types are still included in the export.
    * </p>
@@ -316,9 +316,8 @@ public interface AssessmentGradingFacadeQueriesAPI
    * @param itemGradingCommentsString the localized column header for instructor comments on individual items
    * @param useridMap a mapping of user IDs to EnrollmentRecord objects for retrieving student enrollment information
    * @param responseCommentString the localized column header for comments on responses
-   * @param isOneSelectionType if true, adds correct/incorrect/empty answer counter cells for
-   *                           single-selection questions to each row; does not filter which question
-   *                           types are included, and does not add the matching column headers
+   * @param isOneSelectionType if true, adds the three Total Scores counters to each row. The caller
+   *                           supplies the matching column headers.
    * @return a Map keyed by {@link ExportSection}, never {@code null} and containing exactly the
    *         {@code HEADER} and {@code ROWS} keys; {@code SHEET_BREAK} is never present, as sheet
    *         boundaries are decided by the caller rather than here. {@code HEADER} maps to a

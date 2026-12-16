@@ -100,6 +100,8 @@ import org.sakaiproject.tool.assessment.data.ifc.shared.TypeIfc;
 import org.sakaiproject.tool.assessment.services.ItemService;
 import org.sakaiproject.tool.assessment.services.PersistenceHelper;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.StatisticsService;
+import org.sakaiproject.tool.assessment.services.assessment.StatisticsService.SubmissionOutcome;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
 import org.sakaiproject.user.api.UserNotDefinedException;
@@ -2760,6 +2762,12 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
         Map<Long, ItemTextIfc> publishedItemTextHash = pubService.preparePublishedItemTextHash(pubService.getPublishedAssessment(publishedAssessmentId));
         Map<Long, ItemDataIfc> publishedItemHash = pubService.preparePublishedItemHash(pubService.getPublishedAssessment(publishedAssessmentId));
 
+        StatisticsService statisticsService = isOneSelectionType ? new StatisticsService() : null;
+        boolean hasRandomPart = isOneSelectionType && pubService.hasRandomPart(publishedAssessmentId);
+        List<ItemDataIfc> tallyableItems = publishedItemHash.values().stream()
+                .filter(item -> StatisticsService.supportsTotalScoresTally(item.getTypeId()))
+                .toList();
+
         //Get this sorted to add the blank gradings for the questions not answered later.
         Set<ItemDataIfc> publishItemSet = new TreeSet<>(new ItemComparator());
         publishItemSet.addAll(publishedItemHash.values());
@@ -2871,12 +2879,11 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     log.debug("finalScore is {}", finalScore);
                     responseList.add(finalScore == null ? CellValue.EMPTY() : CellValue.DOUBLE(finalScore));
                 }
-                int emptyIndex = 0;
+                int tallyStart = responseList.size();
                 if (isOneSelectionType) {
                     responseList.add(CellValue.INTEGER(0));
                     responseList.add(CellValue.INTEGER(0));
                     responseList.add(CellValue.INTEGER(0));
-                    emptyIndex = responseList.size() - 1;
                 }
 
                 String assessmentGradingComments = "";
@@ -2888,6 +2895,21 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                 Long assessmentGradingId = gradingData.getAssessmentGradingId();
 
                 Map<Long, List<ItemGradingData>> studentGradingMap = getStudentGradingData(assessmentGradingId.toString(), false);
+                if (isOneSelectionType && gradingData.getForGrade()) {
+                    for (ItemDataIfc item : tallyableItems) {
+                        List<ItemGradingData> itemGradings = studentGradingMap.get(item.getItemId());
+                        if (hasRandomPart && itemGradings == null) {
+                            continue;
+                        }
+                        SubmissionOutcome outcome = statisticsService.classifySubmission(item, itemGradings, publishedAnswerHash);
+                        switch (outcome) {
+                            case CORRECT -> incrementIntegerCounter(responseList, tallyStart);
+                            case INCORRECT -> incrementIntegerCounter(responseList, tallyStart + 1);
+                            case BLANK -> incrementIntegerCounter(responseList, tallyStart + 2);
+                            case NOT_APPLICABLE -> { }
+                        }
+                    }
+                }
                 List<List<ItemGradingData>> grades = new ArrayList<>(studentGradingMap.values());
                 grades.sort(new QuestionComparator(publishedItemHash));
 
@@ -3146,27 +3168,12 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                             if (answerid != null) {
                                 AnswerIfc answer = publishedAnswerHash.get(answerid);
                                 if (answer != null) {
-                                    if (isOneSelectionType) {
-                                        Boolean answerCorrectness = resolveOneSelectionCorrectness(answer, grade);
-                                        if (Boolean.TRUE.equals(answerCorrectness)) {
-                                            // For correct answers cases
-                                            incrementIntegerCounter(responseList, emptyIndex - 2);
-                                        } else if (Boolean.FALSE.equals(answerCorrectness)) {
-                                            // For incorrect answers cases
-                                            incrementIntegerCounter(responseList, emptyIndex - 1);
-                                        } else {
-                                            log.debug("Skipping one-selection tally for answer {} due to unknown correctness", answerid);
-                                        }
-                                    }
                                     String temptext = answer.getText();
                                     if (temptext != null)
                                         thistext = temptext;
                                 } else {
                                     log.warn("Published answer for " + answerid + " is null");
                                 }
-                            } else if (isOneSelectionType) {
-                                // For empty answers cases
-                                incrementIntegerCounter(responseList, emptyIndex);
                             }
 
                             if (count == 0)
@@ -3437,29 +3444,6 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
         result.put(ExportSection.HEADER, List.of(headerList));
         result.put(ExportSection.ROWS, dataList);
         return result;
-    }
-
-    /**
-     * Resolve correctness for one-selection export counters without null unboxing.
-     * Order of precedence:
-     * 1) Published answer correctness flag
-     * 2) Item grading correctness flag
-     * 3) Item grading auto score sign
-     */
-    Boolean resolveOneSelectionCorrectness(AnswerIfc answer, ItemGradingData grade) {
-        if (answer != null && answer.getIsCorrect() != null) {
-            return answer.getIsCorrect();
-        }
-
-        if (grade != null && grade.getIsCorrect() != null) {
-            return grade.getIsCorrect();
-        }
-
-        if (grade != null && grade.getAutoScore() != null) {
-            return grade.getAutoScore() > 0;
-        }
-
-        return null;
     }
 
     private static void incrementIntegerCounter(List<CellValue<?>> responseList, int index) {
