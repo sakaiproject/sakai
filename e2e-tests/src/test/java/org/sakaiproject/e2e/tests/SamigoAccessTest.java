@@ -88,10 +88,11 @@ class SamigoAccessTest extends SakaiUiTestBase {
         page.navigate(path);
         assertPledgeIsRequired();
         samigo.beginOpenAssessment();
-        page.locator("[id$=':showTOC']").click();
-        assertThat(page.locator("body")).containsText("Table of Contents");
-        page.locator("[id^='tableOfContentsForm'] a, #tableOfContentsForm a").filter(new Locator.FilterOptions()
-            .setHasText("Statement 1")).first().click();
+        page.waitForLoadState();
+        sakai.submitForm(() -> page.locator("[id$=':showTOC']").press("Enter"));
+        Locator contents = page.locator("#tableOfContentsForm");
+        assertThat(contents.locator("h4")).containsText("Table of Contents");
+        contents.locator("a").filter(new Locator.FilterOptions().setHasText("Statement 1")).first().click();
         answer(1, true);
         answer(2, false);
         samigo.submitForGrading();
