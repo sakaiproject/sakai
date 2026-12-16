@@ -285,7 +285,7 @@ document.links[newindex].onclick();
     <h:panelGroup layout="block" styleClass="sak-banner-error"
                   rendered="#{not empty requestScope['upload.exception']}">
       <h:outputText value="#{deliveryMessages.file_upload_error}" />
-      <h:outputText value=" #{deliveryMessages.max_file_size} #{delivery.fileUploadSizeMax}#{deliveryMessages.unit}"
+      <h:outputText value=" #{deliveryMessages.max_file_size} #{requestScope['upload.limit']}#{deliveryMessages.unit}"
                     rendered="#{requestScope['upload.status'] eq 'size_limit_exceeded'}" />
     </h:panelGroup>
     <h:inputHidden id="assessmentID" value="#{delivery.assessmentId}"/>
