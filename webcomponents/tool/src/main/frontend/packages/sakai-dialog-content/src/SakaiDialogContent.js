@@ -77,13 +77,13 @@ export class SakaiDialogContent extends SakaiShadowElement {
       color: var(--link-visited-color);
     }
       #container {
-        background-color: var(--sakai-background-color-1, #fff);
-        color: var(--sakai-text-color-1, inherit);
+        background-color: var(--sakai-background-color-1);
+        color: var(--sakai-text-color-1);
         font-family: var(--sakai-font-family);
         min-width: 300px;
-        border: 1px solid var(--sakai-border-color, #ddd);
-        border-radius: var(--bs-border-radius, 0.375rem);
-        box-shadow: var(--elevation-8dp, 0 0.5rem 1.25rem rgba(0, 0, 0, 0.12));
+        border: 1px solid var(--sakai-border-color);
+        border-radius: var(--bs-border-radius);
+        box-shadow: var(--elevation-8dp);
         overflow: hidden;
       }
         #titlebar {
@@ -91,21 +91,21 @@ export class SakaiDialogContent extends SakaiShadowElement {
           display: flex;
           font-size: 16px;
           align-items: center;
-          background-color: var(--sakai-background-color-2, var(--sakai-background-color-3));
-          border-bottom: var(--sakai-border-color, #ddd) solid 1px;
+          background-color: var(--sakai-background-color-2);
+          border-bottom: var(--sakai-border-color) solid 1px;
         }
           #title {
             flex: 2;
-            font-weight: 600; 
-            color: var(--sakai-text-color-1, inherit);
+            font-weight: 600;
+            color: var(--sakai-text-color-1);
           }
           #close {
             flex: 1;
             text-align: right;
           }
         #content {
-          background-color: var(--sakai-background-color-1, var(--sakai-modal-content-bg, #fff));
-          color: var(--sakai-text-color-1, inherit);
+          background-color: var(--sakai-background-color-1);
+          color: var(--sakai-text-color-1);
           padding: 1.25rem;
           text-align: justify;
         }
@@ -113,23 +113,22 @@ export class SakaiDialogContent extends SakaiShadowElement {
         #content input:not([type="checkbox"]):not([type="radio"]),
         #content textarea,
         #content select {
-          background-color: var(--sakai-background-color-1, #1e1e1e);
-          color: var(--sakai-text-color-1, #eee);
-          border: 1px solid var(--sakai-border-color, #444);
-          border-radius: var(--bs-border-radius, 0.25rem);
-          font-family: var(--sakai-font-family, inherit);
-          color-scheme: dark;
+          background-color: var(--sakai-background-color-1);
+          color: var(--sakai-text-color-1);
+          border: 1px solid var(--sakai-border-color);
+          border-radius: var(--bs-border-radius);
+          font-family: var(--sakai-font-family);
         }
 
         #content input:not([type="checkbox"]):not([type="radio"]):focus,
         #content textarea:focus,
         #content select:focus {
-          outline: 2px solid var(--sakai-focus-color, var(--link-color, #4da3ff));
+          outline: 2px solid var(--sakai-focus-color, var(--link-color));
           outline-offset: 1px;
         }
           div.label {
             margin-bottom: 4px;
-            color: var(--sakai-text-color-1, inherit); 
+            color: var(--sakai-text-color-1);
             font-weight: 600;
           }
           div.input {
@@ -137,11 +136,12 @@ export class SakaiDialogContent extends SakaiShadowElement {
           }
 
       #buttonbar {
-        background-color: var(--sakai-background-color-1, var(--sakai-modal-content-bg, #fff));
-        border-top: 1px solid var(--sakai-border-color, #ddd);
+        background-color: var(--sakai-background-color-1);
+        border-top: 1px solid var(--sakai-border-color);
         display: flex;
         justify-content: flex-end;
-        padding: 0.75rem 1.25rem; gap: 0.5rem;
+        padding: 0.75rem 1.25rem;
+        gap: 0.5rem;
       }
 
         sakai-button {

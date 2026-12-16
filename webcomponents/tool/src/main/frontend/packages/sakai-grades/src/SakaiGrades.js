@@ -29,7 +29,7 @@ export class SakaiGrades extends SakaiPageableElement {
     this._revealedScores = new Set();
     this._currentSort = UNGRADED_LEAST_TO_MOST;
     this.filtersOpen = false;
-    this.loadTranslations({ bundle: "grades", requiredKeys: [ "no_grades", "score_hide_msg" ] });
+    this.loadTranslations({ bundle: "grades", refreshIfMissing: [ "score_hide_msg" ] });
   }
 
   _closeFilters() {
@@ -275,6 +275,11 @@ export class SakaiGrades extends SakaiPageableElement {
     return hasHiddenScores ? this._i18n.score_reveal_msg : this._i18n.score_hide_msg;
   }
 
+  statusContent() {
+    const message = this.statusMessage();
+    return message ? html`<div id="widget-status">${message}</div>` : nothing;
+  }
+
   content() {
     return html`
       <div class="dashboard-widget-body">
@@ -339,24 +344,11 @@ export class SakaiGrades extends SakaiPageableElement {
 
     super.updated(changedProperties);
 
-    const wrapper = this.renderRoot?.querySelector("#wrapper");
-    if (!wrapper) {
-      return;
-    }
-
-    const pager = wrapper.querySelector("#pager");
-    let statusEl = wrapper.querySelector("#widget-status");
-    const message = this.statusMessage();
-
-    if (message) {
-      if (!statusEl) {
-        statusEl = document.createElement("div");
-        statusEl.id = "widget-status";
-        wrapper.insertBefore(statusEl, pager || null);
+    if (changedProperties.has("dataPage") && changedProperties.get("dataPage") !== undefined) {
+      const main = this.renderRoot?.querySelector(".dashboard-widget-main");
+      if (main) {
+        main.scrollTop = 0;
       }
-      statusEl.textContent = message;
-    } else if (statusEl) {
-      statusEl.remove();
     }
   }
 
@@ -391,7 +383,16 @@ export class SakaiGrades extends SakaiPageableElement {
 
       .dashboard-widget-body {
         position: relative;
-        min-height: 8rem;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .dashboard-widget-main {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
       }
       .dashboard-widget-main.is-blurred {
         filter: blur(4px);
