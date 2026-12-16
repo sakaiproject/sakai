@@ -28,7 +28,7 @@
   <dependencies>
     <dependency>
       <groupId>org.apache.poi</groupId>
-      <artifactId>poi</artifactId>
+      <artifactId>poi-ooxml</artifactId>
       <version>${sakai.poi.version}</version>
       <scope>test</scope>
     </dependency>
