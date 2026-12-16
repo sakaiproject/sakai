@@ -1141,9 +1141,9 @@ public class StatisticsService {
     }
 
     private ItemStatistics getItemStatisticsForCalculatedQuestion(ItemDataIfc item, Set<ItemGradingData> gradingData) {
+        Map<Long, Integer> formulaPositions = getCalculatedFormulaPositions(item);
         Map<Long, Set<ItemGradingData>> itemGradingDataByAssessmentGradingId = gradingData.stream()
-                .sorted(Comparator.comparing(ItemGradingData::getPublishedAnswerId, Comparator.nullsLast(Long::compareTo)))
-                .collect(Collectors.groupingBy(ItemGradingData::getAssessmentGradingId, Collectors.toCollection(LinkedHashSet::new)));
+                .collect(Collectors.groupingBy(ItemGradingData::getAssessmentGradingId, Collectors.toSet()));
 
         long correctResponses = 0;
         long incorrectResponses = 0;
@@ -1153,8 +1153,6 @@ public class StatisticsService {
             long correctAnswers = 0;
             long blankAnswers = 0;
 
-            int answerSequence = 0;
-            Long previousAnswerId = null;
             for (ItemGradingData itemGradingData : submissionItemGradingData) {
                 Long currentAnswerId = itemGradingData.getPublishedAnswerId();
 
@@ -1165,9 +1163,9 @@ public class StatisticsService {
                     continue;
                 }
 
-                if (!Objects.equals(previousAnswerId, currentAnswerId)) {
-                    answerSequence++;
-                    previousAnswerId = currentAnswerId;
+                Integer answerSequence = formulaPositions.get(currentAnswerId);
+                if (answerSequence == null) {
+                    continue;
                 }
 
                 // Populate answerMap
@@ -1200,6 +1198,27 @@ public class StatisticsService {
                 .blankResponses(blankResponses)
                 .calcDifficulty()
                 .build();
+    }
+
+    private Map<Long, Integer> getCalculatedFormulaPositions(ItemDataIfc item) {
+        if (item.getItemTextSet() == null || item.getItemTextSet().isEmpty()) {
+            return Map.of();
+        }
+
+        List<ItemTextIfc> itemTexts = item.getItemTextArraySorted();
+        List<String> formulaNames = gradingService.extractFormulas(item.getInstruction());
+        List<AnswerIfc> answers = itemTexts.get(0).getAnswerArraySorted();
+        // Delivery creates inputs from the first item text's formula answers in published ID order.
+        List<Long> answerIds = answers.stream()
+                .filter(answer -> answer.getId() != null && formulaNames.contains(answer.getLabel()))
+                .map(AnswerIfc::getId)
+                .sorted()
+                .toList();
+        Map<Long, Integer> positions = new HashMap<>();
+        for (int i = 0; i < answerIds.size(); i++) {
+            positions.put(answerIds.get(i), i + 1);
+        }
+        return positions;
     }
 
     private ItemStatistics getItemStatisticsForHotSpotItem(ItemDataIfc item, Set<ItemGradingData> gradingData) {

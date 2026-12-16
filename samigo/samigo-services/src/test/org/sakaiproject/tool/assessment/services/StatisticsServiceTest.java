@@ -19,7 +19,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -713,19 +712,30 @@ public class StatisticsServiceTest {
     }
 
     @Test
-    public void testClassifyCalculatedSubmissionCanBeCorrect() {
-        GradingService gradingService = mock(GradingService.class);
-        doReturn(true).when(gradingService).getCalcQResult(any(), any(), any(), anyInt());
-        StatisticsService service = new StatisticsService(gradingService, cacheManager, questionPoolService, statisticsFacadeQueries);
+    public void testClassifyCalculatedSubmissionKeepsFormulaPositionAfterBlank() {
+        StatisticsService service = new StatisticsService(new GradingService(), cacheManager,
+                new QuestionPoolService(), new StatisticsFacadeQueries());
+        PublishedItemText firstFormula = itemText(1L, null, 1L, "first");
+        PublishedItemText secondFormula = itemText(2L, null, 2L, "second");
+        PublishedAnswer firstAnswer = answer(10L, true, 1L, "10|0,0", null);
+        firstAnswer.setLabel("first");
+        PublishedAnswer secondAnswer = answer(11L, false, 2L, "20|0,0", null);
+        secondAnswer.setLabel("second");
+        firstFormula.setAnswerSet(Set.of(firstAnswer, secondAnswer));
+        secondFormula.setAnswerSet(Set.of(answer(13L, true, 2L, "20|0,0", null)));
+        PublishedItemData item = item(1L, TypeIfc.CALCULATED_QUESTION, Set.of(firstFormula, secondFormula));
+        item.setInstruction("First: {{first}}. Second: {{second}}.");
 
-        PublishedItemData item = item(0L, TypeIfc.CALCULATED_QUESTION);
-        ItemGradingData attemptedPart = gradingData(0L, 10L, 0L);
-        attemptedPart.setAnswerText("42");
+        ItemGradingData blank = gradingData(1L, 10L, 1L);
+        blank.setAnswerText("");
+        ItemGradingData response = gradingData(2L, 11L, 1L);
+        response.setAgentId("student");
+        response.setAnswerText("10");
+        assertEquals(SubmissionOutcome.INCORRECT, service.classifySubmission(item, List.of(blank, response), Map.of()));
+        assertEquals(SubmissionOutcome.INCORRECT, service.classifySubmission(item, List.of(response), Map.of()));
 
-        SubmissionOutcome outcome = service.classifySubmission(item,
-                Collections.singletonList(attemptedPart), Collections.emptyMap());
-
-        assertEquals(SubmissionOutcome.CORRECT, outcome);
+        response.setAnswerText("20");
+        assertEquals(SubmissionOutcome.CORRECT, service.classifySubmission(item, List.of(blank, response), Map.of()));
     }
 
     @Test
