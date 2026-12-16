@@ -80,7 +80,7 @@ class AssignmentBulkReleaseTest extends SakaiUiTestBase {
 
             sakai.login(grader.username());
             openSubmissionList(siteUrl, title);
-            page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Release Grades").setExact(true)).click();
+            new AssignmentsUi(page, sakai).releaseGrades();
             assertThat(studentRow("student0011").locator("td[headers=gradereleased] .si-check")).hasCount(1);
             assertThat(studentRow("student0012").locator("td[headers=gradereleased] .si-check")).hasCount(1);
             assertThat(studentRow("student0013")).isVisible();

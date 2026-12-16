@@ -423,6 +423,17 @@ final class AssignmentsUi {
         whileSavingGrade(() -> page.locator("#grader-feedback-comment-save").click());
     }
 
+    void graderPrivateNotes(String html) {
+        page.locator("#grader-private-notes-button").click();
+        assertThat(page.locator("#private-notes-block")).containsText(
+            "Add notes for yourself and other instructors. Students will NOT be able to see these.");
+        sakai.typeCkEditor("grader-private-notes", html);
+        // The feedback save banner can disappear above Done while the editor is open.
+        Locator done = page.locator("#grader-private-notes-save");
+        assertThat(done).isVisible();
+        whileSavingGrade(() -> done.press("Enter"));
+    }
+
     /**
      * Runs an action that saves in the grader and waits until the grader has read the answer,
      * when it no longer counts the saved changes as unsaved.
@@ -509,6 +520,7 @@ final class AssignmentsUi {
 
     /** Clicks Release Grades on the submission list. */
     void releaseGrades() {
+        page.waitForLoadState();
         sakai.submitForm(() -> page.locator("#releaseGrades").click());
     }
 }

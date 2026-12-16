@@ -284,12 +284,15 @@ class AssignmentGradingTest extends SakaiUiTestBase {
                 .setFiles(AssignmentsUi.textFile("rubric-notes.txt", "Marked against the rubric"));
             assertThat(grader).containsText("rubric-notes.txt");
 
-            page.locator("#grader-private-notes-button").click();
-            assertThat(grader).containsText("Add notes for yourself and other instructors. Students will NOT be able to see these.");
-            sakai.typeCkEditor("grader-private-notes", "<p>Check the sources next time.</p>");
-            page.waitForResponse(response -> response.url().contains("/direct/assignment/setGrade.json"),
-                () -> page.locator("#grader-private-notes-save").click());
+            assignments.graderPrivateNotes("<p>Check the sources next time.</p>");
             assertThat(page.locator("#private-notes-snippet")).containsText("Check the sources next time.");
+
+            // Reopen the submission to verify that Done persisted the note and attachment.
+            assignments.graderReturnToList();
+            assignments.openSubmission(first.username());
+            assertThat(page.locator("#private-notes-snippet")).containsText("Check the sources next time.");
+            assertThat(grader).containsText("rubric-notes.txt");
+            assignments.graderSubmissionsOnly(true);
 
             grader.getByLabel("Allow Resubmission").check();
             assertThat(grader).containsText("Number of resubmissions allowed");
