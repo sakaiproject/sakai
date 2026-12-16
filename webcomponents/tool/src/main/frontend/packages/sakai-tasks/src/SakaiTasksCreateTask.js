@@ -331,7 +331,7 @@ export class SakaiTasksCreateTask extends SakaiDialogContent {
             <label for="task-groups">${this._i18n.deliver_group}</label>
           </div>
           ` : nothing }
-          ${this._existGroups() ? html`
+          ${this._existGroups() && this._assignationType === GROUP ? html`
           <div style="margin-left:20px; margin-top:5px;">
             <sakai-group-picker site-id="${this.siteId}" .groups=${this.groups} .selected-groups=${this._selectedGroups} @groups-selected=${this._handleGroupsSelected}></sakai-group-picker>
           </div>
