@@ -356,19 +356,20 @@ public class TotalScoresBean extends SpringBeanAutowiringSupport implements Seri
       if (gradingId == null || gradingId == -1 || resultsByUser.containsKey(gradingId)) {
         continue;
       }
-      // Tallying needs item gradings only; skip attachment loading to avoid extra per-student DB work.
-      AssessmentGradingData assessmentGradingAux = gradingService.load(gradingId.toString(), false);
-      Map<Long, List<ItemGradingData>> gradingByItem = groupGradingsByItem(assessmentGradingAux);
-      resultsByUser.put(gradingId, statisticsService.tallySubmission(items, gradingByItem, answersById));
+      Set<ItemGradingData> itemGradings;
+      try {
+        itemGradings = gradingService.findItemGradings(gradingId);
+      } catch (RuntimeException e) {
+        log.warn("Unable to read item gradings for Total Scores submission {}", gradingId, e);
+        continue;
+      }
+      resultsByUser.put(gradingId, statisticsService.tallySubmission(items, groupGradingsByItem(itemGradings), answersById));
     }
   }
 
-  private Map<Long, List<ItemGradingData>> groupGradingsByItem(AssessmentGradingData assessmentGradingData) {
+  private Map<Long, List<ItemGradingData>> groupGradingsByItem(Set<ItemGradingData> itemGradings) {
     Map<Long, List<ItemGradingData>> gradingByItem = new HashMap<>();
-    if (assessmentGradingData == null || assessmentGradingData.getItemGradingSet() == null) {
-      return gradingByItem;
-    }
-    for (ItemGradingData gradingData : (Set<ItemGradingData>) assessmentGradingData.getItemGradingSet()) {
+    for (ItemGradingData gradingData : itemGradings) {
       if (gradingData == null) {
         continue;
       }

@@ -99,6 +99,7 @@ import org.sakaiproject.tool.assessment.data.ifc.grading.StudentGradingSummaryIf
 import org.sakaiproject.tool.assessment.data.ifc.shared.TypeIfc;
 import org.sakaiproject.tool.assessment.services.ItemService;
 import org.sakaiproject.tool.assessment.services.PersistenceHelper;
+import org.sakaiproject.tool.assessment.services.PersistenceService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
 import org.sakaiproject.tool.assessment.services.assessment.StatisticsService;
 import org.sakaiproject.user.api.User;
@@ -107,8 +108,10 @@ import org.sakaiproject.user.api.UserNotDefinedException;
 import org.sakaiproject.util.api.LocaleService;
 import org.sakaiproject.util.comparator.SakaiCollators;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -2773,6 +2776,10 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
 
         boolean canBeExported;
         boolean fistItemGradingData = true;
+        // A failed detail query must not mark the surrounding export transaction for rollback.
+        TransactionTemplate itemGradingRead = new TransactionTemplate(PersistenceService.getInstance().getTransactionManager());
+        itemGradingRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        itemGradingRead.setReadOnly(true);
         List<AssessmentGradingData> list = getAllOrderedSubmissions(publishedAssessmentId);
         for (AssessmentGradingData gradingData : list) {
             List<CellValue<?>> responseList = new ArrayList<>();
@@ -2871,13 +2878,25 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     responseList.add(finalScore == null ? CellValue.EMPTY() : CellValue.DOUBLE(finalScore));
                 }
                 Long assessmentGradingId = gradingData.getAssessmentGradingId();
-                Map<Long, List<ItemGradingData>> studentGradingMap = findItemGradings(assessmentGradingId).stream()
+                Set<ItemGradingData> itemGradings;
+                try {
+                    itemGradings = itemGradingRead.execute(status -> findItemGradings(assessmentGradingId));
+                } catch (RuntimeException e) {
+                    log.warn("Unable to read export response details for submission {}", assessmentGradingId, e);
+                    itemGradings = null;
+                }
+
+                Map<Long, List<ItemGradingData>> studentGradingMap = itemGradings == null ? null : itemGradings.stream()
                         .collect(Collectors.groupingBy(ItemGradingData::getPublishedItemId));
                 if (isOneSelectionType) {
-                    List<Integer> counts = gradingData.getForGrade()
-                            ? statisticsService.tallySubmission(publishedItemHash.values(), studentGradingMap, publishedAnswerHash)
-                            : List.of(0, 0, 0);
-                    counts.forEach(count -> responseList.add(CellValue.INTEGER(count)));
+                    if (studentGradingMap == null) {
+                        responseList.addAll(Collections.nCopies(3, CellValue.EMPTY()));
+                    } else {
+                        List<Integer> counts = gradingData.getForGrade()
+                                ? statisticsService.tallySubmission(publishedItemHash.values(), studentGradingMap, publishedAnswerHash)
+                                : List.of(0, 0, 0);
+                        counts.forEach(count -> responseList.add(CellValue.INTEGER(count)));
+                    }
                 }
 
                 String assessmentGradingComments = "";
@@ -2885,6 +2904,14 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     assessmentGradingComments = gradingData.getComments().replaceAll("<br\\s*/>", "");
                 }
                 responseList.add(CellValue.STRING(assessmentGradingComments));
+
+                if (studentGradingMap == null) {
+                    if (showPartAndTotalScoreSpreadsheetColumns && sectionScores.size() > 1) {
+                        responseList.addAll(sectionScoreColumnStart, Collections.nCopies(sectionScores.size(), CellValue.EMPTY()));
+                    }
+                    dataList.add(responseList);
+                    continue;
+                }
 
                 List<List<ItemGradingData>> grades = new ArrayList<>(studentGradingMap.values());
                 grades.sort(new QuestionComparator(publishedItemHash));
