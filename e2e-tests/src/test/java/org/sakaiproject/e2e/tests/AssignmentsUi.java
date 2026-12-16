@@ -66,7 +66,12 @@ final class AssignmentsUi {
 
     /** As {@link #newMember(String, String, String)}, with a first name that tells the account apart in name lists. */
     SakaiHelper.TestUser newMember(String siteUrl, String prefix, String role, String firstName) {
-        SakaiHelper.TestUser user = sakai.createUser(prefix, firstName);
+        return newMember(siteUrl, prefix, role, firstName, "Test");
+    }
+
+    /** As {@link #newMember(String, String, String, String)}, with a last name too. */
+    SakaiHelper.TestUser newMember(String siteUrl, String prefix, String role, String firstName, String lastName) {
+        SakaiHelper.TestUser user = sakai.createUser(prefix, firstName, lastName);
         try {
             sakai.addMember(siteUrl, user.username(), role);
         } catch (RuntimeException e) {

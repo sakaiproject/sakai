@@ -93,8 +93,12 @@ class GradebookTest extends SakaiUiTestBase {
 
         Locator column = page.locator(".tabulator-col[data-assignment-id]")
             .filter(new Locator.FilterOptions().setHasText(itemTitle));
-        column.locator(".dropdown-toggle").click();
-        column.locator(".gb-quick-entry").click();
+        // Tabulator takes a mouse press on a header as the start of a column move, so the menu is opened and
+        // followed with a click event alone.
+        column.locator(".dropdown-toggle").dispatchEvent("click");
+        Locator quickEntry = column.locator(".dropdown-menu.show .gb-quick-entry");
+        assertThat(quickEntry).isVisible();
+        quickEntry.dispatchEvent("click");
         Locator form = page.locator("#gbQuickEntryForm");
         Locator grade = form.locator("input.enabledGrade").first();
         Locator update = form.locator("#quickentrySubmit");
