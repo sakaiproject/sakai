@@ -98,9 +98,13 @@ class GradebookTest extends SakaiUiTestBase {
         // Gradebook selects the first score cell after rendering the new column.
         String assignmentId = column.getAttribute("data-assignment-id");
         Locator firstCell = page.locator(".tabulator-cell[data-assignment-id='" + assignmentId + "']").first();
-        assertThat(firstCell).hasClass(Pattern.compile(".*tabulator-range-only-cell-selected.*"));
-        column.locator(".dropdown-toggle").click();
-        column.locator(".gb-quick-entry").click();
+        GradebookUi.assertSelected(firstCell);
+        // Tabulator takes a mouse press on a header as the start of a column move, so the menu is opened and
+        // followed with a click event alone.
+        column.locator(".dropdown-toggle").dispatchEvent("click");
+        Locator quickEntry = column.locator(".dropdown-menu.show .gb-quick-entry");
+        assertThat(quickEntry).isVisible();
+        quickEntry.dispatchEvent("click");
         Locator form = page.locator("#gbQuickEntryForm");
         Locator grade = form.locator("input.enabledGrade").first();
         Locator update = form.locator("#quickentrySubmit");
