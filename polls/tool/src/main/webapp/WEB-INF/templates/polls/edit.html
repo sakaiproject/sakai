@@ -172,6 +172,6 @@
 
   </div>
   <script th:src="@{/js/polls-edit-access.js}"></script>
-  <script>sakai.editor.launch("poll-details");</script>
+  <th:block th:replace="~{fragments/common :: richTextEditor('poll-details')}"></th:block>
 </body>
 </html>

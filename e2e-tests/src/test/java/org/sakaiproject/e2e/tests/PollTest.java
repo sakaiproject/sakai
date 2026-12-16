@@ -97,7 +97,7 @@ class PollTest extends SakaiUiTestBase {
 
         assertThat(page.locator(".sak-banner-success")).isVisible();
         assertThat(page.locator("#poll-text")).hasValue(POLL_TITLE);
-        assertThat(page.locator("#poll-details")).hasValue(Pattern.compile("(?s).*<strong>Choose one answer\\.</strong>.*"));
+        assertThat(page.locator("#poll-details")).hasValue(Pattern.compile("<strong>Choose one answer\\.</strong>"));
         assertThat(page.locator("td strong").filter(new Locator.FilterOptions().setHasText("Yes"))).isVisible();
 
         Locator addOptionButton = addOptionControl();
