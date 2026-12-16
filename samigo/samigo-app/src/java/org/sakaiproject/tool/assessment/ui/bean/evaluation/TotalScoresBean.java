@@ -69,7 +69,7 @@ import org.sakaiproject.tool.assessment.data.dao.grading.AssessmentGradingData;
 import org.sakaiproject.tool.assessment.data.dao.grading.ItemGradingData;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AnswerIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.PublishedAssessmentIfc;
-import org.sakaiproject.tool.assessment.data.ifc.assessment.SectionDataIfc;
+import org.sakaiproject.tool.assessment.data.ifc.assessment.ItemDataIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.ItemTextIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.EvaluationModelIfc;
 import org.sakaiproject.tool.assessment.facade.AgentFacade;
@@ -79,7 +79,6 @@ import org.sakaiproject.tool.assessment.integration.helper.ifc.SectionAwareServi
 import org.sakaiproject.tool.assessment.services.GradingService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
 import org.sakaiproject.tool.assessment.services.assessment.StatisticsService;
-import org.sakaiproject.tool.assessment.services.assessment.StatisticsService.SubmissionOutcome;
 import org.sakaiproject.tool.assessment.ui.bean.util.TotalScoresExportBean;
 import org.sakaiproject.tool.assessment.ui.bean.util.Validator;
 import org.sakaiproject.tool.assessment.ui.listener.evaluation.TotalScoreListener;
@@ -279,7 +278,7 @@ public class TotalScoresBean extends SpringBeanAutowiringSupport implements Seri
         PublishedSectionData sectionData = (PublishedSectionData) sectionObject;
         for (Object itemObject : sectionData.getItemArray()) {
           PublishedItemData item = (PublishedItemData) itemObject;
-          if (isTallyableItemType(item.getTypeId())) {
+          if (StatisticsService.supportsTotalScoresTally(item.getTypeId())) {
             return true;
           }
         }
@@ -347,17 +346,10 @@ public class TotalScoresBean extends SpringBeanAutowiringSupport implements Seri
   void tallyAgents(Collection agentsToTally, Map<Long, List<Integer>> resultsByUser) {
     PublishedAssessmentService pubAssessmentService = new PublishedAssessmentService();
     PublishedAssessmentIfc publishedAssessmentData = pubAssessmentService.getPublishedAssessment(this.getPublishedId());
-    Map publishedAnswerHash = pubAssessmentService.preparePublishedAnswerHash(publishedAssessmentData);
+    Map<Long, AnswerIfc> answersById = pubAssessmentService.preparePublishedAnswerHash(publishedAssessmentData);
+    Collection<ItemDataIfc> items = pubAssessmentService.preparePublishedItemHash(publishedAssessmentData).values();
     GradingService gradingService = new GradingService();
     StatisticsService statisticsService = new StatisticsService();
-    List<PublishedItemData> tallyableItems = getTallyableItems(publishedAssessmentData);
-    Map<Long, AnswerIfc> answersById = new HashMap<>();
-    for (Object answerObject : publishedAnswerHash.values()) {
-      AnswerIfc answer = (AnswerIfc) answerObject;
-      if (answer != null && answer.getId() != null) {
-        answersById.put(answer.getId(), answer);
-      }
-    }
     for (Object object : agentsToTally) {
       AgentResults agentResults = (AgentResults) object;
       Long gradingId = agentResults.getAssessmentGradingId();
@@ -366,46 +358,9 @@ public class TotalScoresBean extends SpringBeanAutowiringSupport implements Seri
       }
       // Tallying needs item gradings only; skip attachment loading to avoid extra per-student DB work.
       AssessmentGradingData assessmentGradingAux = gradingService.load(gradingId.toString(), false);
-      List<Integer> resultsAux = new ArrayList<>(Collections.nCopies(3, 0));
       Map<Long, List<ItemGradingData>> gradingByItem = groupGradingsByItem(assessmentGradingAux);
-      for (PublishedItemData item : tallyableItems) {
-        Long itemId = item.getItemId();
-        List<ItemGradingData> gradingList = gradingByItem.get(itemId);
-        if (hasRandomDrawPart && gradingList == null) {
-          continue;
-        }
-        SubmissionOutcome submissionOutcome = statisticsService.classifySubmission(item, gradingList, answersById);
-        if (submissionOutcome == SubmissionOutcome.CORRECT) {
-          resultsAux.set(0, resultsAux.get(0) + 1);
-        } else if (submissionOutcome == SubmissionOutcome.INCORRECT) {
-          resultsAux.set(1, resultsAux.get(1) + 1);
-        } else if (submissionOutcome == SubmissionOutcome.BLANK) {
-          resultsAux.set(2, resultsAux.get(2) + 1);
-        }
-      }
-      resultsByUser.put(gradingId, resultsAux);
+      resultsByUser.put(gradingId, statisticsService.tallySubmission(items, gradingByItem, answersById, hasRandomDrawPart));
     }
-  }
-
-  private boolean isTallyableItemType(Long typeId) {
-    return StatisticsService.supportsTotalScoresTally(typeId);
-  }
-
-  private List<PublishedItemData> getTallyableItems(PublishedAssessmentIfc publishedAssessmentData) {
-    List<PublishedItemData> tallyableItems = new ArrayList<>();
-    if (publishedAssessmentData == null) {
-      return tallyableItems;
-    }
-    for (Object sectionObject : publishedAssessmentData.getSectionArray()) {
-      SectionDataIfc sectionData = (SectionDataIfc) sectionObject;
-      for (Object itemObject : sectionData.getItemArray()) {
-        PublishedItemData item = (PublishedItemData) itemObject;
-        if (isTallyableItemType(item.getTypeId())) {
-          tallyableItems.add(item);
-        }
-      }
-    }
-    return tallyableItems;
   }
 
   private Map<Long, List<ItemGradingData>> groupGradingsByItem(AssessmentGradingData assessmentGradingData) {

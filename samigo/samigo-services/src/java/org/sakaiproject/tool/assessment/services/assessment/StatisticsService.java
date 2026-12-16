@@ -355,6 +355,28 @@ public class StatisticsService {
                 .count();
     }
 
+    /** Returns the correct, incorrect, and blank question counts for one submission, in that order. */
+    public List<Integer> tallySubmission(Collection<? extends ItemDataIfc> items,
+            Map<Long, List<ItemGradingData>> gradingsByItem, Map<Long, ? extends AnswerIfc> answersById,
+            boolean hasRandomDrawPart) {
+        int correct = 0;
+        int incorrect = 0;
+        int blank = 0;
+        for (ItemDataIfc item : items) {
+            List<ItemGradingData> gradings = gradingsByItem.get(item.getItemId());
+            if (!supportsTotalScoresTally(item.getTypeId()) || (hasRandomDrawPart && gradings == null)) {
+                continue;
+            }
+            switch (classifySubmission(item, gradings, answersById)) {
+                case CORRECT -> correct++;
+                case INCORRECT -> incorrect++;
+                case BLANK -> blank++;
+                case NOT_APPLICABLE -> { }
+            }
+        }
+        return List.of(correct, incorrect, blank);
+    }
+
     public SubmissionOutcome classifySubmission(ItemDataIfc item, Collection<ItemGradingData> submissionGradingData,
             Map<Long, ? extends AnswerIfc> answerMap) {
         Long itemType = item == null ? null : item.getTypeId();

@@ -101,7 +101,6 @@ import org.sakaiproject.tool.assessment.services.ItemService;
 import org.sakaiproject.tool.assessment.services.PersistenceHelper;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
 import org.sakaiproject.tool.assessment.services.assessment.StatisticsService;
-import org.sakaiproject.tool.assessment.services.assessment.StatisticsService.SubmissionOutcome;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
 import org.sakaiproject.user.api.UserNotDefinedException;
@@ -2764,9 +2763,6 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
 
         StatisticsService statisticsService = isOneSelectionType ? new StatisticsService() : null;
         boolean hasRandomPart = isOneSelectionType && pubService.hasRandomPart(publishedAssessmentId);
-        List<ItemDataIfc> tallyableItems = publishedItemHash.values().stream()
-                .filter(item -> StatisticsService.supportsTotalScoresTally(item.getTypeId()))
-                .toList();
 
         //Get this sorted to add the blank gradings for the questions not answered later.
         Set<ItemDataIfc> publishItemSet = new TreeSet<>(new ItemComparator());
@@ -2879,11 +2875,13 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     log.debug("finalScore is {}", finalScore);
                     responseList.add(finalScore == null ? CellValue.EMPTY() : CellValue.DOUBLE(finalScore));
                 }
-                int tallyStart = responseList.size();
+                Long assessmentGradingId = gradingData.getAssessmentGradingId();
+                Map<Long, List<ItemGradingData>> studentGradingMap = getStudentGradingData(assessmentGradingId.toString(), false);
                 if (isOneSelectionType) {
-                    responseList.add(CellValue.INTEGER(0));
-                    responseList.add(CellValue.INTEGER(0));
-                    responseList.add(CellValue.INTEGER(0));
+                    List<Integer> counts = gradingData.getForGrade()
+                            ? statisticsService.tallySubmission(publishedItemHash.values(), studentGradingMap, publishedAnswerHash, hasRandomPart)
+                            : List.of(0, 0, 0);
+                    counts.forEach(count -> responseList.add(CellValue.INTEGER(count)));
                 }
 
                 String assessmentGradingComments = "";
@@ -2892,24 +2890,6 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                 }
                 responseList.add(CellValue.STRING(assessmentGradingComments));
 
-                Long assessmentGradingId = gradingData.getAssessmentGradingId();
-
-                Map<Long, List<ItemGradingData>> studentGradingMap = getStudentGradingData(assessmentGradingId.toString(), false);
-                if (isOneSelectionType && gradingData.getForGrade()) {
-                    for (ItemDataIfc item : tallyableItems) {
-                        List<ItemGradingData> itemGradings = studentGradingMap.get(item.getItemId());
-                        if (hasRandomPart && itemGradings == null) {
-                            continue;
-                        }
-                        SubmissionOutcome outcome = statisticsService.classifySubmission(item, itemGradings, publishedAnswerHash);
-                        switch (outcome) {
-                            case CORRECT -> incrementIntegerCounter(responseList, tallyStart);
-                            case INCORRECT -> incrementIntegerCounter(responseList, tallyStart + 1);
-                            case BLANK -> incrementIntegerCounter(responseList, tallyStart + 2);
-                            case NOT_APPLICABLE -> { }
-                        }
-                    }
-                }
                 List<List<ItemGradingData>> grades = new ArrayList<>(studentGradingMap.values());
                 grades.sort(new QuestionComparator(publishedItemHash));
 
@@ -3445,13 +3425,6 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
         result.put(ExportSection.ROWS, dataList);
         return result;
     }
-
-    private static void incrementIntegerCounter(List<CellValue<?>> responseList, int index) {
-        if (responseList.get(index) instanceof CellValue.IntegerValue current) {
-            responseList.set(index, CellValue.INTEGER(current.value() + 1));
-        }
-    }
-
 
     /**
      * Updates section scores and items map based on the provided published item and its score.
