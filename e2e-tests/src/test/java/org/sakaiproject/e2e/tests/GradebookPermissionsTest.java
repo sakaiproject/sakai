@@ -316,39 +316,15 @@ class GradebookPermissionsTest extends SakaiUiTestBase {
 
     @Test
     void viewOnlyAssistantCannotOpenGradeEditor() {
-        sakai.login("instructor1");
         String siteUrl = sakai.createEmptyCourse("instructor1", "sakai.gradebookng");
         sakai.addMemberToSite(siteUrl, "student0011", "Student");
-        try (SakaiHelper.TestUser assistant = sakai.createUser("gb-view-ta")) {
-            sakai.addMember(siteUrl, assistant.username(), "Teaching Assistant");
-            sakai.gotoPath(siteUrl);
-            sakai.toolClick("Gradebook");
+        try (SakaiHelper.TestUser assistant = members.newMember(siteUrl, "gb-view-ta", "Teaching Assistant")) {
+            gradebook.open(siteUrl);
+            String assignmentId = gradebook.addItem(GradebookUi.Item.of("View-only grade", "100"));
+            gradebook.grade("student0011", assignmentId, "85");
+            String studentId = gradebook.cell(assignmentId).getAttribute("data-student-id");
 
-            String title = "View-only grade";
-            page.locator("button.gb-add-gradebook-item-button").click();
-            Locator dialog = page.locator(".gb-modal-dialog:visible");
-            dialog.locator("input[name$='title']").fill(title);
-            dialog.locator("input[name$='points']").fill("100");
-            dialog.locator("button.gb-create-or-save").click();
-            assertThat(dialog).isHidden();
-
-            Locator column = page.locator(".tabulator-col[data-assignment-id]").filter(
-                new Locator.FilterOptions().setHasText(title));
-            assertThat(column).isVisible();
-            String assignmentId = column.getAttribute("data-assignment-id");
-            String cellSelector = ".tabulator-cell[data-assignment-id='" + assignmentId + "']";
-            Locator instructorCell = page.locator(cellSelector).first();
-            // The new item selects its first score cell automatically.
-            GradebookUi.assertSelected(instructorCell);
-            instructorCell.press("Enter");
-            Locator instructorEditor = instructorCell.locator("input.tabulator-input");
-            assertThat(instructorEditor).isFocused();
-            instructorEditor.fill("85");
-            instructorEditor.press("Enter");
-            assertThat(instructorCell).hasClass(Pattern.compile(".*\\bgb-save-success\\b.*"));
-            String studentId = instructorCell.getAttribute("data-student-id");
-
-            page.locator(".navIntraTool a").filter(new Locator.FilterOptions().setHasText("Permissions")).click();
+            gradebook.menu("Permissions");
             Locator grader = page.locator("select[name='ta']");
             Locator assistantOption = grader.locator("option")
                 .filter(new Locator.FilterOptions().setHasText("(" + assistant.username() + ")"));
@@ -364,7 +340,8 @@ class GradebookPermissionsTest extends SakaiUiTestBase {
             sakai.login(assistant.username());
             sakai.gotoPath(siteUrl);
             sakai.toolClick("Gradebook");
-            Locator readOnlyCell = page.locator(cellSelector + "[data-student-id='" + studentId + "']");
+            Locator readOnlyCell = page.locator(".tabulator-cell[data-assignment-id='" + assignmentId
+                + "'][data-student-id='" + studentId + "']");
             assertThat(readOnlyCell).hasClass(Pattern.compile(".*\\bgb-read-only\\b.*"));
             Locator editor = readOnlyCell.locator("input.tabulator-input");
 
