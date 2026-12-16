@@ -136,7 +136,7 @@ class PollTest extends SakaiUiTestBase {
             new Locator.GetByRoleOptions().setName("Add").setExact(true)).click();
 
         page.locator("#poll-text").fill(LIMITS_POLL_TITLE);
-        page.locator("#poll-details").fill("Poll limits regression test");
+        sakai.typeCkEditor("poll-details", "Poll limits regression test");
 
         LocalDateTime now = LocalDateTime.now();
         page.locator("input[name=\"openDate\"]").fill(now.minusDays(1).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")));
@@ -173,6 +173,10 @@ class PollTest extends SakaiUiTestBase {
         page.locator("input[name=\"minOptions\"]").fill("6");
         page.locator("input[name=\"maxOptions\"]").fill("6");
         sakai.submitForm(saveButton::click);
+
+        sakai.typeCkEditor("option-text", "<p>&nbsp;&nbsp;&nbsp;</p>");
+        page.locator("button[name='submitAction'][value='save']").click();
+        assertThat(page.locator("#option-text ~ .invalid-feedback")).containsText("You must specify some text for the option");
 
         sakai.typeCkEditor("option-text", "Option one");
         page.locator("button:has-text(\"Save\"), input[type=\"submit\"][value*=\"Save\"]").first().click(new Locator.ClickOptions().setForce(true));

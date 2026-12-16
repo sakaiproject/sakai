@@ -160,7 +160,9 @@ public class OptionController {
         option.setText(PollUtils.cleanupHtmlPtags(sanitizedText));
 
         // Validate after processing
-        if (StringUtils.isBlank(option.getText())) {
+        String visibleText = formattedText.convertFormattedTextToPlaintext(option.getText());
+        if (visibleText == null || visibleText.codePoints()
+                .allMatch(character -> Character.isWhitespace(character) || Character.isSpaceChar(character))) {
             bindingResult.addError(new FieldError("optionForm", "text", messageSource.getMessage("option_empty", null, locale)));
             model.addAttribute("poll", poll);
             addMenuPermissions(model);
