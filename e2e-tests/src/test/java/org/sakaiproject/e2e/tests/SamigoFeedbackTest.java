@@ -381,8 +381,8 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         samigo.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
         Locator row = page.locator("tr").filter(new Locator.FilterOptions().setHasText(student.username())).first();
         row.locator("textarea").first().fill(GRADER_COMMENT);
-        samigo.clickSubmit("Update");
-        assertThat(page.locator("body")).containsText("Total Scores");
+        sakai.submitForm(() -> samigo.clickSubmit("Update"));
+        assertThat(row.locator("textarea").first()).hasValue(GRADER_COMMENT);
         samigo.open(siteUrl);
     }
 

@@ -369,19 +369,18 @@ class GradebookTest extends SakaiUiTestBase {
     @Order(7)
     void canCancelAndConfirmBulkItemDeletion() {
         sakai.login("instructor1");
-        page.navigate(sakaiUrl);
-        sakai.toolClick("Gradebook");
+        GradebookUi gradebook = new GradebookUi(page, sakai);
+        gradebook.open(sakaiUrl);
 
         String itemTitle = "Bulk deletion " + System.currentTimeMillis();
-        page.locator("button.gb-add-gradebook-item-button").click();
-        Locator dialog = page.locator(".gb-modal-dialog:visible");
-        dialog.locator("input[name$=\"title\"]").fill(itemTitle);
-        dialog.locator("input[name$=\"points\"]").fill("100");
-        dialog.locator("button.gb-create-or-save").click();
-        assertThat(dialog).isHidden();
+        Locator newItem = gradebook.openNewItem();
+        newItem.locator("input[name$='title']").fill(itemTitle);
+        newItem.locator("input[name$='points']").fill("100");
+        gradebook.saveItem(newItem);
+        assertThat(gradebook.column(itemTitle)).isVisible();
 
-        page.locator("#bulkEditItemsToolbarItem").click();
-        Locator itemRow = dialog.locator("tr").filter(new Locator.FilterOptions().setHasText(itemTitle));
+        Locator dialog = gradebook.bulkEdit();
+        Locator itemRow = GradebookUi.bulkEditRow(dialog, itemTitle);
         itemRow.locator(".deleteBox").check();
         dialog.locator("#gb-bulk-edit-fake-submit").click();
         Locator confirmation = page.locator(".gb-bulk-edit-confirmation");

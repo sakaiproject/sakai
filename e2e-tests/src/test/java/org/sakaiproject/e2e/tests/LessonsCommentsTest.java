@@ -121,16 +121,13 @@ class LessonsCommentsTest extends SakaiUiTestBase {
         assertThat(comment(text)).isVisible();
     }
 
-    /** The page script numbers the status icons when it binds the points boxes, so wait for it. */
-    private void waitForPointBoxes() {
-        assertThat(page.locator("img.statusImg[id='statusImg']")).hasCount(0);
-    }
-
     private void gradeWithEnter(Locator pointsBox, String points) {
-        waitForPointBoxes();
+        // The page numbers each status icon when it binds the points boxes.
+        Locator status = pointsBox.locator("xpath=..").locator("img.statusImg");
+        assertThat(status).hasAttribute("id", Pattern.compile("statusImg[0-9]+"));
         pointsBox.fill(points);
         pointsBox.press("Enter");
-        assertThat(pointsBox.locator("xpath=..").locator("img.statusImg"))
+        assertThat(status)
             .hasAttribute("src", Pattern.compile("success\\.png$"));
     }
 
@@ -271,6 +268,7 @@ class LessonsCommentsTest extends SakaiUiTestBase {
             Locator section = commentsSection();
             section.hover();
             section.locator("a.gradingPaneLink").click();
+            sakai.waitForPortalFocus();
             Locator row = page.locator(".gradingTable tr.first-row")
                 .filter(new Locator.FilterOptions().setHasText("Gloria Test"));
             assertThat(row).isVisible();

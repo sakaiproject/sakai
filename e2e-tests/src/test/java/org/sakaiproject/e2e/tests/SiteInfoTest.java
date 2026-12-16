@@ -49,9 +49,7 @@ class SiteInfoTest extends SakaiUiTestBase {
         sakai.gotoPath("/portal/site/~instructor1");
         sakai.toolClick("Worksite Setup");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Create New Site").setExact(true)).click();
-        page.locator("#project").check();
-        page.locator("#submitBuildOwn").click();
-        page.locator("#title").fill("Dashboard defaults " + sakai.randomId());
+        startManualProject();
         Locator next = page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Continue").setExact(true));
         next.click();
 
@@ -68,9 +66,7 @@ class SiteInfoTest extends SakaiUiTestBase {
 
         back.click();
         back.click();
-        page.locator("#project").check();
-        page.locator("#submitBuildOwn").click();
-        page.locator("#title").fill("Dashboard defaults " + sakai.randomId());
+        startManualProject();
         next.click();
         assertThat(dashboard).isChecked();
         assertThat(overview).not().isChecked();
@@ -80,6 +76,13 @@ class SiteInfoTest extends SakaiUiTestBase {
         page.locator("#addSite").click();
         page.locator("#flashNotif a[href^='/portal/site/']").click();
         assertThat(page.locator("sakai-course-dashboard")).isVisible();
+    }
+
+    private void startManualProject() {
+        page.waitForLoadState();
+        page.locator("#project").check();
+        sakai.submitForm(() -> page.locator("#submitBuildOwn").click());
+        page.locator("#title").fill("Dashboard defaults " + sakai.randomId());
     }
 
     @Test
