@@ -49,6 +49,8 @@ class GradebookPermissionsTest extends SakaiUiTestBase {
             String assignmentId = column.getAttribute("data-assignment-id");
             String cellSelector = ".tabulator-cell[data-assignment-id='" + assignmentId + "']";
             Locator instructorCell = page.locator(cellSelector).first();
+            // Wait for the new item's automatic selection before opening the editor.
+            assertThat(instructorCell).hasClass(Pattern.compile(".*tabulator-range-only-cell-selected.*"));
             instructorCell.click();
             Locator instructorEditor = instructorCell.locator("input.tabulator-input");
             assertThat(instructorEditor).isFocused();

@@ -80,7 +80,9 @@ class GradebookTest extends SakaiUiTestBase {
     @Test
     void quickEntrySavesOnTheFirstUpdateClick() {
         sakai.login("instructor1");
-        page.navigate(sakai.createFreshCourse("instructor1", List.of("sakai.gradebookng")));
+        String siteUrl = sakai.createEmptyCourse("instructor1", "sakai.gradebookng");
+        sakai.addMemberToSite(siteUrl, "student0011", "Student");
+        page.navigate(siteUrl);
         sakai.toolClick("Gradebook");
 
         String itemTitle = "Quick Entry item";
@@ -93,6 +95,10 @@ class GradebookTest extends SakaiUiTestBase {
 
         Locator column = page.locator(".tabulator-col[data-assignment-id]")
             .filter(new Locator.FilterOptions().setHasText(itemTitle));
+        // Gradebook selects the first score cell after rendering the new column.
+        String assignmentId = column.getAttribute("data-assignment-id");
+        Locator firstCell = page.locator(".tabulator-cell[data-assignment-id='" + assignmentId + "']").first();
+        assertThat(firstCell).hasClass(Pattern.compile(".*tabulator-range-only-cell-selected.*"));
         column.locator(".dropdown-toggle").click();
         column.locator(".gb-quick-entry").click();
         Locator form = page.locator("#gbQuickEntryForm");
@@ -100,9 +106,7 @@ class GradebookTest extends SakaiUiTestBase {
         Locator update = form.locator("#quickentrySubmit");
 
         assertThat(grade).isVisible();
-        page.waitForLoadState(LoadState.LOAD);
-        // The portal resets focus 50 ms after the page loads.
-        page.waitForTimeout(100);
+        sakai.waitForPortalFocus();
         assertThat(update).isDisabled();
         grade.pressSequentially("84");
         assertThat(grade).hasValue("84");
