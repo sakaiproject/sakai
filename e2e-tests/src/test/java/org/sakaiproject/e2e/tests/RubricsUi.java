@@ -121,6 +121,39 @@ final class RubricsUi {
         return op;
     }
 
+    /** A rubric of the site, by title, as the API gives it: with its criteria, ratings and lock. */
+    JsonObject findRubric(String siteUrl, String title) {
+        JsonArray rubrics = JsonParser.parseString(api("GET", rubricsPath(siteUrl), null, null).text()).getAsJsonArray();
+        for (int i = 0; i < rubrics.size(); i++) {
+            JsonObject rubric = rubrics.get(i).getAsJsonObject();
+            if (title.equals(rubric.get("title").getAsString())) {
+                return rubric;
+            }
+        }
+        throw new AssertionError("No rubric titled " + title);
+    }
+
+    /** Edits a rubric of the site through the API: replaces its value at a JSON path, e.g. "/title". */
+    void editRubric(String siteUrl, String title, String path, Object value) {
+        JsonObject rubric = findRubric(siteUrl, title);
+        JsonArray patch = new JsonArray();
+        patch.add(replace(path, value));
+        api("PATCH", rubricsPath(siteUrl) + "/" + rubric.get("id").getAsString(), patch.toString(),
+            rubric.get("version").getAsString());
+    }
+
+    /** Asks to delete a rubric of the site, like its Delete button, and says whether it was deleted. */
+    boolean deleteRubric(String siteUrl, String title) {
+        JsonObject rubric = findRubric(siteUrl, title);
+        APIResponse response = page.request().fetch(rubricsPath(siteUrl) + "/" + rubric.get("id").getAsString(),
+            RequestOptions.create().setMethod("DELETE").setHeader("If-Match", "\"" + rubric.get("version").getAsString() + "\""));
+        return response.ok();
+    }
+
+    private static String rubricsPath(String siteUrl) {
+        return "/api/sites/" + siteUrl.replaceAll(".*/site/([^/?#]+).*", "$1") + "/rubrics";
+    }
+
     private APIResponse api(String method, String path, String jsonPatch, String version) {
         RequestOptions options = RequestOptions.create().setMethod(method);
         if (version != null) {

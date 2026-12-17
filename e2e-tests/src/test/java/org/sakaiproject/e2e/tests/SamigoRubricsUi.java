@@ -161,10 +161,16 @@ final class SamigoRubricsUi {
 
     /** Opens a student's submission from the scores of a published test. */
     void openSubmission(String siteUrl, String title, SakaiHelper.TestUser student) {
+        openSubmissionWithoutRubric(siteUrl, title, student);
+        assertThat(page.locator("sakai-rubric-grading").first()).isAttached();
+    }
+
+    /** Opens a student's submission from the scores of a published test whose questions use no rubric. */
+    void openSubmissionWithoutRubric(String siteUrl, String title, SakaiHelper.TestUser student) {
         samigo.open(siteUrl);
         samigo.publishedAssessmentRow(title).locator("a[id$=':authorIndexToScore1']").first().click();
         studentRow(student).locator("a[title='View Student Answer']").click();
-        assertThat(page.locator("sakai-rubric-grading").first()).isAttached();
+        assertThat(page.locator("input[type='submit'][value='Update']").first()).isVisible();
     }
 
     private Locator studentRow(SakaiHelper.TestUser student) {
