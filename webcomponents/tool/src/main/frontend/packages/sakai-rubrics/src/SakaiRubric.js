@@ -327,14 +327,18 @@ export class SakaiRubric extends RubricsElement {
     const criteriaEl = this.renderRoot.querySelector("sakai-rubric-criteria");
     criteriaEl?.flushWeightInputsToModel();
     this.handleRefreshTotalWeight();
+    this.handleDraftBtn();
 
     if (requireValid && !this._validWeight) {
       return { ok: false, previousWeights: null };
     }
 
-    const previousWeights = this.rubric.criteria.map(criterion => criterion.weight);
+    const previousWeights = this.rubric.criteria.map(criterion => (
+      { id: criterion.id, weight: criterion.weight }
+    ));
     this.normalizeWeightsToHundred(this.rubric.criteria);
     this.handleRefreshTotalWeight();
+    this.handleDraftBtn();
     this.requestUpdate();
     return { ok: true, previousWeights };
   }
@@ -344,10 +348,14 @@ export class SakaiRubric extends RubricsElement {
     if (!previousWeights) {
       return;
     }
-    this.rubric.criteria.forEach((criterion, index) => {
-      criterion.weight = previousWeights[index];
+    previousWeights.forEach(({ id, weight }) => {
+      const criterion = this.rubric.criteria.find(candidate => candidate.id === id);
+      if (criterion) {
+        criterion.weight = weight;
+      }
     });
     this.handleRefreshTotalWeight();
+    this.handleDraftBtn();
     this.requestUpdate();
     this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
   }
