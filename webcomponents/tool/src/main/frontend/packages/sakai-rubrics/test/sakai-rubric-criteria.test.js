@@ -122,8 +122,10 @@ describe("sakai-rubric-criteria tests", () => {
       expect(save.disabled).to.equal(!canSave);
       if (draft && weights.reduce((total, weight) => total + weight, 0) !== 100) {
         const publish = el.renderRoot.querySelector("button.draft");
-        expect(publish.classList.contains("disabled")).to.be.true;
+        expect(publish.classList.contains("disabled")).to.be.false;
         publish.click();
+        await el.updateComplete;
+        expect(el._renderCriteria).to.be.true;
         expect(rubric.draft).to.be.true;
         expect(fetchMock.callHistory.calls(data.rubric4OwnerUrl)).to.have.length(0);
       }
@@ -262,7 +264,6 @@ describe("sakai-rubric-criteria tests", () => {
 
     expect(el._validWeight).to.be.true;
     expect(el._totalWeight).to.equal((100).toLocaleString(el.locale));
-    expect(el.querySelector("button.draft").classList.contains("disabled")).to.be.false;
 
     el.handleRefreshTotalWeight({
       detail: {
@@ -299,5 +300,12 @@ describe("sakai-rubric-criteria tests", () => {
       },
     });
     expect(el._validWeight).to.be.false;
+    el.handleDraftBtn();
+    await el.updateComplete;
+    el.renderRoot.querySelector("button.draft").click();
+    await el.updateComplete;
+    expect(el._renderCriteria).to.be.true;
+    expect(el.rubric.draft).to.be.true;
+    expect(el.renderRoot.querySelector(".invalid-weight-banner")?.classList.contains("d-none")).to.be.false;
   });
 });

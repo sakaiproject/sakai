@@ -156,7 +156,7 @@ export class SakaiRubric extends RubricsElement {
           ${!this.rubric.locked ? html`
             <div class="action-container">
               <button type="button"
-                  class="btn btn-sm ${(this.rubric.draft && this.rubric.weighted && !this._validWeight) ? "disabled" : ""} ${!this.rubric.draft && this.rubric.associated ? "text-muted" : ""} draft"
+                  class="btn btn-sm ${!this.rubric.draft && this.rubric.associated ? "text-muted" : ""} draft"
                   aria-disabled="${!this.rubric.draft && this.rubric.associated ? "true" : "false"}"
                   title="${this.draftLabel}"
                   aria-label="${this.draftLabel}"
@@ -239,6 +239,7 @@ export class SakaiRubric extends RubricsElement {
         <div class="rubric-details style-scope sakai-rubric" rubric-id="${this.rubric.id}">
           <div class="sak-banner-success d-none" aria-live="polite">${this.tr("saved_successfully")}</div>
           <div class="sak-banner-error d-none" aria-live="polite">${this.tr("save_failed")}</div>
+          <div class="sak-banner-warn d-none invalid-weight-banner" aria-live="polite">${this.tr("draft_invalid_weight_publish")}${this.tr("total_weight_wrong")}</div>
           <sakai-rubric-criteria
             rubric-id="${this.rubric.id}"
             site-id="${this.rubric.ownerId}"
@@ -308,11 +309,28 @@ export class SakaiRubric extends RubricsElement {
     const save = this.patchRubric(this.criterionWeightPatch());
     save.then(() => {
       this.dispatchEvent(new SharingChangeEvent());
-      const banner = this.renderRoot.querySelector(".sak-banner-success");
-      banner?.classList.remove("d-none");
-      setTimeout(() => banner?.classList.add("d-none"), 5000);
+      this._revealBanner(".sak-banner-success");
     }).catch(error => this.reportSaveError(error));
     return save;
+  }
+
+  async _revealBanner(selector) {
+
+    if (!this._renderCriteria) {
+      this._renderCriteria = true;
+      await this.updateComplete;
+    }
+
+    const collapseEl = this.renderRoot.querySelector(`#rubric-collapse-${this.rubric.id}`);
+    if (collapseEl && !collapseEl.classList.contains("show")) {
+      bootstrap.Collapse.getOrCreateInstance(collapseEl).show();
+    }
+
+    const banner = this.renderRoot.querySelector(selector);
+    if (banner) {
+      banner.classList.remove("d-none");
+      setTimeout(() => banner.classList.add("d-none"), 5000);
+    }
   }
 
   handleCriterionWeightChange(e) {
@@ -355,10 +373,12 @@ export class SakaiRubric extends RubricsElement {
 
   draftChange() {
 
-    // Draft mode can't be turned off if the total weight doesn't match 100%,
-    // this way (+css) also prevents the rubric to be toggled when pressing the disabled button.
-    if ((!this.rubric.draft && this.rubric.associated)
-        || (this.rubric.draft && this.rubric.weighted && !this._validWeight)) {
+    if (!this.rubric.draft && this.rubric.associated) {
+      return;
+    }
+    // Can't publish while weighted totals are invalid: expand and explain instead of a dead control.
+    if (this.rubric.draft && this.rubric.weighted && !this._validWeight) {
+      this._revealBanner(".invalid-weight-banner");
       return;
     }
     const previousDraft = this.rubric.draft;
