@@ -26,9 +26,19 @@ import com.microsoft.playwright.Response;
 import com.microsoft.playwright.TimeoutError;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.LoadState;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.sakaiproject.e2e.support.SakaiHelper;
@@ -43,6 +53,9 @@ final class GradebookUi {
     private static final Pattern SELECTED = Pattern.compile("\\btabulator-range-only-cell-selected\\b");
     private static final Pattern SAVE_SUCCESS = Pattern.compile("\\bgb-save-success\\b");
     private static final Pattern REQUEST_ID = Pattern.compile("\"_requestId\":(\\d+)");
+    /** The rules of a category in the Categories settings, by their labels, and the name of their fields. */
+    private static final Map<String, String> RULE_FIELDS = Map.of("Drop highest", "DropHighest", "Drop lowest", "DropLowest",
+        "Keep highest", "KeepHighest");
 
     /** A Gradebook item as the Add Gradebook Item dialog creates it. */
     record Item(String title, String points, String category, boolean extraCredit, boolean released, boolean counted) {
@@ -278,18 +291,29 @@ final class GradebookUi {
     void fillItem(Locator dialog, Item item) {
         dialog.locator("input[name$='title']").fill(item.title());
         dialog.locator("input[name$='points']").fill(item.points());
-        Locator categories = dialog.locator("select[name$='category']");
+        selectCategory(dialog, item.category());
+        dialog.locator("input[name$='extraCredit']").setChecked(item.extraCredit());
+        dialog.locator("input[name$='released']").setChecked(item.released());
+        dialog.locator("input[name$='counted']").setChecked(item.counted());
+    }
+
+    /**
+     * Chooses the category of an item in its form, if the Gradebook has categories; null leaves the item
+     * uncategorized.
+     */
+    private void selectCategory(Locator form, String name) {
+        Locator categories = form.locator("select[name$='category']");
         // A gradebook without categories has no selector. Uncategorized is the empty option, and in a weighted
         // gradebook a category is shown with its weight, such as "Lab (25%)", so the name is matched up to it.
         if (categories.count() > 0) {
             String category = "";
-            if (item.category() != null) {
-                Pattern label = Pattern.compile("^\\s*" + Pattern.quote(item.category()) + "(\\s+\\(.*\\))?\\s*$");
+            if (name != null) {
+                Pattern label = Pattern.compile("^\\s*" + Pattern.quote(name) + "(\\s+\\(.*\\))?\\s*$");
                 List<String> matches = categories.locator("option").all().stream()
                     .filter(option -> label.matcher(option.textContent()).find())
                     .map(option -> option.getAttribute("value"))
                     .toList();
-                assertEquals(1, matches.size(), () -> "Category " + item.category() + " matches " + matches);
+                assertEquals(1, matches.size(), () -> "Category " + name + " matches " + matches);
                 category = matches.get(0);
             }
             String chosen = category;
@@ -299,9 +323,6 @@ final class GradebookUi {
                     () -> categories.selectOption(chosen));
             }
         }
-        dialog.locator("input[name$='extraCredit']").setChecked(item.extraCredit());
-        dialog.locator("input[name$='released']").setChecked(item.released());
-        dialog.locator("input[name$='counted']").setChecked(item.counted());
     }
 
     /** The column heading of an item in the grade table. */
@@ -343,8 +364,44 @@ final class GradebookUi {
 
     /** The grade cell of an item for the only student the filter shows. */
     Locator cell(String itemId) {
-        Locator cells = page.locator(".tabulator-cell[data-assignment-id='" + itemId + "']");
-        Locator header = page.locator(".tabulator-col[data-assignment-id='" + itemId + "']");
+        return shownCell(page.locator(".tabulator-col[data-assignment-id='" + itemId + "']"),
+            page.locator(".tabulator-cell[data-assignment-id='" + itemId + "']"));
+    }
+
+    /** The column heading of a category in the grade table. */
+    Locator categoryColumn(String name) {
+        // The name is the first text of its element, which in a weighted gradebook also holds the weight.
+        return page.locator(".tabulator-col[data-column-type='category']").filter(new Locator.FilterOptions().setHas(
+            page.locator("xpath=.//span[contains(concat(' ', @class, ' '), ' gb-category ')]"
+                + "[normalize-space(text()[normalize-space()][1]) = '" + name + "']")));
+    }
+
+    /**
+     * The category average cell of a category for the only student the filter shows. While SAK-47558 is open, a
+     * category whose items are not next to each other has an average column after each run of them, all with the
+     * same average, so the first one is taken.
+     */
+    Locator categoryCell(String name) {
+        Locator header = categoryColumn(name).first();
+        String categoryId = header.getAttribute("data-category-id");
+        Locator cells = page.locator(".tabulator-cell.gb-category-average[data-category-id='" + categoryId + "']");
+        scrollTo(header, cells);
+        String average = value(cells.first()).innerText().trim();
+        for (Locator cell : cells.all()) {
+            assertThat(value(cell)).hasText(average);
+        }
+        return cells.first();
+    }
+
+    /** The only cell of a column for the student the filter shows, once the column is in view. */
+    private Locator shownCell(Locator header, Locator cells) {
+        scrollTo(header, cells);
+        assertThat(cells).hasCount(1);
+        return cells.first();
+    }
+
+    /** Brings a column into view until a cell of it shows. */
+    private void scrollTo(Locator header, Locator cells) {
         // The table draws only the columns in view, and after a new item it scrolls to that item by itself, which
         // can take the column out of view again, so it is brought into view until its cell shows. The promise is
         // not awaited, as it never settles for a column already in view.
@@ -358,8 +415,7 @@ final class GradebookUi {
                 // The loop scrolls again; the assertion below reports it if the cell never shows.
             }
         }
-        assertThat(cells).hasCount(1);
-        return cells.first();
+        assertThat(cells.first()).isVisible();
     }
 
     /** Types a grade for a student in the grade table and waits for it to be saved. */
@@ -565,10 +621,148 @@ final class GradebookUi {
     double coursePercentage() {
         Locator cell = courseGrade();
         assertThat(cell).containsText("%");
+        return percentage(cell.innerText());
+    }
+
+    /** The first percentage of a text, such as 89.43 in "B+ (89.43%)". */
+    static double percentage(String text) {
         // The percentage is grouped by thousands, as in "1,000%".
-        Matcher matcher = Pattern.compile("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]+)?)%").matcher(cell.innerText());
-        assertTrue(matcher.find(), () -> "No percentage in " + cell.innerText());
+        Matcher matcher = Pattern.compile("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]+)?)%").matcher(text);
+        assertTrue(matcher.find(), () -> "No percentage in " + text);
         return Double.parseDouble(matcher.group(1).replace(",", ""));
+    }
+
+    /**
+     * Imports a file of new items from the Import / Export page: all its items are selected, and each one is
+     * released and counted in the course grade.
+     */
+    void importNewItems(Path file, String... titles) {
+        importNewItems(file, title -> null, titles);
+    }
+
+    /** As {@link #importNewItems(Path, String...)}, choosing the category of each new item by its title. */
+    void importNewItems(Path file, Function<String, String> categories, String... titles) {
+        menu("Import / Export");
+        page.locator("input[type=file]").setInputFiles(file);
+        submitImportStep("continuebutton");
+        Locator items = page.locator(".import_selection_item");
+        assertThat(items).hasCount(titles.length);
+        page.locator("#selectAllNone").check();
+        for (Locator item : items.all()) {
+            assertThat(item).isChecked();
+        }
+        submitImportStep("nextbutton");
+        List<String> created = new ArrayList<>();
+        for (int i = 1; i <= titles.length; i++) {
+            assertThat(page.getByText("New Item Creation (" + i + " of " + titles.length + ")")).isVisible();
+            String title = page.locator("input[name$='title']").inputValue();
+            created.add(title);
+            selectCategory(page.locator("body"), categories.apply(title));
+            page.locator("input[name$='released']").check();
+            page.locator("input[name$='counted']").check();
+            submitImportStep("nextbutton");
+        }
+        assertEquals(Set.of(titles), Set.copyOf(created));
+        for (String title : titles) {
+            Locator row = page.locator(".grade_import_confirmation tr").filter(new Locator.FilterOptions().setHas(
+                page.locator("td:first-child").filter(new Locator.FilterOptions().setHasText(exactly(title)))));
+            assertThat(row.locator("td:nth-child(5)")).hasText("Yes");
+            assertThat(row.locator("td:nth-child(6)")).hasText("Yes");
+        }
+        page.locator("[name$='finishbutton']").click();
+        assertThat(message("Gradebook items imported successfully!")).isVisible();
+        settle();
+    }
+
+    /** Submits a step of the import with one of its buttons, and waits for the next step to take its place. */
+    private void submitImportStep(String button) {
+        // Each step is a panel that the AJAX response of the button replaces with the next one.
+        Locator submit = page.locator("[name$='" + button + "']");
+        ElementHandle old = submit.elementHandle();
+        submit.click();
+        page.waitForFunction("button => !button.isConnected", old, new Page.WaitForFunctionOptions().setTimeout(SAVE_TIMEOUT));
+        old.dispose();
+    }
+
+    /**
+     * Writes an import file: the student ID and name, then a column per item, such as "Final [100.0]", with the
+     * scores of each student in the order of the items; "" is no score.
+     */
+    static Path importFile(Path file, List<String> items, List<SakaiHelper.TestUser> students, List<List<String>> scores,
+            List<String> names) {
+        StringBuilder csv = new StringBuilder("Student ID,Student Name");
+        items.forEach(item -> csv.append(",").append(item));
+        for (int s = 0; s < students.size(); s++) {
+            csv.append("\n").append(students.get(s).username()).append(",\"").append(names.get(s)).append("\"");
+            scores.get(s).forEach(score -> csv.append(",").append(score));
+        }
+        try {
+            return Files.writeString(file, csv.append("\n").toString(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Turns a rule of the Categories settings, "Drop highest", "Drop lowest" or "Keep highest", on or off. Its
+     * column of the category list comes and goes with it.
+     */
+    void categoryRule(String rule, boolean enabled) {
+        Locator panel = settingsSection("Categories");
+        Locator box = panel.getByLabel(rule, new Locator.GetByLabelOptions().setExact(true));
+        if (box.isChecked() != enabled) {
+            // The list of categories is drawn again with the column added or taken away.
+            ElementHandle list = panel.locator(".gb-category-row").first().elementHandle();
+            box.setChecked(enabled);
+            page.waitForFunction("row => !row.isConnected", list);
+            list.dispose();
+        }
+        assertThat(box).isChecked(new LocatorAssertions.IsCheckedOptions().setChecked(enabled));
+    }
+
+    /** The row of a category in the Categories settings. */
+    private Locator categoryRow(String category) {
+        Locator row = settingsSection("Categories").locator(".gb-category-row").filter(new Locator.FilterOptions()
+            .setHas(page.locator("input[name$=':name'][value='" + category + "']")));
+        assertThat(row).hasCount(1);
+        return row;
+    }
+
+    /**
+     * Sets the number of a category rule, "Drop highest", "Drop lowest" or "Keep highest", in the row of a
+     * category of the Categories settings. The field saves it through AJAX when it loses the focus.
+     */
+    void categoryRuleValue(String category, String rule, String value) {
+        // The field of the rule is categoryDropHighest, categoryDropLowest or categoryKeepHighest.
+        String field = RULE_FIELDS.get(rule);
+        assertTrue(field != null, () -> "No category rule " + rule);
+        Locator input = categoryRow(category).locator(".gb-category-" + field.toLowerCase(Locale.ROOT) + " input");
+        assertThat(input).isEditable();
+        input.fill(value);
+        page.waitForResponse(response -> response.url().contains("category" + field) && response.ok(),
+            () -> input.press("Tab"));
+        assertThat(input).hasValue(value);
+    }
+
+    /** Turns Equal Weight on for a category of the Categories settings, which saves it through AJAX. */
+    void categoryEqualWeight(String category) {
+        Locator box = categoryRow(category).locator(".gb-category-equalweight input");
+        page.waitForResponse(response -> response.url().contains("equalWeight") && response.ok(), box::check);
+        assertThat(box).isChecked();
+    }
+
+    /** The figures of a statistics dialog by their labels, such as "Average (mean) grade". */
+    static Map<String, String> statistics(Locator dialog) {
+        Locator labels = dialog.locator("dt");
+        assertThat(labels.first()).isVisible();
+        List<String> names = labels.allInnerTexts();
+        List<String> values = dialog.locator("dd").allInnerTexts();
+        assertEquals(names.size(), values.size(), () -> "Statistics " + names + " and " + values);
+        Map<String, String> figures = new LinkedHashMap<>();
+        for (int i = 0; i < names.size(); i++) {
+            figures.put(names.get(i).trim(), values.get(i).trim());
+        }
+        return figures;
     }
 
     /** Opens the Gradebook of a site as a student, on their grade summary. */
