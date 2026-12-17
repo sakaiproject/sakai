@@ -68,6 +68,42 @@ final class RubricsUi {
         api("PATCH", path, patch.toString(), rubric.get("version").getAsString());
     }
 
+    /**
+     * Creates a weighted rubric with a title, as the signed-in instructor of the site: Sakai's default rubric
+     * with as many criteria as weights, each new criterion a copy of Sakai's default one. Returns the rubric
+     * as the API gives it, with its criteria and their ratings.
+     */
+    JsonObject createWeightedRubric(String siteUrl, String title, int... weights) {
+        String rubrics = "/api/sites/" + siteUrl.replaceAll(".*/site/([^/?#]+).*", "$1") + "/rubrics";
+        JsonObject rubric = json(api("POST", rubrics + "/default", null, null));
+        String path = rubrics + "/" + rubric.get("id").getAsString();
+        for (int i = rubric.getAsJsonArray("criteria").size(); i < weights.length; i++) {
+            api("POST", path + "/criteria/default", null, rubric.get("version").getAsString());
+            rubric = json(api("GET", path, null, null));
+        }
+        JsonArray patch = new JsonArray();
+        patch.add(replace("/title", title));
+        patch.add(replace("/weighted", true));
+        for (int i = 0; i < weights.length; i++) {
+            patch.add(replace("/criteria/" + i + "/weight", weights[i]));
+        }
+        return json(api("PATCH", path, patch.toString(), rubric.get("version").getAsString()));
+    }
+
+    private static JsonObject replace(String path, Object value) {
+        JsonObject op = new JsonObject();
+        op.addProperty("op", "replace");
+        op.addProperty("path", path);
+        if (value instanceof Boolean flag) {
+            op.addProperty("value", flag);
+        } else if (value instanceof Number number) {
+            op.addProperty("value", number);
+        } else {
+            op.addProperty("value", value.toString());
+        }
+        return op;
+    }
+
     private APIResponse api(String method, String path, String jsonPatch, String version) {
         RequestOptions options = RequestOptions.create().setMethod(method);
         if (version != null) {

@@ -20,6 +20,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
+import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.FilePayload;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -311,6 +312,24 @@ final class SamigoRubricsUi {
         Locator table = rubric.locator("table#student-summary");
         assertThat(table).isVisible();
         return table;
+    }
+
+    /** Shows the Criteria Summary of a rubric being filled in, with every criterion unfolded, and returns it. */
+    static Locator criteriaSummary(Locator rubric) {
+        rubric.locator("select").selectOption("criteria-summary");
+        Locator summary = rubric.locator("sakai-rubric-summary[summary-type='criteria']");
+        summary.getByRole(AriaRole.BUTTON,
+            new Locator.GetByRoleOptions().setName("Expand All")).click();
+        return summary;
+    }
+
+    /** Checks how many evaluations chose each rating of a criterion, in the order of its ratings. */
+    static void assertRatingCounts(Locator criteriaSummary, long criterionId, String... counts) {
+        Locator cells = criteriaSummary.locator("td.point-cell-" + criterionId);
+        assertThat(cells).hasCount(counts.length);
+        for (int i = 0; i < counts.length; i++) {
+            assertThat(cells.nth(i)).hasText(counts[i]);
+        }
     }
 
     /** A row of the Student Summary: a student, by display name, or "Average". */
