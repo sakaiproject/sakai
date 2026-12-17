@@ -1,0 +1,231 @@
+/*
+ * Copyright (c) 2003-2026 The Apereo Foundation
+ *
+ * Licensed under the Educational Community License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *             http://opensource.org/licenses/ecl2
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.sakaiproject.e2e.tests;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.FilePayload;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.sakaiproject.e2e.support.SakaiHelper;
+
+/** Steps of the Rubrics - Samigo tests: tests whose questions are graded with a rubric, and grading them. */
+final class SamigoRubricsUi {
+
+    /** Every feedback component, by its checkbox id on the settings of a draft. */
+    private static final List<String> DRAFT_COMPONENTS = List.of("1", "3", "9", "2", "4", "6", "7", "5", "8");
+
+    /** How a criterion comment is formatted: typed as is, or in bold with the editor button or in italics with Ctrl+I. */
+    enum Format { PLAIN, BOLD_BUTTON, ITALIC_KEYS }
+
+    private final Page page;
+    private final SakaiHelper sakai;
+    private final SamigoUi samigo;
+    private final RubricsUi rubrics;
+
+    SamigoRubricsUi(Page page, SakaiHelper sakai) {
+        this.page = page;
+        this.sakai = sakai;
+        this.samigo = new SamigoUi(page, sakai);
+        this.rubrics = new RubricsUi(page);
+    }
+
+    SamigoUi samigo() {
+        return samigo;
+    }
+
+    RubricsUi rubrics() {
+        return rubrics;
+    }
+
+    // ---- Authoring -------------------------------------------------------------------------
+
+    /** Adds an essay question to part 1, graded with a rubric, optionally letting graders adjust each criterion. */
+    void addEssay(String text, String points, String rubric, boolean adjustScores) {
+        samigo.startQuestion(1, "Short Answer/Essay");
+        samigo.points(points);
+        samigo.questionText(text);
+        rubrics.useRubric(rubric);
+        page.locator("input[name='rbcs-config-fineTunePoints']").setChecked(adjustScores);
+        samigo.saveQuestion();
+    }
+
+    /** Publishes the open draft on one page, with every feedback component shown once the student submits. */
+    void publishWithFeedback(String title) {
+        samigo.openSettings();
+        samigo.singlePage();
+        samigo.settingsRadio("feedbackDelivery", "4");
+        samigo.settingsRadio("feedbackComponentOption", "2");
+        for (String box : DRAFT_COMPONENTS) {
+            page.locator("[id='assessmentSettingsAction:feedbackCheckbox" + box + "']").check();
+        }
+        samigo.saveSettingsAndPublish();
+        samigo.confirmPublish(title);
+    }
+
+    // ---- Student -----------------------------------------------------------------------------
+
+    /** Takes the test as the signed-in student, writing an answer to each essay, and submits it. */
+    void submit(String siteUrl, String title) {
+        samigo.open(siteUrl);
+        samigo.begin(title);
+        Locator answers = page.locator("#takeAssessmentForm .samigo-question-callout textarea");
+        for (int i = 0; i < answers.count(); i++) {
+            answers.nth(i).fill("Answer " + (i + 1));
+        }
+        samigo.submitForGrading();
+    }
+
+    /** Opens the feedback of the signed-in student's submission and waits for the rubric of each question. */
+    Locator openFeedback(String siteUrl, int questions) {
+        samigo.open(siteUrl);
+        page.locator("[id='selectIndexForm:reviewTable'] a[title='Review Assessment']").first().click();
+        Locator feedback = page.locator(".portletBody");
+        // Each rubric is drawn once it and the student's evaluation are fetched.
+        assertThat(feedback.locator("sakai-rubric-student:has(.criterion-title)")).hasCount(questions);
+        return feedback;
+    }
+
+    /** The rubric of a question, counted from 0, in the student's feedback. */
+    Locator feedbackRubric(int question) {
+        return page.locator(".portletBody sakai-rubric-student").nth(question);
+    }
+
+    /** Checks the comment the student sees for a criterion, counted from 0, with its formatting. */
+    static void assertFeedbackComment(Locator rubric, int criterion, String text, Format format) {
+        Locator body = rubric.locator("sakai-rubric-student-comment").nth(criterion).locator(".rubric-comment-body");
+        Locator formatted = switch (format) {
+            case PLAIN -> body;
+            case BOLD_BUTTON -> body.locator("strong");
+            case ITALIC_KEYS -> body.locator("em");
+        };
+        assertThat(formatted).containsText(text);
+    }
+
+    /** Checks the points the student sees for each criterion, in order. */
+    static void assertFeedbackPoints(Locator rubric, String... points) {
+        Locator shown = rubric.locator(".points-display");
+        assertThat(shown).hasCount(points.length);
+        for (int i = 0; i < points.length; i++) {
+            // hasText ignores the white space around the number.
+            assertThat(shown.nth(i)).hasText(points[i]);
+        }
+    }
+
+    // ---- Grading -----------------------------------------------------------------------------
+
+    /** Opens a student's submission from the scores of a published test. */
+    void openSubmission(String siteUrl, String title, SakaiHelper.TestUser student) {
+        samigo.open(siteUrl);
+        samigo.publishedAssessmentRow(title).locator("a[id$=':authorIndexToScore1']").first().click();
+        studentRow(student).locator("a[title='View Student Answer']").click();
+        assertThat(page.locator("sakai-rubric-grading").first()).isAttached();
+    }
+
+    private Locator studentRow(SakaiHelper.TestUser student) {
+        return page.locator("tr").filter(new Locator.FilterOptions().setHasText(student.username()));
+    }
+
+    /** Opens the Grading Rubric tab of a question, counted from 0, and returns its rubric. */
+    Locator gradingRubric(int question) {
+        page.locator("a.nav-link").filter(new Locator.FilterOptions().setHasText("Grading Rubric")).nth(question).click();
+        Locator rubric = page.locator("sakai-rubric-grading").nth(question);
+        assertThat(rubric.locator(".criterion-ratings").first()).isVisible();
+        return rubric;
+    }
+
+    /** Overrides the points of a criterion, counted from 0, in a rubric that lets graders adjust them. */
+    static void adjust(Locator rubric, int criterion, String points) {
+        Locator field = rubric.locator("input.fine-tune-points").nth(criterion);
+        field.fill(points);
+        assertThat(field).hasValue(points);
+    }
+
+    /** The total of a rubric being filled in. */
+    static Locator total(Locator rubric) {
+        return rubric.locator("#sakai-rubrics-total-points");
+    }
+
+    /**
+     * Writes the comment of a criterion, counted from 0, formatting it as asked. Each paragraph after the
+     * first is typed after pressing Enter.
+     */
+    void comment(Locator rubric, int criterion, Format format, String... paragraphs) {
+        Locator comment = rubric.locator("sakai-rubric-grading-comment").nth(criterion);
+        comment.locator("button[data-bs-toggle='dropdown']").click();
+        Locator body = comment.frameLocator("iframe").locator("body");
+        assertThat(body).isVisible();
+        body.click();
+        page.keyboard().press("Control+A");
+        page.keyboard().press("Delete");
+        switch (format) {
+            case BOLD_BUTTON -> comment.locator(".cke_button__bold").click();
+            case ITALIC_KEYS -> page.keyboard().press("Control+I");
+            default -> { }
+        }
+        for (int i = 0; i < paragraphs.length; i++) {
+            if (i > 0) {
+                page.keyboard().press("Enter");
+            }
+            page.keyboard().insertText(paragraphs[i]);
+        }
+        // The editor saves the comment as a draft when it loses the focus, a moment after Done. Wait for it,
+        // or it can land after Update publishes the evaluation and turn it back into a draft (SAK-53294).
+        page.waitForResponse(response -> response.url().contains("/rubric-evaluations")
+                && !"GET".equals(response.request().method()),
+            () -> comment.locator(".buttons button").click());
+        assertThat(comment.locator("i.bi-chat-fill")).isVisible();
+    }
+
+    /** The comment box of a question, counted from 0; the first box of the page is the comment on the whole test. */
+    Locator questionComment(int question) {
+        return page.locator("textarea.awesomplete").nth(question + 1);
+    }
+
+    /** Attaches a text file to a question, counted from 0, through the file picker, which reloads the page. */
+    void attach(int question, String name) {
+        // Once a question has files, its button becomes Add/Remove Attachments.
+        page.locator("input[id$=':addAttachments'], input[id$=':addRemoveAttachments']").nth(question).click();
+        page.locator("input#upload").setInputFiles(new FilePayload(name, "text/plain",
+            ("Notes in " + name).getBytes(StandardCharsets.UTF_8)));
+        assertThat(page.locator("body")).containsText(name);
+        page.locator("#attachButton").click();
+        assertThat(page.locator("sakai-rubric-grading").first()).isAttached();
+        assertThat(page.locator(".portletBody a").filter(new Locator.FilterOptions().setHasText(name))).isVisible();
+    }
+
+    /** Saves the grading of the submission. */
+    void update() {
+        sakai.submitForm(() -> page.locator("input[type='submit'][value='Update']").first().click());
+        assertThat(page.locator("sakai-rubric-grading").first()).isAttached();
+    }
+
+    /** Shows the Student Summary of a rubric being filled in and returns its table. */
+    static Locator studentSummary(Locator rubric) {
+        rubric.locator("select").selectOption("student-summary");
+        // The summary element and its table share the id.
+        Locator table = rubric.locator("table#student-summary");
+        assertThat(table).isVisible();
+        return table;
+    }
+
+    /** A row of the Student Summary: a student, by display name, or "Average". */
+    static Locator summaryRow(Locator table, String name) {
+        return table.locator("tr").filter(new Locator.FilterOptions().setHasText(name));
+    }
+}
