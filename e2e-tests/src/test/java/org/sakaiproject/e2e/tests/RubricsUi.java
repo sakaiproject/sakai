@@ -69,6 +69,23 @@ final class RubricsUi {
     }
 
     /**
+     * Creates Sakai's default rubric with a title and other points for its ratings: one array per criterion,
+     * with the points of each of its ratings in order (3 for the first criterion, 5 for the second).
+     */
+    void createRubric(String siteUrl, String title, double[]... points) {
+        String rubrics = "/api/sites/" + siteUrl.replaceAll(".*/site/([^/?#]+).*", "$1") + "/rubrics";
+        JsonObject rubric = json(api("POST", rubrics + "/default", null, null));
+        JsonArray patch = new JsonArray();
+        patch.add(replace("/title", title));
+        for (int c = 0; c < points.length; c++) {
+            for (int r = 0; r < points[c].length; r++) {
+                patch.add(replace("/criteria/" + c + "/ratings/" + r + "/points", points[c][r]));
+            }
+        }
+        api("PATCH", rubrics + "/" + rubric.get("id").getAsString(), patch.toString(), rubric.get("version").getAsString());
+    }
+
+    /**
      * Creates a weighted rubric with a title, as the signed-in instructor of the site: Sakai's default rubric
      * with as many criteria as weights, each new criterion a copy of Sakai's default one. Returns the rubric
      * as the API gives it, with its criteria and their ratings.

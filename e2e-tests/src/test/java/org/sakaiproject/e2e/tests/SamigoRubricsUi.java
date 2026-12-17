@@ -186,6 +186,13 @@ final class SamigoRubricsUi {
         assertThat(field).hasValue(points);
     }
 
+    /** Adjusts the points of a criterion, counted from 0, checking the value the field then shows against a pattern. */
+    static void adjust(Locator rubric, int criterion, String points, Pattern shown) {
+        Locator field = rubric.locator("input.fine-tune-points").nth(criterion);
+        field.fill(points);
+        assertThat(field).hasValue(shown);
+    }
+
     /** The total of a rubric being filled in. */
     static Locator total(Locator rubric) {
         return rubric.locator("#sakai-rubrics-total-points");
@@ -306,6 +313,12 @@ final class SamigoRubricsUi {
 
     /** Closes the rubric dialog with Done, which copies the rubric total to the student's score. */
     void closeRubricDialog(SakaiHelper.TestUser student, String score) {
+        // A score is a number: only its decimal point needs escaping (\Q...\E does not work in the browser).
+        closeRubricDialog(student, Pattern.compile("^" + score.replace(".", "\\.") + "$"));
+    }
+
+    /** Closes the rubric dialog with Done, checking the score it copies into the student's row against a pattern. */
+    void closeRubricDialog(SakaiHelper.TestUser student, Pattern score) {
         rubricDialog().locator(".ui-dialog-buttonpane button").filter(new Locator.FilterOptions().setHasText("Done")).click();
         assertThat(rubricDialog()).hasCount(0);
         assertThat(questionRow(student).locator("input[id$=':qscore']")).hasValue(score);
