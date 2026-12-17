@@ -118,8 +118,48 @@ export class RubricsElement extends SakaiElement {
     return Math.round(total * 100) / 100;
   }
 
+  toNumericWeight(weight) {
+
+    if (weight === "" || weight === null || weight === undefined) {
+      return 0;
+    }
+    const numeric = typeof weight === "number" ? weight : parseFloat(weight);
+    return Number.isNaN(numeric) ? 0 : numeric;
+  }
+
+  sumCriterionWeights(criteria) {
+    return criteria.reduce((acc, cr) => acc + this.toNumericWeight(cr.weight), 0);
+  }
+
   areWeightsValid(total) {
     return this.roundWeight(total) === 100;
+  }
+
+  normalizeWeightsToHundred(criteria) {
+
+    const numericWeights = criteria.map(cr => this.toNumericWeight(cr.weight));
+    if (!this.areWeightsValid(numericWeights.reduce((acc, weight) => acc + weight, 0))) {
+      criteria.forEach((cr, i) => { cr.weight = numericWeights[i]; });
+      return false;
+    }
+
+    const rounded = numericWeights.map(weight => this.roundWeight(weight));
+    const roundedTotal = rounded.reduce((acc, weight) => acc + weight, 0);
+    let adjustIndex = -1;
+    for (let i = criteria.length - 1; i >= 0; i--) {
+      if (!this.isCriterionGroup(criteria[i])) {
+        adjustIndex = i;
+        break;
+      }
+    }
+    if (adjustIndex < 0 && criteria.length > 0) {
+      adjustIndex = criteria.length - 1;
+    }
+    if (adjustIndex >= 0) {
+      rounded[adjustIndex] = this.roundWeight(rounded[adjustIndex] + (100 - roundedTotal));
+    }
+    criteria.forEach((cr, i) => { cr.weight = rounded[i]; });
+    return true;
   }
 
   openRubricsTab(tabId) {

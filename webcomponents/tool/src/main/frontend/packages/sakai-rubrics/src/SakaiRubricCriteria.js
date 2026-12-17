@@ -147,7 +147,9 @@ export class SakaiRubricCriteria extends RubricsElement {
   emitWeightChanged(e) {
 
     let value = e.target.value;
-    if (value !== "") {
+    if (value === "") {
+      value = 0;
+    } else {
       value = parseFloat(value.replace(",", "."));
       if (Number.isNaN(value)) value = 0;
     }

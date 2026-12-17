@@ -280,7 +280,7 @@ export class SakaiRubric extends RubricsElement {
   criterionWeightPatch() {
     return this.rubric.criteria.flatMap((criterion, index) => [
       { op: "test", path: `/criteria/${index}/id`, value: criterion.id },
-      { op: "replace", path: `/criteria/${index}/weight`, value: criterion.weight },
+      { op: "replace", path: `/criteria/${index}/weight`, value: this.toNumericWeight(criterion.weight) },
     ]);
   }
 
@@ -298,6 +298,13 @@ export class SakaiRubric extends RubricsElement {
   }
 
   saveCriterionWeights() {
+
+    if (this.rubric.weighted) {
+      this.normalizeWeightsToHundred(this.rubric.criteria);
+      this.handleRefreshTotalWeight();
+      this.requestUpdate();
+    }
+
     const save = this.patchRubric(this.criterionWeightPatch());
     save.then(() => {
       this.dispatchEvent(new SharingChangeEvent());
@@ -316,12 +323,12 @@ export class SakaiRubric extends RubricsElement {
     const criterionModified = this.rubric.criteria.find(el => el.id === payload.criterionId);
     const oldValue = criterionModified.weight;
 
-    criterionModified.weight = payload.value;
-    if (oldValue === payload.value) {
+    criterionModified.weight = this.toNumericWeight(payload.value);
+    if (oldValue === criterionModified.weight) {
       return;
     }
 
-    const total = this.rubric.criteria.reduce((acc, el) => acc + el.weight, 0);
+    const total = this.sumCriterionWeights(this.rubric.criteria);
 
     this._validWeight = this.areWeightsValid(total);
     this._totalWeight = this.roundWeight(total).toLocaleString(this.locale);
@@ -336,10 +343,10 @@ export class SakaiRubric extends RubricsElement {
     if (e && e.detail.criteria) {
       this.rubric.criteria = e.detail.criteria;
     }
-    let total = 0;
     this.rubric.criteria.forEach(cr => {
-      total = total + cr.weight;
+      cr.weight = this.toNumericWeight(cr.weight);
     });
+    const total = this.sumCriterionWeights(this.rubric.criteria);
     this._validWeight = this.areWeightsValid(total);
     this._totalWeight = this.roundWeight(total).toLocaleString(this.locale);
     this._maxPoints = this.getMaxPoints(this.rubric.criteria);
