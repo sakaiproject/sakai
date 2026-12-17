@@ -73,7 +73,7 @@ class SamigoRubricsDecimalCommaTest extends SakaiUiTestBase {
             grading.submit(siteUrl, title);
 
             // The site is set to Spanish once the test is written and submitted. The grading and feedback steps
-            // below do not depend on the language of the page texts.
+            // below find the tool and its controls without their texts, which then are in Spanish.
             sakai.login(INSTRUCTOR);
             siteLanguage(siteUrl, "es_ES");
 
@@ -83,7 +83,7 @@ class SamigoRubricsDecimalCommaTest extends SakaiUiTestBase {
             RubricsUi.rate(rubricOfFirst, 0, 1);
             RubricsUi.rate(rubricOfFirst, 1, 3);
             // The field shows the adjusted points with a decimal point once they are typed (SAK-53265).
-            SamigoRubricsUi.adjust(rubricOfFirst, 1, "12,3", Pattern.compile("^12[.,]3$"));
+            grading.adjustAndSave(rubricOfFirst, 1, "12,3", Pattern.compile("^12[.,]3$"), "12.3");
             assertThat(SamigoRubricsUi.total(rubricOfFirst)).hasText("13,8");
             grading.update();
 
@@ -92,7 +92,7 @@ class SamigoRubricsDecimalCommaTest extends SakaiUiTestBase {
             Locator dialog = grading.openRubricDialog(second);
             RubricsUi.rate(dialog, 0, 2);
             RubricsUi.rate(dialog, 1, 1);
-            SamigoRubricsUi.adjust(dialog, 0, "0,7", Pattern.compile("^0[.,]7$"));
+            grading.adjustAndSave(dialog, 0, "0,7", Pattern.compile("^0[.,]7$"), "0.7");
             assertThat(SamigoRubricsUi.total(dialog)).hasText("6,2");
             // The score copied into the question score field still shows a decimal point (SAK-53265).
             grading.closeRubricDialog(second, Pattern.compile("^6[.,]2$"));

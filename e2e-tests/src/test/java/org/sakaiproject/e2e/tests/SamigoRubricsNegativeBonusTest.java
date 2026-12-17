@@ -77,7 +77,7 @@ class SamigoRubricsNegativeBonusTest extends SakaiUiTestBase {
             Locator rubricOfFirst = grading.gradingRubric(0);
             RubricsUi.rate(rubricOfFirst, 0, 1);
             RubricsUi.rate(rubricOfFirst, 1, 3);
-            SamigoRubricsUi.adjust(rubricOfFirst, 1, "20.5");
+            grading.adjustAndSave(rubricOfFirst, 1, "20.5");
             assertThat(SamigoRubricsUi.total(rubricOfFirst)).hasText("21.5");
             grading.update();
 
@@ -86,7 +86,7 @@ class SamigoRubricsNegativeBonusTest extends SakaiUiTestBase {
             Locator rubricOfThird = grading.gradingRubric(0);
             RubricsUi.rate(rubricOfThird, 0, 2);
             RubricsUi.rate(rubricOfThird, 1, 2);
-            SamigoRubricsUi.adjust(rubricOfThird, 0, "-3");
+            grading.adjustAndSave(rubricOfThird, 0, "-3");
             assertThat(SamigoRubricsUi.total(rubricOfThird)).hasText("7");
             grading.update();
 
@@ -96,7 +96,7 @@ class SamigoRubricsNegativeBonusTest extends SakaiUiTestBase {
             Locator dialog = grading.openRubricDialog(second);
             RubricsUi.rate(dialog, 0, 2);
             RubricsUi.rate(dialog, 1, 4);
-            SamigoRubricsUi.adjust(dialog, 1, "25");
+            grading.adjustAndSave(dialog, 1, "25");
             assertThat(SamigoRubricsUi.total(dialog)).hasText("27");
             grading.closeRubricDialog(second, "27");
 
@@ -105,7 +105,7 @@ class SamigoRubricsNegativeBonusTest extends SakaiUiTestBase {
             dialog = grading.openRubricDialog(fourth);
             RubricsUi.rate(dialog, 0, 0);
             RubricsUi.rate(dialog, 1, 1);
-            SamigoRubricsUi.adjust(dialog, 1, "-8");
+            grading.adjustAndSave(dialog, 1, "-8");
             assertThat(SamigoRubricsUi.total(dialog)).hasText(Pattern.compile("^\\s*(0|-8)\\s*$"));
             grading.closeRubricDialog(fourth, Pattern.compile("^(0|-8)$"));
             grading.saveQuestionScores();

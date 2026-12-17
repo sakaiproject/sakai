@@ -116,7 +116,7 @@ class SamigoRubricsGradingByQuestionTest extends SakaiUiTestBase {
             dialog = grading.openRubricDialog(second);
             RubricsUi.rate(dialog, 0, 2);
             RubricsUi.rate(dialog, 1, 4);
-            SamigoRubricsUi.adjust(dialog, 0, "1");
+            grading.adjustAndSave(dialog, 0, "1");
             grading.closeRubricDialog(second, "21");
             grading.saveQuestionScores();
 

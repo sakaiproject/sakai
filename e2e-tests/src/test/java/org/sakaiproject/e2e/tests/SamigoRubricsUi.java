@@ -212,8 +212,21 @@ final class SamigoRubricsUi {
 
     /** Adjusts the points of a criterion, counted from 0, and waits for the rubric to save them. */
     void adjustAndSave(Locator rubric, int criterion, String points) {
-        page.waitForResponse(response -> isEvaluationSave(response) && response.request().postData().contains(points),
-            () -> adjust(rubric, criterion, points));
+        page.waitForResponse(response -> savesAdjustedPoints(response, points), () -> adjust(rubric, criterion, points));
+    }
+
+    /**
+     * Adjusts the points of a criterion as typed, checking the value the field then shows against a pattern, and
+     * waits for the rubric to save them as it read them (e.g. 12.3 for 12,3).
+     */
+    void adjustAndSave(Locator rubric, int criterion, String points, Pattern shown, String saved) {
+        page.waitForResponse(response -> savesAdjustedPoints(response, saved), () -> adjust(rubric, criterion, points, shown));
+    }
+
+    /** Whether a response is the save of an evaluation with a criterion adjusted to the given points. */
+    private static boolean savesAdjustedPoints(Response response, String points) {
+        return isEvaluationSave(response) && response.request().postData().contains("\"points\":" + points + ",")
+            && response.request().postData().contains("\"pointsAdjusted\":true");
     }
 
     private static boolean isEvaluationSave(Response response) {

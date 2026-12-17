@@ -84,7 +84,7 @@ class SamigoRubricsWeightedTest extends SakaiUiTestBase {
             RubricsUi.rate(rubricOfFirst, 0, 2);
             RubricsUi.rate(rubricOfFirst, 1, 3);
             RubricsUi.rate(rubricOfFirst, 2, 1);
-            SamigoRubricsUi.adjust(rubricOfFirst, 1, "5.4");
+            grading.adjustAndSave(rubricOfFirst, 1, "5.4");
             assertThat(SamigoRubricsUi.total(rubricOfFirst)).hasText("6.6");
             grading.update();
 
