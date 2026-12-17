@@ -500,6 +500,11 @@ public class PortletIFrame extends GenericPortlet {
             log.debug("Could not check frame options for placement {}: {}", placement.getId(), e.getClass().getSimpleName());
             retval = false;
         }
+        catch (LinkageError e) {
+            // A missing or broken HTTP client library is a deployment problem: report it, but still render the tool
+            log.warn("Could not check frame options for placement {}, the HTTP client could not be loaded: {}", placement.getId(), e.toString());
+            retval = false;
+        }
         placement.getPlacementConfig().setProperty(XFRAME_LAST_STATUS, String.valueOf(retval));
         // Permanently set popup to true as we don't expect that a site will go back
         if ( retval == true ) placement.getPlacementConfig().setProperty(POPUP, "true");
