@@ -246,7 +246,7 @@ export class SakaiRubric extends RubricsElement {
             @weight-changed=${this.handleCriterionWeightChange}
             @refresh-total-weight=${this.handleRefreshTotalWeight}
             .weighted=${this.rubric.weighted}
-            total-weight="${this._totalWeight}"
+            total-weight="${ifDefined(this._totalWeight)}"
             ?valid-weight="${this._validWeight}"
             max-points="${ifDefined(this._maxPoints)}"
             min-points="${ifDefined(this._minPoints)}"
@@ -323,8 +323,8 @@ export class SakaiRubric extends RubricsElement {
 
     const total = this.rubric.criteria.reduce((acc, el) => acc + el.weight, 0);
 
-    this._validWeight = total == 100;
-    this._totalWeight = total.toLocaleString(this.locale);
+    this._validWeight = this.areWeightsValid(total);
+    this._totalWeight = this.roundWeight(total).toLocaleString(this.locale);
     this._maxPoints = this.getMaxPoints(this.rubric.criteria);
     this._minPoints = this.getMinPoints(this.rubric.criteria);
     this.requestUpdate();
@@ -336,11 +336,12 @@ export class SakaiRubric extends RubricsElement {
     if (e && e.detail.criteria) {
       this.rubric.criteria = e.detail.criteria;
     }
-    this._totalWeight = 0;
+    let total = 0;
     this.rubric.criteria.forEach(cr => {
-      this._totalWeight = this._totalWeight + cr.weight;
+      total = total + cr.weight;
     });
-    this._validWeight = this._totalWeight == 100;
+    this._validWeight = this.areWeightsValid(total);
+    this._totalWeight = this.roundWeight(total).toLocaleString(this.locale);
     this._maxPoints = this.getMaxPoints(this.rubric.criteria);
     this._minPoints = this.getMinPoints(this.rubric.criteria);
   }

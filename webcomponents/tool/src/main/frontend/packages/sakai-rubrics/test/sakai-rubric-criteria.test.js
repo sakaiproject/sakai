@@ -235,4 +235,54 @@ describe("sakai-rubric-criteria tests", () => {
     expect(reorderableRows[0].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[1].id));
     expect(reorderableRows[1].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[0].id));
   });
+
+  it ("treats floating-point weight totals near 100% as valid", async () => {
+
+    const floatWeights = Array.from({ length: 12 }, (_, i) => ({
+      id: i + 1,
+      title: `Criterion ${i + 1}`,
+      description: "",
+      weight: 100 / 12,
+      ratings: [ { id: 1, title: "Good", points: 1 } ],
+    }));
+
+    const rubric = {
+      ...data.weightedRubric,
+      id: "48246",
+      draft: true,
+      criteria: floatWeights,
+    };
+
+    const el = await fixture(html`
+      <sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>
+    `);
+
+    await waitUntil(() => el._i18n);
+    await el.updateComplete;
+
+    expect(el._validWeight).to.be.true;
+    expect(el._totalWeight).to.equal((100).toLocaleString(el.locale));
+    expect(el.querySelector("button.draft").classList.contains("disabled")).to.be.false;
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: 33.3333, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 33.3333, ratings: [ { points: 1 } ] },
+          { id: 3, weight: 33.3333, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.true;
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: 40, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 40, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.false;
+  });
 });

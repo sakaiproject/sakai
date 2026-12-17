@@ -114,6 +114,14 @@ export class RubricsElement extends SakaiElement {
     return criterion.ratings.length === 0;
   }
 
+  roundWeight(total) {
+    return Math.round(total * 100) / 100;
+  }
+
+  areWeightsValid(total) {
+    return this.roundWeight(total) === 100;
+  }
+
   openRubricsTab(tabId) {
 
     this.querySelectorAll(".rubric-tab-content").forEach(tab => {
