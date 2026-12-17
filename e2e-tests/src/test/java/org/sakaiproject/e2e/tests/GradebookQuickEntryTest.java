@@ -24,7 +24,6 @@ import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.options.SelectOption;
 import com.microsoft.playwright.options.WaitForSelectorState;
-import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -111,7 +110,7 @@ class GradebookQuickEntryTest extends SakaiUiTestBase {
     /** Quick Entry 1.01-2.14, and Dropdown Menus 2.22-2.28. */
     @Test
     void quickEntrySetsScoresCommentsAndExcusedGradesForAnItem() {
-        String siteUrl = sakai.createFreshCourse("instructor1", List.of(GradebookUi.TOOL_ID));
+        String siteUrl = sakai.createEmptyCourse("instructor1", "sakai.gradebookng");
         try (SakaiHelper.TestUser good = members.newMember(siteUrl, "gb-quick-a", "Student");
                 SakaiHelper.TestUser fair = members.newMember(siteUrl, "gb-quick-b", "Student");
                 SakaiHelper.TestUser absent = members.newMember(siteUrl, "gb-quick-c", "Student")) {
@@ -213,7 +212,7 @@ class GradebookQuickEntryTest extends SakaiUiTestBase {
     /** Quick Entry 3.01-3.13. */
     @Test
     void quickEntryInPercentagesExcusesAndIncludesGradesBack() {
-        String siteUrl = sakai.createFreshCourse("instructor1", List.of(GradebookUi.TOOL_ID));
+        String siteUrl = sakai.createEmptyCourse("instructor1", "sakai.gradebookng");
         try (SakaiHelper.TestUser kept = members.newMember(siteUrl, "gb-quick-pct-a", "Student");
                 SakaiHelper.TestUser excusedStudent = members.newMember(siteUrl, "gb-quick-pct-b", "Student")) {
             // 3.01-3.03
