@@ -35,6 +35,8 @@ public class UserNotificationData {
     private String url;
     private String commonToolId;
     private String event;
+    /** Entity reference used for persistence and unread-deduplication; not the portal URL. */
+    private String ref;
     private boolean broadcast;
     private Duration ttl;
     // When true, nothing is added if the recipient has not yet viewed a notification for the same event and ref
@@ -42,6 +44,6 @@ public class UserNotificationData {
 
     public UserNotificationData(String from, String to, String siteId, String title, String url,
             String commonToolId, boolean broadcast, Duration ttl) {
-        this(from, to, siteId, title, url, commonToolId, null, broadcast, ttl, false);
+        this(from, to, siteId, title, url, commonToolId, null, null, broadcast, ttl, false);
     }
 }

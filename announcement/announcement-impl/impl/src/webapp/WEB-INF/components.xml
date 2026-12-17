@@ -73,4 +73,11 @@
 	<bean id="org.sakaiproject.messaging.api.UserNotificationHandler.announcements"
 		  class="org.sakaiproject.announcement.impl.messaging.AnnouncementsUserNotificationHandler"/>
 
+	<bean id="org.sakaiproject.messaging.api.LateJoinNotificationProvider.announcements"
+          class="org.sakaiproject.announcement.impl.messaging.AnnouncementLateJoinNotificationProvider">
+        <property name="announcementService" ref="org.sakaiproject.announcement.api.AnnouncementService"/>
+        <property name="serverConfigurationService" ref="org.sakaiproject.component.api.ServerConfigurationService"/>
+        <property name="siteService" ref="org.sakaiproject.site.api.SiteService"/>
+        <property name="userDirectoryService" ref="org.sakaiproject.user.api.UserDirectoryService"/>
+    </bean>
 </beans>

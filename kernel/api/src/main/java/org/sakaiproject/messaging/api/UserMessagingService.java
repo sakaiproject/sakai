@@ -85,6 +85,20 @@ public interface UserMessagingService {
     void unregisterHandler(UserNotificationHandler handler);
 
     /**
+     * Register a provider that backfills open-item notifications when a user joins a site or group late.
+     *
+     * @param provider late-join notification provider
+     */
+    void registerLateJoinProvider(LateJoinNotificationProvider provider);
+
+    /**
+     * Unregister a previously registered late-join notification provider.
+     *
+     * @param provider late-join notification provider
+     */
+    void unregisterLateJoinProvider(LateJoinNotificationProvider provider);
+
+    /**
      * @param id The id of the notification to clear
      * @return boolean to indicate success
      */
