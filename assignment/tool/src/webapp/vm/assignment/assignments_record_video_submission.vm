@@ -8,7 +8,8 @@
         <input type="hidden" name="video-submission" id="video-submission" value="" />
         <input type="hidden" name="video-submission-mimetype" id="video-submission-mimetype" value="" />
 
-        <video style="display:none" id="submission-preview-player" controls autoplay playsinline></video>
+        <video style="display:none" id="submission-preview-player" controls autoplay playsinline
+               data-conversion-error="$tlang.getString("stuviewsubm.recording.error")"></video>
         <br><br>
         <input type="button" class="button" id="btn-start-recording" value="$tlang.getString("stuviewsubm.start.recording")"/>
         <input type="button" class="button" id="btn-stop-recording" value="$tlang.getString("stuviewsubm.stop.recording")" disabled/>

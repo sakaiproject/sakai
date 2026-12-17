@@ -11,6 +11,12 @@ const sakaiVideoRecorder = {
   recorderStartButton: document.getElementById('btn-start-recording'),
   recorderStopButton: document.getElementById('btn-stop-recording'),
 
+
+  setProceedEnabled (enabled) {
+    const proceedButton = document.getElementById('confirm');
+    if (proceedButton) proceedButton.disabled = !enabled;
+  },
+
   getBase64 (file) {
     return new Promise( (resolve, reject) => {
       const reader = new FileReader();
@@ -38,9 +44,14 @@ const sakaiVideoRecorder = {
     // TODO: Ideally we want a different mechanism to send the file to the backend as it's sent by a classic form post.
     // Would be good to work on formats and browser support, this could be a serious problem with Safari.
     let fileObject = new File([sakaiVideoRecorder.recorder.getBlob()], "video.webm", {type: sakaiVideoRecorder.mimeType});
-    sakaiVideoRecorder.getBase64(fileObject).then(
-      (data) => sakaiVideoRecorder.recordingHiddenInput.value = data
-    );
+    sakaiVideoRecorder.getBase64(fileObject).then(data => {
+      sakaiVideoRecorder.recordingHiddenInput.value = data;
+      sakaiVideoRecorder.setProceedEnabled(true);
+    }).catch(() => {
+      sakaiVideoRecorder.setProceedEnabled(false);
+      sakaiVideoRecorder.recordingHiddenInput.value = '';
+      alert(sakaiVideoRecorder.player.dataset.conversionError);
+    });
 
     sakaiVideoRecorder.recorder.camera.stop();
     sakaiVideoRecorder.recorder.destroy();
@@ -64,6 +75,7 @@ const sakaiVideoRecorder = {
           type: 'video',
           mimeType: sakaiVideoRecorder.mimeType
         });
+        sakaiVideoRecorder.setProceedEnabled(false);
         sakaiVideoRecorder.recorder.startRecording();
         // release camera on stopRecording
         sakaiVideoRecorder.recorder.camera = camera;

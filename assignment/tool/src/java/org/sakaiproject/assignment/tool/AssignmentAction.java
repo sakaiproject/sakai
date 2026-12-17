@@ -7671,12 +7671,13 @@ public class AssignmentAction extends PagedResourceActionII {
                     addAlert(state, rb.getString("youmust8"));
                 }
             } else if (submissionType == Assignment.SubmissionType.VIDEO_SUBMISSION) {
-                // get the video from the form post
-                List<Reference> v = post ? (List<Reference>) state.getAttribute(ATTACHMENTS) : this.getVideoAttachments(data, state, assignment);
-                if ((v == null) || (v.size() != 1)) {
+                List<Reference> video = post
+                        ? (List<Reference>) state.getAttribute(ATTACHMENTS)
+                        : getRecordedOrDraftVideo(data, state, assignment);
+                if (video == null || video.size() != 1) {
                     addAlert(state, rb.getString("youmust9"));
                 }
-                state.setAttribute(PREVIEW_SUBMISSION_ATTACHMENTS, v);
+                state.setAttribute(PREVIEW_SUBMISSION_ATTACHMENTS, video);
             } else {
                 // for the inline and attachment submission / other submission types
                 // There must be at least one thing submitted: inline text or at least one attachment
@@ -17128,6 +17129,27 @@ public class AssignmentAction extends PagedResourceActionII {
         public void setSubmissionTimestamp(String timeStamp) {
             m_timeStamp = timeStamp;
         }
+    }
+
+    /**
+     * The draft is reused only if it is a video: the instructor may have changed the
+     * submission type after the student saved it.
+     */
+    private List<Reference> getRecordedOrDraftVideo(RunData data, SessionState state, Assignment assignment) {
+        if (StringUtils.isNotBlank(data.getParameters().get(VIDEO_SUBMISSION_PARAM))) {
+            return getVideoAttachments(data, state, assignment);
+        }
+        List<Reference> draft = (List<Reference>) state.getAttribute(ATTACHMENTS);
+        if (draft != null && !draft.isEmpty() && isVideo(draft.get(0))) {
+            return draft;
+        }
+        return entityManager.newReferenceList();
+    }
+
+    private static boolean isVideo(Reference reference) {
+        ResourceProperties properties = reference.getProperties();
+        return properties != null
+                && StringUtils.startsWithIgnoreCase(properties.getProperty(ResourceProperties.PROP_CONTENT_TYPE), "video/");
     }
 
     /**
