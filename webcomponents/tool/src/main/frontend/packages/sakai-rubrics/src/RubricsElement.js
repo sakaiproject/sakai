@@ -127,6 +127,22 @@ export class RubricsElement extends SakaiElement {
     return Number.isNaN(numeric) ? 0 : numeric;
   }
 
+  formatWeightForInput(weight) {
+
+    const numeric = this.toNumericWeight(weight);
+    return numeric === 0 ? "" : numeric.toLocaleString(this.locale, { useGrouping: false, numberingSystem: "latn" });
+  }
+
+  parseWeightInput(value) {
+
+    if (value === "" || value == null) {
+      return 0;
+    }
+    const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
+    const numeric = parseFloat(String(value).trim().replace(decimalSeparator, "."));
+    return Number.isNaN(numeric) ? 0 : numeric;
+  }
+
   sumCriterionWeights(criteria) {
     return criteria.reduce((acc, cr) => acc + this.toNumericWeight(cr.weight), 0);
   }
@@ -138,9 +154,15 @@ export class RubricsElement extends SakaiElement {
   normalizeWeightsToHundred(criteria) {
 
     const numericWeights = criteria.map(cr => this.toNumericWeight(cr.weight));
-    if (!this.areWeightsValid(numericWeights.reduce((acc, weight) => acc + weight, 0))) {
+    const total = numericWeights.reduce((acc, weight) => acc + weight, 0);
+    if (!this.areWeightsValid(total)) {
       criteria.forEach((cr, i) => { cr.weight = numericWeights[i]; });
       return false;
+    }
+
+    if (total === 100) {
+      criteria.forEach((cr, i) => { cr.weight = numericWeights[i]; });
+      return true;
     }
 
     const cents = numericWeights.map(weight => Math.round(weight * 100));

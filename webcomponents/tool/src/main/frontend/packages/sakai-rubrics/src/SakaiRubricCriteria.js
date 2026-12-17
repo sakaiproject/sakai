@@ -146,13 +146,7 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   emitWeightChanged(e) {
 
-    let value = e.target.value;
-    if (value === "") {
-      value = 0;
-    } else {
-      value = parseFloat(value.replace(",", "."));
-      if (Number.isNaN(value)) value = 0;
-    }
+    const value = this.parseWeightInput(e.target.value);
     const id = parseInt(e.target.getAttribute("data-criterion-id"));
     if (isNaN(id)) {
       return;
@@ -162,6 +156,21 @@ export class SakaiRubricCriteria extends RubricsElement {
     this.requestUpdate();
   }
 
+  flushWeightInputsToModel() {
+
+    this.renderRoot.querySelectorAll("input[data-criterion-id]").forEach(input => {
+      const id = parseInt(input.getAttribute("data-criterion-id"));
+      if (Number.isNaN(id)) {
+        return;
+      }
+      const criterion = this.criteria.find(c => c.id === id);
+      if (criterion) {
+        criterion.weight = this.parseWeightInput(input.value);
+      }
+    });
+    this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
+  }
+
   syncWeightInputsFromModel() {
 
     this.criteria.forEach(criterion => {
@@ -169,7 +178,7 @@ export class SakaiRubricCriteria extends RubricsElement {
       if (!input) {
         return;
       }
-      input.value = criterion.weight === 0 ? "" : criterion.weight.toLocaleString(this.locale);
+      input.value = this.formatWeightForInput(criterion.weight);
     });
   }
 
@@ -455,7 +464,7 @@ export class SakaiRubricCriteria extends RubricsElement {
                           class="form-control"
                           placeholder="0.0"
                           @input="${this.debounce(this.emitWeightChanged, 500)}"
-                          value="${c.weight === 0 ? "" : c.weight.toLocaleString(this.locale)}"
+                          value="${this.formatWeightForInput(c.weight)}"
                           title="${!this.validWeight ? tr("total_weight_wrong") : ""}"
                         >
                         <span class="form-control-label"

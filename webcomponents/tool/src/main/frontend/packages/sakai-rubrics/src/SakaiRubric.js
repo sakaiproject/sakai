@@ -315,10 +315,12 @@ export class SakaiRubric extends RubricsElement {
     if (!this.rubric.weighted) {
       return;
     }
+    const criteriaEl = this.renderRoot.querySelector("sakai-rubric-criteria");
+    criteriaEl?.flushWeightInputsToModel();
     this.normalizeWeightsToHundred(this.rubric.criteria);
     this.handleRefreshTotalWeight();
     this.requestUpdate();
-    this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
+    criteriaEl?.syncWeightInputsFromModel();
   }
 
   async _revealBanner(selector) {
