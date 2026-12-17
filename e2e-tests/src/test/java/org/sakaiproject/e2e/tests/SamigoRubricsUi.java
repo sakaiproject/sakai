@@ -19,9 +19,11 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Response;
 import com.microsoft.playwright.options.FilePayload;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.sakaiproject.e2e.support.SakaiHelper;
 
 /** Steps of the Rubrics - Samigo tests: tests whose questions are graded with a rubric, and grading them. */
@@ -114,7 +116,7 @@ final class SamigoRubricsUi {
             case BOLD_BUTTON -> body.locator("strong");
             case ITALIC_KEYS -> body.locator("em");
         };
-        assertThat(formatted).containsText(text);
+        assertThat(formatted.first()).containsText(text);
     }
 
     /** Checks the points the student sees for each criterion, in order. */
@@ -192,6 +194,29 @@ final class SamigoRubricsUi {
         assertThat(comment.locator("i.bi-chat-fill")).isVisible();
     }
 
+    /**
+     * Pastes formatted text into the comment of a criterion, counted from 0, as a paste from the clipboard does,
+     * and returns the comment that is saved.
+     */
+    String pasteComment(Locator rubric, int criterion, String html) {
+        Locator comment = rubric.locator("sakai-rubric-grading-comment").nth(criterion);
+        comment.locator("button[data-bs-toggle='dropdown']").click();
+        Locator body = comment.frameLocator("iframe").locator("body");
+        assertThat(body).isVisible();
+        body.click();
+        body.evaluate("(body, html) => {"
+            + " const data = new DataTransfer();"
+            + " data.setData('text/html', html);"
+            + " data.setData('text/plain', body.ownerDocument.createRange().createContextualFragment(html).textContent);"
+            + " body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));"
+            + "}", html);
+        Response saved = page.waitForResponse(response -> response.url().contains("/rubric-evaluations")
+                && !"GET".equals(response.request().method()),
+            () -> comment.locator(".buttons button").click());
+        assertThat(comment.locator("i.bi-chat-fill")).isVisible();
+        return saved.request().postData();
+    }
+
     /** The comment box of a question, counted from 0; the first box of the page is the comment on the whole test. */
     Locator questionComment(int question) {
         return page.locator("textarea.awesomplete").nth(question + 1);
@@ -213,6 +238,70 @@ final class SamigoRubricsUi {
     void update() {
         sakai.submitForm(() -> page.locator("input[type='submit'][value='Update']").first().click());
         assertThat(page.locator("sakai-rubric-grading").first()).isAttached();
+    }
+
+    // ---- Grading by question ------------------------------------------------------------
+
+    /** Opens the Questions view of a published test's scores, on its first question. */
+    void openQuestionScores(String siteUrl, String title) {
+        samigo.open(siteUrl);
+        samigo.publishedAssessmentRow(title).locator("a[id$=':authorIndexToScore1']").first().click();
+        page.locator("a[title='Go to Question Scores Page']").first().click();
+        assertThat(page.locator("[id='editTotalResults:save']")).isVisible();
+    }
+
+    /** Moves the Questions view to a question, counted from 1. */
+    void showQuestion(int number) {
+        page.locator("a[title='Go to Question Scores Page']")
+            .filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Q" + number + "\\s*$"))).click();
+        assertThat(page.locator(".portletBody")).containsText("Question " + number);
+        assertThat(page.locator("[id='editTotalResults:save']")).isVisible();
+    }
+
+    /** A student's row in the Questions view. */
+    Locator questionRow(SakaiHelper.TestUser student) {
+        return page.locator("[id='editTotalResults:questionScoreTable'] > tbody > tr")
+            .filter(new Locator.FilterOptions().setHasText(student.username()));
+    }
+
+    /** Opens the rubric dialog of a student's answer and returns its rubric. */
+    Locator openRubricDialog(SakaiHelper.TestUser student) {
+        questionRow(student).locator("a[title='Save Rubric Grading']").click();
+        Locator rubric = rubricDialog().locator("sakai-rubric-grading");
+        assertThat(rubric.locator(".criterion-ratings").first()).isVisible();
+        return rubric;
+    }
+
+    private Locator rubricDialog() {
+        return page.locator(".ui-dialog").filter(new Locator.FilterOptions().setVisible(true));
+    }
+
+    /** Closes the rubric dialog with Done, which copies the rubric total to the student's score. */
+    void closeRubricDialog(SakaiHelper.TestUser student, String score) {
+        rubricDialog().locator(".ui-dialog-buttonpane button").filter(new Locator.FilterOptions().setHasText("Done")).click();
+        assertThat(rubricDialog()).hasCount(0);
+        assertThat(questionRow(student).locator("input[id$=':qscore']")).hasValue(score);
+    }
+
+    /** The comment box of a student's answer in the Questions view. */
+    Locator answerComment(SakaiHelper.TestUser student) {
+        return questionRow(student).locator("textarea[name^='editTotalResults:questionScoreTable']");
+    }
+
+    /** Attaches a text file to a student's answer in the Questions view, through the file picker. */
+    void attachToAnswer(SakaiHelper.TestUser student, String name) {
+        questionRow(student).locator("input[type='submit'][value$='Attachments']").click();
+        page.locator("input#upload").setInputFiles(new FilePayload(name, "text/plain",
+            ("Notes in " + name).getBytes(StandardCharsets.UTF_8)));
+        assertThat(page.locator("body")).containsText(name);
+        page.locator("#attachButton").click();
+        assertThat(questionRow(student).locator("a").filter(new Locator.FilterOptions().setHasText(name))).isVisible();
+    }
+
+    /** Saves the scores, comments and rubrics of the question shown. */
+    void saveQuestionScores() {
+        sakai.submitForm(() -> page.locator("[id='editTotalResults:save']").click());
+        assertThat(page.locator("[id='editTotalResults:save']")).isVisible();
     }
 
     /** Shows the Student Summary of a rubric being filled in and returns its table. */
