@@ -124,7 +124,8 @@ final class SamigoRubricsUi {
     /** Opens the feedback of the signed-in student's submission and waits for the rubric of each question. */
     Locator openFeedback(String siteUrl, int questions) {
         samigo.open(siteUrl);
-        page.locator("[id='selectIndexForm:reviewTable'] a[onclick*='reviewAssessment']").first().click();
+        // The statistics link of the row also opens the review, with the histogram.
+        page.locator("[id='selectIndexForm:reviewTable'] a[onclick*='reviewAssessment']:not([id$=':histogram'])").first().click();
         Locator feedback = page.locator(".portletBody");
         // Each rubric is drawn once it and the student's evaluation are fetched.
         assertThat(feedback.locator("sakai-rubric-student:has(.criterion-title)")).hasCount(questions);
