@@ -158,17 +158,25 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   flushWeightInputsToModel() {
 
+    let changed = false;
     this.renderRoot.querySelectorAll("input[data-criterion-id]").forEach(input => {
       const id = parseInt(input.getAttribute("data-criterion-id"));
       if (Number.isNaN(id)) {
         return;
       }
       const criterion = this.criteria.find(c => c.id === id);
-      if (criterion) {
-        criterion.weight = this.parseWeightInput(input.value);
+      if (!criterion) {
+        return;
       }
+      if (input.value === this.formatWeightForInput(criterion.weight)) {
+        return;
+      }
+      criterion.weight = this.parseWeightInput(input.value);
+      changed = true;
     });
-    this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
+    if (changed) {
+      this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
+    }
   }
 
   syncWeightInputsFromModel() {

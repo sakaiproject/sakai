@@ -130,7 +130,13 @@ export class RubricsElement extends SakaiElement {
   formatWeightForInput(weight) {
 
     const numeric = this.toNumericWeight(weight);
-    return numeric === 0 ? "" : numeric.toLocaleString(this.locale, { useGrouping: false, numberingSystem: "latn" });
+    return numeric === 0
+      ? ""
+      : numeric.toLocaleString(this.locale, {
+        useGrouping: false,
+        numberingSystem: "latn",
+        maximumFractionDigits: 20,
+      });
   }
 
   parseWeightInput(value) {

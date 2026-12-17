@@ -300,27 +300,56 @@ export class SakaiRubric extends RubricsElement {
 
   saveCriterionWeights() {
 
-    this._prepareWeightedCriteriaForSave();
+    const prepared = this._prepareWeightedCriteriaForSave({ requireValid: !this.rubric.draft });
+    if (!prepared.ok) {
+      this._revealBanner(".invalid-weight-banner");
+      return Promise.resolve();
+    }
 
     const save = this.patchRubric(this.criterionWeightPatch());
     save.then(() => {
+      this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
       this.dispatchEvent(new SharingChangeEvent());
       this._revealBanner(".sak-banner-success");
-    }).catch(error => this.reportSaveError(error));
+    }).catch(error => {
+      this._restoreCriterionWeights(prepared.previousWeights);
+      this.reportSaveError(error);
+    });
     return save;
   }
 
-  _prepareWeightedCriteriaForSave() {
+  _prepareWeightedCriteriaForSave({ requireValid = false } = {}) {
 
     if (!this.rubric.weighted) {
-      return;
+      return { ok: true, previousWeights: null };
     }
+
     const criteriaEl = this.renderRoot.querySelector("sakai-rubric-criteria");
     criteriaEl?.flushWeightInputsToModel();
+    this.handleRefreshTotalWeight();
+
+    if (requireValid && !this._validWeight) {
+      return { ok: false, previousWeights: null };
+    }
+
+    const previousWeights = this.rubric.criteria.map(criterion => criterion.weight);
     this.normalizeWeightsToHundred(this.rubric.criteria);
     this.handleRefreshTotalWeight();
     this.requestUpdate();
-    criteriaEl?.syncWeightInputsFromModel();
+    return { ok: true, previousWeights };
+  }
+
+  _restoreCriterionWeights(previousWeights) {
+
+    if (!previousWeights) {
+      return;
+    }
+    this.rubric.criteria.forEach((criterion, index) => {
+      criterion.weight = previousWeights[index];
+    });
+    this.handleRefreshTotalWeight();
+    this.requestUpdate();
+    this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
   }
 
   async _revealBanner(selector) {
@@ -385,23 +414,27 @@ export class SakaiRubric extends RubricsElement {
     if (!this.rubric.draft && this.rubric.associated) {
       return;
     }
-    // Can't publish while weighted totals are invalid: expand and explain instead of a dead control.
-    if (this.rubric.draft && this.rubric.weighted && !this._validWeight) {
+
+    const publishing = this.rubric.draft;
+    const prepared = this._prepareWeightedCriteriaForSave({ requireValid: publishing });
+    if (!prepared.ok) {
       this._revealBanner(".invalid-weight-banner");
       return;
     }
+
     const previousDraft = this.rubric.draft;
     this.rubric.draft = !previousDraft;
-    this._prepareWeightedCriteriaForSave();
 
     this.patchRubric([
       { op: "replace", path: "/draft", value: this.rubric.draft },
       ...this.criterionWeightPatch(),
     ]).then(() => {
+      this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
       this.handleDraftBtn();
       this.requestUpdate();
     }).catch(error => {
       this.rubric.draft = previousDraft;
+      this._restoreCriterionWeights(prepared.previousWeights);
       this.handleDraftBtn();
       this.reportSaveError(error);
       this.requestUpdate();

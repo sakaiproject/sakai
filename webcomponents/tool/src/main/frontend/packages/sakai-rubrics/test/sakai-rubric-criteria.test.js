@@ -291,7 +291,7 @@ describe("sakai-rubric-criteria tests", () => {
     expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
     expect(el.rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 60.125, 39.875 ]);
     expect(el.formatWeightForInput(60.125)).to.equal(
-      (60.125).toLocaleString(el.locale, { useGrouping: false, numberingSystem: "latn" })
+      (60.125).toLocaleString(el.locale, { useGrouping: false, numberingSystem: "latn", maximumFractionDigits: 20 })
     );
 
     el.handleRefreshTotalWeight({
