@@ -162,6 +162,17 @@ export class SakaiRubricCriteria extends RubricsElement {
     this.requestUpdate();
   }
 
+  syncWeightInputsFromModel() {
+
+    this.criteria.forEach(criterion => {
+      const input = this.renderRoot.querySelector(`#weight_input_${criterion.id}`);
+      if (!input) {
+        return;
+      }
+      input.value = criterion.weight === 0 ? "" : criterion.weight.toLocaleString(this.locale);
+    });
+  }
+
   addRating(e) {
 
     const criterionId = e.target.dataset.criterionId;

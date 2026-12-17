@@ -277,6 +277,20 @@ describe("sakai-rubric-criteria tests", () => {
     expect(el._validWeight).to.be.true;
     expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
     expect(el.sumCriterionWeights(el.rubric.criteria)).to.equal(100);
+    expect(el.rubric.criteria.every(criterion => criterion.weight >= 0)).to.be.true;
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          ...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, weight: 16.666, ratings: [ { points: 1 } ] })),
+          { id: 7, weight: 0.004, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.true;
+    expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
+    expect(el.sumCriterionWeights(el.rubric.criteria)).to.equal(100);
+    expect(el.rubric.criteria.every(criterion => criterion.weight >= 0)).to.be.true;
 
     el.handleRefreshTotalWeight({
       detail: {
