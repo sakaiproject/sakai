@@ -98,13 +98,13 @@ export class SakaiImageEditor extends SakaiShadowElement {
 
   up() {
 
-    this.cropper.move(0, -10);
+    this.cropper.move(0, +10);
     this._fireImageUpdatedEvent();
   }
 
   down() {
 
-    this.cropper.move(0, +10);
+    this.cropper.move(0, -10);
     this._fireImageUpdatedEvent();
   }
 
