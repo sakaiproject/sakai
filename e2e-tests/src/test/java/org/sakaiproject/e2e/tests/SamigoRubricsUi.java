@@ -124,7 +124,7 @@ final class SamigoRubricsUi {
     /** Opens the feedback of the signed-in student's submission and waits for the rubric of each question. */
     Locator openFeedback(String siteUrl, int questions) {
         samigo.open(siteUrl);
-        page.locator("[id='selectIndexForm:reviewTable'] a[title='Review Assessment']").first().click();
+        page.locator("[id='selectIndexForm:reviewTable'] a[onclick*='reviewAssessment']").first().click();
         Locator feedback = page.locator(".portletBody");
         // Each rubric is drawn once it and the student's evaluation are fetched.
         assertThat(feedback.locator("sakai-rubric-student:has(.criterion-title)")).hasCount(questions);
@@ -145,6 +145,15 @@ final class SamigoRubricsUi {
             case ITALIC_KEYS -> body.locator("em");
         };
         assertThat(formatted.first()).containsText(text);
+        if (format == Format.PLAIN) {
+            assertThat(body.locator("strong, em, b, i")).hasCount(0);
+        }
+    }
+
+    /** Checks only the text of the comment the student sees for a criterion, counted from 0, whatever its formatting. */
+    static void assertFeedbackCommentText(Locator rubric, int criterion, String text) {
+        assertThat(rubric.locator("sakai-rubric-student-comment").nth(criterion).locator(".rubric-comment-body"))
+            .containsText(text);
     }
 
     /** Checks the points the student sees for each criterion, in order. */
@@ -169,8 +178,9 @@ final class SamigoRubricsUi {
     void openSubmissionWithoutRubric(String siteUrl, String title, SakaiHelper.TestUser student) {
         samigo.open(siteUrl);
         samigo.publishedAssessmentRow(title).locator("a[id$=':authorIndexToScore1']").first().click();
-        studentRow(student).locator("a[title='View Student Answer']").click();
-        assertThat(page.locator("input[type='submit'][value='Update']").first()).isVisible();
+        // The link with the student's name; the other link of the row that names the student deletes the attempt.
+        studentRow(student).locator("a[onclick*='studentid']:not(.sam-scoretable-deleteattempt)").click();
+        assertThat(page.locator("input[type='submit'][id$=':save']")).isVisible();
     }
 
     private Locator studentRow(SakaiHelper.TestUser student) {
@@ -179,7 +189,7 @@ final class SamigoRubricsUi {
 
     /** Opens the Grading Rubric tab of a question, counted from 0, and returns its rubric. */
     Locator gradingRubric(int question) {
-        page.locator("a.nav-link").filter(new Locator.FilterOptions().setHasText("Grading Rubric")).nth(question).click();
+        page.locator("a.nav-link[href^='#rubric']").nth(question).click();
         Locator rubric = page.locator("sakai-rubric-grading").nth(question);
         assertThat(rubric.locator(".criterion-ratings").first()).isVisible();
         return rubric;
@@ -197,6 +207,17 @@ final class SamigoRubricsUi {
         Locator field = rubric.locator("input.fine-tune-points").nth(criterion);
         field.fill(points);
         assertThat(field).hasValue(shown);
+    }
+
+    /** Adjusts the points of a criterion, counted from 0, and waits for the rubric to save them. */
+    void adjustAndSave(Locator rubric, int criterion, String points) {
+        page.waitForResponse(response -> isEvaluationSave(response) && response.request().postData().contains(points),
+            () -> adjust(rubric, criterion, points));
+    }
+
+    private static boolean isEvaluationSave(Response response) {
+        return response.url().contains("/rubric-evaluations") && !"GET".equals(response.request().method())
+            && response.request().postData() != null;
     }
 
     /** The total of a rubric being filled in. */
@@ -229,8 +250,9 @@ final class SamigoRubricsUi {
         }
         // The editor saves the comment as a draft when it loses the focus, a moment after Done. Wait for it,
         // or it can land after Update publishes the evaluation and turn it back into a draft (SAK-53294).
-        page.waitForResponse(response -> response.url().contains("/rubric-evaluations")
-                && !"GET".equals(response.request().method()),
+        // Earlier saves of the same evaluation, such as adjusted points, must not be taken for it.
+        String last = paragraphs[paragraphs.length - 1].strip();
+        page.waitForResponse(response -> isEvaluationSave(response) && response.request().postData().contains(last),
             () -> comment.locator(".buttons button").click());
         assertThat(comment.locator("i.bi-chat-fill")).isVisible();
     }
@@ -251,8 +273,10 @@ final class SamigoRubricsUi {
             + " data.setData('text/plain', body.ownerDocument.createRange().createContextualFragment(html).textContent);"
             + " body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));"
             + "}", html);
-        Response saved = page.waitForResponse(response -> response.url().contains("/rubric-evaluations")
-                && !"GET".equals(response.request().method()),
+        // The first run of text of the pasted HTML tells its save apart from earlier saves of the evaluation.
+        String text = html.replaceAll("<[^>]+>", "\n").strip().split("\n")[0];
+        Response saved = page.waitForResponse(response -> isEvaluationSave(response)
+                && response.request().postData().contains(text),
             () -> comment.locator(".buttons button").click());
         assertThat(comment.locator("i.bi-chat-fill")).isVisible();
         return saved.request().postData();
@@ -277,7 +301,7 @@ final class SamigoRubricsUi {
 
     /** Saves the grading of the submission. */
     void update() {
-        sakai.submitForm(() -> page.locator("input[type='submit'][value='Update']").first().click());
+        sakai.submitForm(() -> page.locator("input[type='submit'][id$=':save']").click());
         assertThat(page.locator("sakai-rubric-grading").first()).isAttached();
     }
 
@@ -287,7 +311,7 @@ final class SamigoRubricsUi {
     void openQuestionScores(String siteUrl, String title) {
         samigo.open(siteUrl);
         samigo.publishedAssessmentRow(title).locator("a[id$=':authorIndexToScore1']").first().click();
-        page.locator("a[title='Go to Question Scores Page']").first().click();
+        page.locator("[id$='questionScoresMenuLink'] a").click();
         assertThat(page.locator("[id='editTotalResults:save']")).isVisible();
     }
 
@@ -307,7 +331,7 @@ final class SamigoRubricsUi {
 
     /** Opens the rubric dialog of a student's answer and returns its rubric. */
     Locator openRubricDialog(SakaiHelper.TestUser student) {
-        questionRow(student).locator("a[title='Save Rubric Grading']").click();
+        questionRow(student).locator("a[onclick^='initRubricDialogWrapper']").click();
         Locator rubric = rubricDialog().locator("sakai-rubric-grading");
         assertThat(rubric.locator(".criterion-ratings").first()).isVisible();
         return rubric;
@@ -325,7 +349,8 @@ final class SamigoRubricsUi {
 
     /** Closes the rubric dialog with Done, checking the score it copies into the student's row against a pattern. */
     void closeRubricDialog(SakaiHelper.TestUser student, Pattern score) {
-        rubricDialog().locator(".ui-dialog-buttonpane button").filter(new Locator.FilterOptions().setHasText("Done")).click();
+        // Done is the first button of the dialog, before Cancel.
+        rubricDialog().locator(".ui-dialog-buttonpane button").first().click();
         assertThat(rubricDialog()).hasCount(0);
         assertThat(questionRow(student).locator("input[id$=':qscore']")).hasValue(score);
     }

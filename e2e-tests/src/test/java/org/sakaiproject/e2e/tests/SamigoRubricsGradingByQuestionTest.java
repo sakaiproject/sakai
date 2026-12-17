@@ -148,8 +148,8 @@ class SamigoRubricsGradingByQuestionTest extends SakaiUiTestBase {
             RubricsUi.assertRated(grading.feedbackRubric(0), 2, 3);
             SamigoRubricsUi.assertFeedbackPoints(grading.feedbackRubric(0), "2", "13");
             // SAK-53264: formatting chosen before typing may be lost in the dialog, so only the text is checked.
-            SamigoRubricsUi.assertFeedbackComment(grading.feedbackRubric(0), 0, "Clear thesis", Format.PLAIN);
-            SamigoRubricsUi.assertFeedbackComment(grading.feedbackRubric(0), 1, "Needs more sources", Format.PLAIN);
+            SamigoRubricsUi.assertFeedbackCommentText(grading.feedbackRubric(0), 0, "Clear thesis");
+            SamigoRubricsUi.assertFeedbackCommentText(grading.feedbackRubric(0), 1, "Needs more sources");
             RubricsUi.assertRated(grading.feedbackRubric(1), 1);
             SamigoRubricsUi.assertFeedbackPoints(grading.feedbackRubric(1), "1", "12");
             SamigoRubricsUi.assertFeedbackComment(grading.feedbackRubric(1), 0, LONG_COMMENT[5].trim(), Format.PLAIN);

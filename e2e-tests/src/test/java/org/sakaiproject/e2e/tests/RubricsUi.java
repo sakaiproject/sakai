@@ -142,12 +142,20 @@ final class RubricsUi {
             rubric.get("version").getAsString());
     }
 
-    /** Asks to delete a rubric of the site, like its Delete button, and says whether it was deleted. */
+    /**
+     * Asks to delete a rubric of the site, like its Delete button, and says whether it was deleted: false when
+     * Sakai refuses it (HTTP 403, a rubric somebody was graded with). Any other failure fails the test.
+     */
     boolean deleteRubric(String siteUrl, String title) {
         JsonObject rubric = findRubric(siteUrl, title);
-        APIResponse response = page.request().fetch(rubricsPath(siteUrl) + "/" + rubric.get("id").getAsString(),
+        String path = rubricsPath(siteUrl) + "/" + rubric.get("id").getAsString();
+        APIResponse response = page.request().fetch(path,
             RequestOptions.create().setMethod("DELETE").setHeader("If-Match", "\"" + rubric.get("version").getAsString() + "\""));
-        return response.ok();
+        if (response.status() == 403) {
+            return false;
+        }
+        assertTrue(response.ok(), "DELETE " + path + " failed: HTTP " + response.status() + " " + response.text());
+        return true;
     }
 
     private static String rubricsPath(String siteUrl) {

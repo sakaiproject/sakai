@@ -111,16 +111,17 @@ class SamigoRubricsImportTest extends SakaiUiTestBase {
     /** Waits for the imported test and checks the rubric and the rubric options of each of its questions. */
     private void assertImportedRubrics(String destination) {
         SamigoUi samigo = grading.samigo();
-        samigo.open(destination);
+        // The import copies the test before it links its questions to the copied rubrics, so the test can be
+        // listed, and its draft opened, before the questions use them. Reopen the draft until they do.
+        Locator rubricIcons = page.locator("[id='assessmentForm:parts'] span[id$=':rubrics-question-icon']");
         page.waitForCondition(() -> {
-            if (samigo.assessmentRow(TITLE).count() > 0) {
-                return true;
-            }
             samigo.open(destination);
-            return false;
+            if (samigo.assessmentRow(TITLE).count() == 0) {
+                return false;
+            }
+            samigo.editDraft(TITLE);
+            return rubricIcons.count() == 3;
         }, new Page.WaitForConditionOptions().setTimeout(IMPORT_TIMEOUT));
-        samigo.editDraft(TITLE);
-        assertThat(page.locator("[id='assessmentForm:parts'] span[id$=':rubrics-question-icon']")).hasCount(3);
         editQuestion(0);
         grading.assertRubricOptions(FIRST_RUBRIC, true, false);
         samigo.clickSubmit("Cancel");

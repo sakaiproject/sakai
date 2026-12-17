@@ -94,7 +94,8 @@ class SamigoRubricsWeightedTest extends SakaiUiTestBase {
             RubricsUi.rate(dialog, 0, 1);
             RubricsUi.rate(dialog, 1, 2);
             RubricsUi.rate(dialog, 2, 0);
-            SamigoRubricsUi.adjust(dialog, 2, "0.3");
+            // The statistics below are read from the saved evaluations.
+            grading.adjustAndSave(dialog, 2, "0.3");
             assertThat(SamigoRubricsUi.total(dialog)).hasText("3.8");
 
             // The statistics show the weighted scores at the grading precision, not 6.6000000000000005 (SAK-53263).

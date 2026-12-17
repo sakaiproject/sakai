@@ -49,9 +49,7 @@ class SamigoRubricsDecimalCommaTest extends SakaiUiTestBase {
         grading = new SamigoRubricsUi(page, sakai);
         sakai.login(INSTRUCTOR);
         if (siteUrl == null) {
-            String site = sakai.createFreshCourse(INSTRUCTOR, TOOLS);
-            siteLanguage(site, "es_ES");
-            siteUrl = site;
+            siteUrl = sakai.createFreshCourse(INSTRUCTOR, TOOLS);
         }
     }
 
@@ -74,8 +72,12 @@ class SamigoRubricsDecimalCommaTest extends SakaiUiTestBase {
             sakai.login(second.username());
             grading.submit(siteUrl, title);
 
-            // The first student from their submission: 1,5 + 12,3 (adjusted from 15) = 13,8.
+            // The site is set to Spanish once the test is written and submitted. The grading and feedback steps
+            // below do not depend on the language of the page texts.
             sakai.login(INSTRUCTOR);
+            siteLanguage(siteUrl, "es_ES");
+
+            // The first student from their submission: 1,5 + 12,3 (adjusted from 15) = 13,8.
             grading.openSubmission(siteUrl, title, first);
             Locator rubricOfFirst = grading.gradingRubric(0);
             RubricsUi.rate(rubricOfFirst, 0, 1);
