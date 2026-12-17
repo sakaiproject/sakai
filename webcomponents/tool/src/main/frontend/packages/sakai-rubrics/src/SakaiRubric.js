@@ -156,8 +156,8 @@ export class SakaiRubric extends RubricsElement {
           ${!this.rubric.locked ? html`
             <div class="action-container">
               <button type="button"
-                  class="btn btn-sm ${(this.rubric.draft && this.rubric.weighted && !this._validWeight) ? "disabled" : ""} ${!this.rubric.draft && this.rubric.associated ? "text-muted" : ""} draft"
-                  aria-disabled="${!this.rubric.draft && this.rubric.associated ? "true" : "false"}"
+                  class="btn btn-sm ${this._draftToggleDisabled ? "text-muted" : ""} draft"
+                  aria-disabled="${this._draftToggleDisabled}"
                   title="${this.draftLabel}"
                   aria-label="${this.draftLabel}"
                   @click=${this.draftChange}>
@@ -345,12 +345,14 @@ export class SakaiRubric extends RubricsElement {
     this._minPoints = this.getMinPoints(this.rubric.criteria);
   }
 
+  get _draftToggleDisabled() {
+
+    return this.rubric.draft ? this.rubric.weighted && !this._validWeight : Boolean(this.rubric.associated);
+  }
+
   draftChange() {
 
-    // Draft mode can't be turned off if the total weight doesn't match 100%,
-    // this way (+css) also prevents the rubric to be toggled when pressing the disabled button.
-    if ((!this.rubric.draft && this.rubric.associated)
-        || (this.rubric.draft && this.rubric.weighted && !this._validWeight)) {
+    if (this._draftToggleDisabled) {
       return;
     }
     const previousDraft = this.rubric.draft;
