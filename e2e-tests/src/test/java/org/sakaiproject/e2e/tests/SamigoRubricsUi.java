@@ -60,12 +60,39 @@ final class SamigoRubricsUi {
 
     /** Adds an essay question to part 1, graded with a rubric, optionally letting graders adjust each criterion. */
     void addEssay(String text, String points, String rubric, boolean adjustScores) {
-        samigo.startQuestion(1, "Short Answer/Essay");
+        addRubricQuestion("Short Answer/Essay", text, points, rubric, adjustScores, false);
+    }
+
+    /**
+     * Adds a question of a type that can use a rubric to part 1, graded with a rubric, with its options:
+     * letting graders adjust each criterion, and hiding the rubric preview from students.
+     */
+    void addRubricQuestion(String type, String text, String points, String rubric, boolean adjustScores, boolean hidePreview) {
+        samigo.startQuestion(1, type);
         samigo.points(points);
         samigo.questionText(text);
         rubrics.useRubric(rubric);
         page.locator("input[name='rbcs-config-fineTunePoints']").setChecked(adjustScores);
+        page.locator("input[name='rbcs-config-hideStudentPreview']").setChecked(hidePreview);
         samigo.saveQuestion();
+    }
+
+    /** In an open question form, checks the rubric it is graded with and the rubric options. */
+    void assertRubricOptions(String rubric, boolean adjustScores, boolean hidePreview) {
+        assertThat(page.locator("sakai-rubric-association #do-associate-radio")).isChecked();
+        Locator list = page.locator("select[name='rbcs-rubricslist']");
+        // Each option is the rubric title followed by its points, e.g. "Rubric A (22 Points)".
+        assertThat(list.locator("option:checked")).containsText(rubric + " (");
+        assertChecked(page.locator("input[name='rbcs-config-fineTunePoints']"), adjustScores);
+        assertChecked(page.locator("input[name='rbcs-config-hideStudentPreview']"), hidePreview);
+    }
+
+    private static void assertChecked(Locator box, boolean checked) {
+        if (checked) {
+            assertThat(box).isChecked();
+        } else {
+            assertThat(box).not().isChecked();
+        }
     }
 
     /** Publishes the open draft on one page, with every feedback component shown once the student submits. */
