@@ -52,6 +52,7 @@ export class SakaiTasksCreateTask extends SakaiDialogContent {
 
     this.task = { ...this.defaultTask };
     this._assignationType = USER;
+    this._selectedGroups = [];
     this._mode = "create";
     this.groups = [];
     this.loadTranslations("tasks");
@@ -99,19 +100,19 @@ export class SakaiTasksCreateTask extends SakaiDialogContent {
     return result;
   }
 
-  _handleGroupsSelected(e) { this.task.selectedGroups = e.detail.groups; }
+  _handleGroupsSelected(e) {
 
-  _addSelectedGroups() {
-    this.selectedGroups && (this.task.selectedGroups = [ ...this.selectedGroups ].map(sg => sg.value));
+    this._selectedGroups = e.detail.value || [];
+    this.task.selectedGroups = this._selectedGroups;
   }
 
   _save() {
 
-    this.task.assignationType = this.assignationType;
+    this.task.assignationType = this._assignationType;
     this.task.siteId = this.siteId;
     this.task.userId = this.userId;
     this.task.owner = this.task.owner || this.userId;
-    this._addSelectedGroups();
+    this.task.selectedGroups = this._assignationType === GROUP ? (this._selectedGroups || []) : [];
     const url = `/api/tasks${this.task.taskId ? `/${this.task.taskId}` : ""}`;
     fetch(url, {
       credentials: "include",
@@ -174,6 +175,7 @@ export class SakaiTasksCreateTask extends SakaiDialogContent {
     this._getNotesEditor().setContent(this._backupTask.notes);
 
     this._assignationType = USER;
+    this._selectedGroups = [];
     this._mode = "create";
   }
 
@@ -331,9 +333,9 @@ export class SakaiTasksCreateTask extends SakaiDialogContent {
             <label for="task-groups">${this._i18n.deliver_group}</label>
           </div>
           ` : nothing }
-          ${this._existGroups() ? html`
+          ${this._existGroups() && this._assignationType === GROUP ? html`
           <div style="margin-left:20px; margin-top:5px;">
-            <sakai-group-picker site-id="${this.siteId}" .groups=${this.groups} .selected-groups=${this._selectedGroups} @groups-selected=${this._handleGroupsSelected}></sakai-group-picker>
+            <sakai-group-picker site-id="${this.siteId}" .groups=${this.groups} .selectedGroups=${this._selectedGroups} @groups-selected=${this._handleGroupsSelected}></sakai-group-picker>
           </div>
           ` : nothing }
         </div>

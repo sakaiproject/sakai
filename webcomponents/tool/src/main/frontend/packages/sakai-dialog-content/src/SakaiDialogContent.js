@@ -77,44 +77,73 @@ export class SakaiDialogContent extends SakaiShadowElement {
       color: var(--link-visited-color);
     }
       #container {
-        background-color: var(--sakai-background-color-2);
+        background-color: var(--sakai-background-color-1);
+        color: var(--sakai-text-color-1);
         font-family: var(--sakai-font-family);
         min-width: 300px;
+        border: 1px solid var(--sakai-border-color);
+        border-radius: var(--bs-border-radius);
         box-shadow: var(--elevation-8dp);
+        overflow: hidden;
       }
         #titlebar {
           padding: 14px;
           display: flex;
           font-size: 16px;
           align-items: center;
-          background-color: var(--sakai-background-color-3);
+          background-color: var(--sakai-background-color-2);
           border-bottom: var(--sakai-border-color) solid 1px;
         }
           #title {
             flex: 2;
+            font-weight: 600;
+            color: var(--sakai-text-color-1);
           }
           #close {
             flex: 1;
             text-align: right;
           }
         #content {
-          background-color: var(--sakai-modal-content-bg);
-          padding: 20px;
+          background-color: var(--sakai-background-color-1);
+          color: var(--sakai-text-color-1);
+          padding: 1.25rem;
+          text-align: justify;
+        }
+
+        #content input:not([type="checkbox"]):not([type="radio"]),
+        #content textarea,
+        #content select {
+          background-color: var(--sakai-background-color-1);
+          color: var(--sakai-text-color-1);
+          border: 1px solid var(--sakai-border-color);
+          border-radius: var(--bs-border-radius);
+          font-family: var(--sakai-font-family);
+        }
+
+        #content input:not([type="checkbox"]):not([type="radio"]):focus,
+        #content textarea:focus,
+        #content select:focus {
+          outline: 2px solid var(--sakai-focus-color, var(--link-color));
+          outline-offset: 1px;
         }
           div.label {
             margin-bottom: 4px;
-            font-weight: bold;
+            color: var(--sakai-text-color-1);
+            font-weight: 600;
           }
           div.input {
             margin-bottom: 10px;
           }
 
       #buttonbar {
-        background-color: var(--sakai-modal-content-bg);
+        background-color: var(--sakai-background-color-1);
+        border-top: 1px solid var(--sakai-border-color);
         display: flex;
         justify-content: flex-end;
-        padding: 12px 4px 12px 16px;
+        padding: 0.75rem 1.25rem;
+        gap: 0.5rem;
       }
+
         sakai-button {
           margin-left: 10px;
         }
