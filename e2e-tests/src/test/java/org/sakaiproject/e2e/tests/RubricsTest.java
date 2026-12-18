@@ -190,7 +190,7 @@ class RubricsTest extends SakaiUiTestBase {
 
         addRating.click();
         editor.locator("input[id^=rating-title-edit-]").fill("New performance level");
-        editor.locator("button.btn-primary").click();
+        editor.locator("button.btn-primary").dblclick();
         assertThat(editor).hasCount(0);
         assertThat(ratings).hasCount(initialCount + 1);
         assertThat(ratings.first()).containsText("New performance level");
