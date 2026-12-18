@@ -146,11 +146,7 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   emitWeightChanged(e) {
 
-    let value = e.target.value;
-    if (value !== "") {
-      value = parseFloat(value.replace(",", "."));
-      if (Number.isNaN(value)) value = 0;
-    }
+    const value = this.parseWeightInput(e.target.value);
     const id = parseInt(e.target.getAttribute("data-criterion-id"));
     if (isNaN(id)) {
       return;
@@ -158,6 +154,40 @@ export class SakaiRubricCriteria extends RubricsElement {
     this.letShareKnow();
     this.dispatchEvent(new CustomEvent("weight-changed", { detail: { criterionId: id, value, criteria: this.criteria } }));
     this.requestUpdate();
+  }
+
+  flushWeightInputsToModel() {
+
+    let changed = false;
+    this.renderRoot.querySelectorAll("input[data-criterion-id]").forEach(input => {
+      const id = parseInt(input.getAttribute("data-criterion-id"));
+      if (Number.isNaN(id)) {
+        return;
+      }
+      const criterion = this.criteria.find(c => c.id === id);
+      if (!criterion) {
+        return;
+      }
+      if (input.value === this.formatWeightForInput(criterion.weight)) {
+        return;
+      }
+      criterion.weight = this.parseWeightInput(input.value);
+      changed = true;
+    });
+    if (changed) {
+      this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
+    }
+  }
+
+  syncWeightInputsFromModel() {
+
+    this.criteria.forEach(criterion => {
+      const input = this.renderRoot.querySelector(`#weight_input_${criterion.id}`);
+      if (!input) {
+        return;
+      }
+      input.value = this.formatWeightForInput(criterion.weight);
+    });
   }
 
   addRating(e) {
@@ -442,7 +472,7 @@ export class SakaiRubricCriteria extends RubricsElement {
                           class="form-control"
                           placeholder="0.0"
                           @input="${this.debounce(this.emitWeightChanged, 500)}"
-                          value="${c.weight === 0 ? "" : c.weight.toLocaleString(this.locale)}"
+                          value="${this.formatWeightForInput(c.weight)}"
                           title="${!this.validWeight ? tr("total_weight_wrong") : ""}"
                         >
                         <span class="form-control-label"

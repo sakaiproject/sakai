@@ -156,7 +156,7 @@ export class SakaiRubric extends RubricsElement {
           ${!this.rubric.locked ? html`
             <div class="action-container">
               <button type="button"
-                  class="btn btn-sm ${(this.rubric.draft && this.rubric.weighted && !this._validWeight) ? "disabled" : ""} ${!this.rubric.draft && this.rubric.associated ? "text-muted" : ""} draft"
+                  class="btn btn-sm ${!this.rubric.draft && this.rubric.associated ? "text-muted" : ""} draft"
                   aria-disabled="${!this.rubric.draft && this.rubric.associated ? "true" : "false"}"
                   title="${this.draftLabel}"
                   aria-label="${this.draftLabel}"
@@ -239,6 +239,7 @@ export class SakaiRubric extends RubricsElement {
         <div class="rubric-details style-scope sakai-rubric" rubric-id="${this.rubric.id}">
           <div class="sak-banner-success d-none" aria-live="polite">${this.tr("saved_successfully")}</div>
           <div class="sak-banner-error d-none" aria-live="polite">${this.tr("save_failed")}</div>
+          <div class="sak-banner-warn d-none invalid-weight-banner" aria-live="polite">${this.tr("draft_invalid_weight_publish")}${this.tr("total_weight_wrong")}</div>
           <sakai-rubric-criteria
             rubric-id="${this.rubric.id}"
             site-id="${this.rubric.ownerId}"
@@ -246,7 +247,7 @@ export class SakaiRubric extends RubricsElement {
             @weight-changed=${this.handleCriterionWeightChange}
             @refresh-total-weight=${this.handleRefreshTotalWeight}
             .weighted=${this.rubric.weighted}
-            total-weight="${this._totalWeight}"
+            total-weight="${ifDefined(this._totalWeight)}"
             ?valid-weight="${this._validWeight}"
             max-points="${ifDefined(this._maxPoints)}"
             min-points="${ifDefined(this._minPoints)}"
@@ -280,7 +281,7 @@ export class SakaiRubric extends RubricsElement {
   criterionWeightPatch() {
     return this.rubric.criteria.flatMap((criterion, index) => [
       { op: "test", path: `/criteria/${index}/id`, value: criterion.id },
-      { op: "replace", path: `/criteria/${index}/weight`, value: criterion.weight },
+      { op: "replace", path: `/criteria/${index}/weight`, value: this.toNumericWeight(criterion.weight) },
     ]);
   }
 
@@ -298,14 +299,84 @@ export class SakaiRubric extends RubricsElement {
   }
 
   saveCriterionWeights() {
+
+    const prepared = this._prepareWeightedCriteriaForSave({ requireValid: !this.rubric.draft });
+    if (!prepared.ok) {
+      this._revealBanner(".invalid-weight-banner");
+      return Promise.resolve();
+    }
+
     const save = this.patchRubric(this.criterionWeightPatch());
     save.then(() => {
+      this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
       this.dispatchEvent(new SharingChangeEvent());
-      const banner = this.renderRoot.querySelector(".sak-banner-success");
-      banner?.classList.remove("d-none");
-      setTimeout(() => banner?.classList.add("d-none"), 5000);
-    }).catch(error => this.reportSaveError(error));
+      this._revealBanner(".sak-banner-success");
+    }).catch(error => {
+      this._restoreCriterionWeights(prepared.previousWeights);
+      this.reportSaveError(error);
+    });
     return save;
+  }
+
+  _prepareWeightedCriteriaForSave({ requireValid = false } = {}) {
+
+    if (!this.rubric.weighted) {
+      return { ok: true, previousWeights: null };
+    }
+
+    const criteriaEl = this.renderRoot.querySelector("sakai-rubric-criteria");
+    criteriaEl?.flushWeightInputsToModel();
+    this.handleRefreshTotalWeight();
+    this.handleDraftBtn();
+
+    if (requireValid && !this._validWeight) {
+      return { ok: false, previousWeights: null };
+    }
+
+    const previousWeights = this.rubric.criteria.map(criterion => (
+      { id: criterion.id, weight: criterion.weight }
+    ));
+    this.normalizeWeightsToHundred(this.rubric.criteria);
+    this.handleRefreshTotalWeight();
+    this.handleDraftBtn();
+    this.requestUpdate();
+    return { ok: true, previousWeights };
+  }
+
+  _restoreCriterionWeights(previousWeights) {
+
+    if (!previousWeights) {
+      return;
+    }
+    previousWeights.forEach(({ id, weight }) => {
+      const criterion = this.rubric.criteria.find(candidate => candidate.id === id);
+      if (criterion) {
+        criterion.weight = weight;
+      }
+    });
+    this.handleRefreshTotalWeight();
+    this.handleDraftBtn();
+    this.requestUpdate();
+    this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
+  }
+
+  async _revealBanner(selector) {
+
+    if (!this._renderCriteria) {
+      this._renderCriteria = true;
+      await this.updateComplete;
+    }
+
+    const collapseEl = this.renderRoot.querySelector(`#rubric-collapse-${this.rubric.id}`);
+    if (collapseEl && !collapseEl.classList.contains("show")) {
+      bootstrap.Collapse.getOrCreateInstance(collapseEl).show();
+    }
+
+    const banner = this.renderRoot.querySelector(selector);
+    if (banner) {
+      banner.classList.remove("d-none");
+      setTimeout(() => banner.classList.add("d-none"), 5000);
+    }
   }
 
   handleCriterionWeightChange(e) {
@@ -316,15 +387,15 @@ export class SakaiRubric extends RubricsElement {
     const criterionModified = this.rubric.criteria.find(el => el.id === payload.criterionId);
     const oldValue = criterionModified.weight;
 
-    criterionModified.weight = payload.value;
-    if (oldValue === payload.value) {
+    criterionModified.weight = this.toNumericWeight(payload.value);
+    if (oldValue === criterionModified.weight) {
       return;
     }
 
-    const total = this.rubric.criteria.reduce((acc, el) => acc + el.weight, 0);
+    const total = this.sumCriterionWeights(this.rubric.criteria);
 
-    this._validWeight = total == 100;
-    this._totalWeight = total.toLocaleString(this.locale);
+    this._validWeight = this.areWeightsValid(total);
+    this._totalWeight = this.roundWeight(total).toLocaleString(this.locale);
     this._maxPoints = this.getMaxPoints(this.rubric.criteria);
     this._minPoints = this.getMinPoints(this.rubric.criteria);
     this.requestUpdate();
@@ -336,23 +407,29 @@ export class SakaiRubric extends RubricsElement {
     if (e && e.detail.criteria) {
       this.rubric.criteria = e.detail.criteria;
     }
-    this._totalWeight = 0;
     this.rubric.criteria.forEach(cr => {
-      this._totalWeight = this._totalWeight + cr.weight;
+      cr.weight = this.toNumericWeight(cr.weight);
     });
-    this._validWeight = this._totalWeight == 100;
+    const total = this.sumCriterionWeights(this.rubric.criteria);
+    this._validWeight = this.areWeightsValid(total);
+    this._totalWeight = this.roundWeight(total).toLocaleString(this.locale);
     this._maxPoints = this.getMaxPoints(this.rubric.criteria);
     this._minPoints = this.getMinPoints(this.rubric.criteria);
   }
 
   draftChange() {
 
-    // Draft mode can't be turned off if the total weight doesn't match 100%,
-    // this way (+css) also prevents the rubric to be toggled when pressing the disabled button.
-    if ((!this.rubric.draft && this.rubric.associated)
-        || (this.rubric.draft && this.rubric.weighted && !this._validWeight)) {
+    if (!this.rubric.draft && this.rubric.associated) {
       return;
     }
+
+    const publishing = this.rubric.draft;
+    const prepared = this._prepareWeightedCriteriaForSave({ requireValid: publishing });
+    if (!prepared.ok) {
+      this._revealBanner(".invalid-weight-banner");
+      return;
+    }
+
     const previousDraft = this.rubric.draft;
     this.rubric.draft = !previousDraft;
 
@@ -360,10 +437,12 @@ export class SakaiRubric extends RubricsElement {
       { op: "replace", path: "/draft", value: this.rubric.draft },
       ...this.criterionWeightPatch(),
     ]).then(() => {
+      this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
       this.handleDraftBtn();
       this.requestUpdate();
     }).catch(error => {
       this.rubric.draft = previousDraft;
+      this._restoreCriterionWeights(prepared.previousWeights);
       this.handleDraftBtn();
       this.reportSaveError(error);
       this.requestUpdate();

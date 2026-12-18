@@ -122,8 +122,10 @@ describe("sakai-rubric-criteria tests", () => {
       expect(save.disabled).to.equal(!canSave);
       if (draft && weights.reduce((total, weight) => total + weight, 0) !== 100) {
         const publish = el.renderRoot.querySelector("button.draft");
-        expect(publish.classList.contains("disabled")).to.be.true;
+        expect(publish.classList.contains("disabled")).to.be.false;
         publish.click();
+        await el.updateComplete;
+        expect(el._renderCriteria).to.be.true;
         expect(rubric.draft).to.be.true;
         expect(fetchMock.callHistory.calls(data.rubric4OwnerUrl)).to.have.length(0);
       }
@@ -234,5 +236,105 @@ describe("sakai-rubric-criteria tests", () => {
     reorderableRows = el.querySelectorAll("div.criterion-row");
     expect(reorderableRows[0].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[1].id));
     expect(reorderableRows[1].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[0].id));
+  });
+
+  it ("treats floating-point weight totals near 100% as valid", async () => {
+
+    const floatWeights = Array.from({ length: 12 }, (_, i) => ({
+      id: i + 1,
+      title: `Criterion ${i + 1}`,
+      description: "",
+      weight: 100 / 12,
+      ratings: [ { id: 1, title: "Good", points: 1 } ],
+    }));
+
+    const rubric = {
+      ...data.weightedRubric,
+      id: "48246",
+      draft: true,
+      criteria: floatWeights,
+    };
+
+    const el = await fixture(html`
+      <sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>
+    `);
+
+    await waitUntil(() => el._i18n);
+    await el.updateComplete;
+
+    expect(el._validWeight).to.be.true;
+    expect(el._totalWeight).to.equal((100).toLocaleString(el.locale));
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: 33.3333, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 33.3333, ratings: [ { points: 1 } ] },
+          { id: 3, weight: 33.3333, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.true;
+    expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
+    expect(el.sumCriterionWeights(el.rubric.criteria)).to.equal(100);
+    expect(el.rubric.criteria.every(criterion => criterion.weight >= 0)).to.be.true;
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: 60.125, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 39.875, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.true;
+    expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
+    expect(el.rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 60.125, 39.875 ]);
+    expect(el.formatWeightForInput(60.125)).to.equal(
+      (60.125).toLocaleString(el.locale, { useGrouping: false, numberingSystem: "latn", maximumFractionDigits: 20 })
+    );
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          ...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, weight: 16.666, ratings: [ { points: 1 } ] })),
+          { id: 7, weight: 0.004, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.true;
+    expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
+    expect(el.sumCriterionWeights(el.rubric.criteria)).to.equal(100);
+    expect(el.rubric.criteria.every(criterion => criterion.weight >= 0)).to.be.true;
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: "", ratings: [ { points: 1 } ] },
+          { id: 2, weight: 40, ratings: [ { points: 1 } ] },
+          { id: 3, weight: 60, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el.rubric.criteria[0].weight).to.equal(0);
+    expect(el._validWeight).to.be.true;
+    expect(el.criterionWeightPatch()).to.deep.include({ op: "replace", path: "/criteria/0/weight", value: 0 });
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: 40, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 40, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.false;
+    el.handleDraftBtn();
+    await el.updateComplete;
+    el.renderRoot.querySelector("button.draft").click();
+    await el.updateComplete;
+    expect(el._renderCriteria).to.be.true;
+    expect(el.rubric.draft).to.be.true;
+    expect(el.renderRoot.querySelector(".invalid-weight-banner")?.classList.contains("d-none")).to.be.false;
   });
 });

@@ -114,6 +114,96 @@ export class RubricsElement extends SakaiElement {
     return criterion.ratings.length === 0;
   }
 
+  roundWeight(total) {
+    return Math.round(total * 100) / 100;
+  }
+
+  toNumericWeight(weight) {
+
+    if (weight === "" || weight === null || weight === undefined) {
+      return 0;
+    }
+    const numeric = typeof weight === "number" ? weight : parseFloat(weight);
+    return Number.isNaN(numeric) ? 0 : numeric;
+  }
+
+  formatWeightForInput(weight) {
+
+    const numeric = this.toNumericWeight(weight);
+    return numeric === 0
+      ? ""
+      : numeric.toLocaleString(this.locale, {
+        useGrouping: false,
+        numberingSystem: "latn",
+        maximumFractionDigits: 20,
+      });
+  }
+
+  parseWeightInput(value) {
+
+    if (value === "" || value == null) {
+      return 0;
+    }
+    const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
+    const numeric = parseFloat(String(value).trim().replace(decimalSeparator, "."));
+    return Number.isNaN(numeric) ? 0 : numeric;
+  }
+
+  sumCriterionWeights(criteria) {
+    return criteria.reduce((acc, cr) => acc + this.toNumericWeight(cr.weight), 0);
+  }
+
+  areWeightsValid(total) {
+    return this.roundWeight(total) === 100;
+  }
+
+  normalizeWeightsToHundred(criteria) {
+
+    const numericWeights = criteria.map(cr => this.toNumericWeight(cr.weight));
+    const total = numericWeights.reduce((acc, weight) => acc + weight, 0);
+    if (!this.areWeightsValid(total)) {
+      criteria.forEach((cr, i) => { cr.weight = numericWeights[i]; });
+      return false;
+    }
+
+    if (total === 100) {
+      criteria.forEach((cr, i) => { cr.weight = numericWeights[i]; });
+      return true;
+    }
+
+    const cents = numericWeights.map(weight => Math.round(weight * 100));
+    let residual = 10000 - cents.reduce((acc, value) => acc + value, 0);
+
+    const adjustableIndexes = [];
+    for (let i = criteria.length - 1; i >= 0; i--) {
+      if (!this.isCriterionGroup(criteria[i])) {
+        adjustableIndexes.push(i);
+      }
+    }
+    if (!adjustableIndexes.length) {
+      for (let i = criteria.length - 1; i >= 0; i--) {
+        adjustableIndexes.push(i);
+      }
+    }
+
+    for (const index of adjustableIndexes) {
+      if (residual === 0) {
+        break;
+      }
+      if (residual > 0) {
+        cents[index] += residual;
+        residual = 0;
+        break;
+      }
+      const take = Math.min(cents[index], -residual);
+      cents[index] -= take;
+      residual += take;
+    }
+
+    criteria.forEach((cr, i) => { cr.weight = cents[i] / 100; });
+    return residual === 0;
+  }
+
   openRubricsTab(tabId) {
 
     this.querySelectorAll(".rubric-tab-content").forEach(tab => {
