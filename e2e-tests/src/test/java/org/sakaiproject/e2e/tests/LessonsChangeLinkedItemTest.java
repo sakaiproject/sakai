@@ -16,10 +16,13 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.RequestOptions;
 import com.microsoft.playwright.options.WaitForSelectorState;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -88,6 +91,88 @@ class LessonsChangeLinkedItemTest extends SakaiUiTestBase {
         assertThat(page.locator("div.item").filter(new Locator.FilterOptions().setHasText(original))).hasCount(1);
         assertThat(page.locator(".rowdescription").filter(new Locator.FilterOptions().setHasText(description)))
             .hasCount(0);
+    }
+
+    @Test
+    void changingUrlReturnsToEditItemWithUnsavedEdits() {
+        String suffix = sakai.randomId();
+        String name = "SAK-53273 link " + suffix;
+        String replacementUrl = "https://www.sakailms.org/?replaced=" + suffix;
+        String description = "Unsaved description " + suffix;
+
+        Locator dialog = openEditResourceItem(name);
+        dialog.locator("#description").fill(description);
+        dialog.locator("#change-resource").click();
+        addUrl(replacementUrl);
+
+        awaitVisible(dialog);
+        assertThat(dialog.locator("#name")).hasValue(name);
+        assertThat(dialog.locator("#description")).hasValue(description);
+
+        dialog.locator("#edit-item").click();
+        Locator item = page.locator("div.item").filter(new Locator.FilterOptions().setHasText(name));
+        assertThat(item.locator(".rowdescription")).hasText(description);
+        assertEquals(replacementUrl, linkTarget(item.locator("a.itemlink").getAttribute("href")));
+    }
+
+    @Test
+    void cancellingChangeUrlReturnsToEditItemWithUnsavedEdits() {
+        String suffix = sakai.randomId();
+        String name = "SAK-53273 kept " + suffix;
+        String renamed = "SAK-53273 renamed " + suffix;
+        String description = "Unsaved description " + suffix;
+
+        Locator dialog = openEditResourceItem(name);
+        dialog.locator("#name").fill(renamed);
+        dialog.locator("#description").fill(description);
+        dialog.locator("#change-resource").click();
+        Locator mmDialog = awaitVisible(page.locator("#add-multimedia-dialog"));
+        mmDialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel").setExact(true)).click();
+
+        awaitVisible(dialog);
+        assertThat(mmDialog).isHidden();
+        assertThat(dialog.locator("#name")).hasValue(renamed);
+        assertThat(dialog.locator("#description")).hasValue(description);
+    }
+
+    /** Adds a URL item to Lessons and opens its Edit Item dialog. */
+    private Locator openEditResourceItem(String name) {
+        sakai.login("instructor1");
+        String courseUrl = sakai.createFreshCourse("instructor1", List.of("sakai\\.lessonbuildertool"));
+        page.navigate(courseUrl);
+        sakai.toolClick("Lessons");
+
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Add Content").setExact(true)).click();
+        awaitVisible(page.locator("a.add-resource:visible")).first().click();
+        awaitVisible(page.locator("#mm-name")).fill(name);
+        addUrl("https://www.sakailms.org/?original=" + name.hashCode());
+
+        Locator item = awaitVisible(page.locator("div.item").filter(new Locator.FilterOptions().setHasText(name)));
+        item.hover();
+        item.locator(".edit-link").click(new Locator.ClickOptions().setForce(true));
+        return awaitVisible(page.locator("#edit-item-dialog"));
+    }
+
+    /** Follows the Lessons access redirects of a link up to the external URL it opens. */
+    private String linkTarget(String href) {
+        String url = page.url().replaceAll("^(https?://[^/]+).*", "$1") + href;
+        for (int hop = 0; hop < 5 && url.contains("/access/"); hop++) {
+            APIResponse response = page.request().get(url, RequestOptions.create().setMaxRedirects(0));
+            try {
+                String location = response.headers().getOrDefault("location", url);
+                url = location.startsWith("/") ? url.replaceAll("^(https?://[^/]+).*", "$1") + location : location;
+            } finally {
+                response.dispose();
+            }
+        }
+        return url;
+    }
+
+    private void addUrl(String url) {
+        Locator mmDialog = awaitVisible(page.locator("#add-multimedia-dialog"));
+        mmDialog.locator("#new-url-section-collapse").click();
+        awaitVisible(mmDialog.locator("#mm-url")).fill(url);
+        mmDialog.locator("#mm-add-item").click();
     }
 
     /** Creates two assignments, links the first one from Lessons and opens its Edit Item dialog. */
