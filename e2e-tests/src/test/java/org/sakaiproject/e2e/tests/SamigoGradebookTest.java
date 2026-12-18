@@ -16,6 +16,7 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -33,8 +34,14 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.StreamSupport;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
@@ -138,6 +145,47 @@ class SamigoGradebookTest extends SakaiUiTestBase {
             assertScore(scoreRows(several), "10");
             studentList(several);
             assertThat(recordedScore(title)).hasText("10 (Average)");
+        }
+    }
+
+    @Test
+    void exportedAnswerCountsMatchTotalScores() throws IOException {
+        String title = quiz("Export counts", 2);
+        samigo.startQuestion(1, "Fill in the Blank");
+        samigo.points("10");
+        samigo.questionText("Roses are {red} and violets are {blue}.");
+        samigo.saveQuestion();
+        samigo.openSettings();
+        samigo.singlePage();
+        publish(title);
+
+        try (TestUser student = newStudent()) {
+            studentList(student);
+            samigo.begin(title);
+            answer(1, false);
+            Locator blanks = samigo.question("Roses are").locator("input[id$=':fib']");
+            blanks.nth(0).fill("red");
+            blanks.nth(1).fill("blue");
+            samigo.submitForGrading();
+
+            openScores(title);
+            assertThat(scoreRows(student)).containsText(Pattern.compile("1\\s*/\\s*1\\s*/\\s*1"));
+            page.locator("[id='editTotalResults:exportResponsesMenuLink'] a").click();
+            Download download = page.waitForDownload(() -> page.locator("input[id$=':exportButton']").click());
+            try (Workbook workbook = WorkbookFactory.create(download.path().toFile())) {
+                Sheet responses = workbook.getSheetAt(0);
+                Row header = responses.getRow(0);
+                Row submission = StreamSupport.stream(responses.spliterator(), false)
+                    .skip(1)
+                    .filter(row -> student.username().equals(row.getCell(2).getStringCellValue()))
+                    .findFirst().orElseThrow();
+                List<Double> counts = StreamSupport.stream(header.spliterator(), false)
+                    .filter(cell -> List.of("Correct Answers", "Incorrect Answers", "Blank Answers").contains(cell.getStringCellValue()))
+                    .map(Cell::getColumnIndex)
+                    .map(column -> submission.getCell(column).getNumericCellValue())
+                    .toList();
+                assertEquals(List.of(1.0, 1.0, 1.0), counts);
+            }
         }
     }
 
