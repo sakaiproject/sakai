@@ -51,6 +51,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.util.AopTestUtils;
+import org.sakaiproject.messaging.api.LateJoinNotificationProvider;
+import org.sakaiproject.site.api.SiteService;
 
 import java.time.Instant;
 import java.util.Collections;
@@ -277,6 +279,96 @@ public class UserMessagingServiceTests extends SakaiTests {
         userMessagingService.markAllNotificationsViewed(null, null);
         service.update(new Observable(), event);
         assertEquals(2, userMessagingService.getNotifications().size());
+    }
+
+    @Test
+    public void syncLateJoinNotificationsAddsProviderItemsOnce() throws Exception {
+        Site site = mock(Site.class);
+        when(site.isPublished()).thenReturn(true);
+        when(siteService.getSite("site-1")).thenReturn(site);
+        when(userDirectoryService.idFromReference("/user/" + student)).thenReturn(student);
+
+        UserNotificationData item = new UserNotificationData(
+                instructor, student, "site-1", "Open Assignment", "https://example/url", "sakai.assignment.grades", false, null);
+        item.setEvent("asn.available.assignment");
+        item.setRef("/assignment/a/site-1/a-open");
+        LateJoinNotificationProvider provider = mock(LateJoinNotificationProvider.class);
+        when(provider.getOpenItemNotificationsForUser("site-1", student)).thenReturn(List.of(item));
+
+        UserMessagingServiceImpl service = AopTestUtils.getTargetObject(userMessagingService);
+        service.registerLateJoinProvider(provider);
+        try {
+            Event event = mock(Event.class);
+            when(event.getEvent()).thenReturn(SiteService.EVENT_USER_SITE_MEMBERSHIP_ADD);
+            when(event.getContext()).thenReturn("site-1");
+            when(event.getResource()).thenReturn("/user/" + student);
+            when(event.getUserId()).thenReturn(instructor);
+            when(event.getEventTime()).thenReturn(new Date());
+
+            switchToStudent();
+            service.update(new Observable(), event);
+            service.update(new Observable(), event);
+
+            assertEquals(1, userMessagingService.getNotifications().size());
+            assertEquals("/assignment/a/site-1/a-open", userMessagingService.getNotifications().get(0).ref);
+        } finally {
+            service.unregisterLateJoinProvider(provider);
+        }
+    }
+
+    @Test
+    public void syncLateJoinNotificationsSkipsBlankIds() throws Exception {
+        LateJoinNotificationProvider provider = mock(LateJoinNotificationProvider.class);
+        UserMessagingServiceImpl service = AopTestUtils.getTargetObject(userMessagingService);
+        service.registerLateJoinProvider(provider);
+        try {
+            when(siteService.getSite("")).thenThrow(new org.sakaiproject.exception.IdUnusedException(""));
+
+            Event event = mock(Event.class);
+            when(event.getEvent()).thenReturn(SiteService.EVENT_USER_SITE_MEMBERSHIP_ADD);
+            when(event.getContext()).thenReturn("");
+            when(event.getResource()).thenReturn("");
+
+            service.update(new Observable(), event);
+
+            verifyNoInteractions(provider);
+        } finally {
+            service.unregisterLateJoinProvider(provider);
+        }
+    }
+
+    @Test
+    public void syncLateJoinNotificationsHandlesBareUserIdFromGroupMembership() throws Exception {
+        Site site = mock(Site.class);
+        when(site.isPublished()).thenReturn(true);
+        when(siteService.getSite("site-1")).thenReturn(site);
+
+        UserNotificationData item = new UserNotificationData(
+                instructor, student, "site-1", "Group Quiz", "https://example/url", "sakai.samigo", false, null);
+        item.setEvent("sam.assessment.available");
+        item.setRef("siteId=site-1, assessmentId=1, publishedAssessmentId=2");
+        LateJoinNotificationProvider provider = mock(LateJoinNotificationProvider.class);
+        when(provider.getOpenItemNotificationsForUser("site-1", student)).thenReturn(List.of(item));
+
+        UserMessagingServiceImpl service = AopTestUtils.getTargetObject(userMessagingService);
+        service.registerLateJoinProvider(provider);
+        try {
+            Event event = mock(Event.class);
+            when(event.getEvent()).thenReturn(SiteService.EVENT_USER_GROUP_MEMBERSHIP_ADD);
+            when(event.getContext()).thenReturn("site-1");
+            when(event.getResource()).thenReturn(student);
+            when(event.getUserId()).thenReturn(instructor);
+            when(event.getEventTime()).thenReturn(new Date());
+
+            switchToStudent();
+            service.update(new Observable(), event);
+
+            assertEquals(1, userMessagingService.getNotifications().size());
+            assertEquals("siteId=site-1, assessmentId=1, publishedAssessmentId=2",
+                    userMessagingService.getNotifications().get(0).ref);
+        } finally {
+            service.unregisterLateJoinProvider(provider);
+        }
     }
 
     /** Rejected endpoints must not open a database transaction for DNS validation. */

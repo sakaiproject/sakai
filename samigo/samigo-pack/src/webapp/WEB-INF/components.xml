@@ -493,6 +493,14 @@
         <property name="extendedTimeFacade" ref="org.sakaiproject.tool.assessment.facade.ExtendedTimeFacade"/>
     </bean>
 
+    <bean id="org.sakaiproject.messaging.api.LateJoinNotificationProvider.samigo"
+          class="org.sakaiproject.samigo.impl.messaging.SamigoLateJoinNotificationProvider">
+        <property name="authzGroupService" ref="org.sakaiproject.authz.api.AuthzGroupService"/>
+        <property name="siteService" ref="org.sakaiproject.site.api.SiteService"/>
+        <property name="userDirectoryService" ref="org.sakaiproject.user.api.UserDirectoryService"/>
+        <property name="extendedTimeFacade" ref="org.sakaiproject.tool.assessment.facade.ExtendedTimeFacade"/>
+    </bean>
+
   <!-- Samigo helpers backed by Sakai services -->
   <bean name="agentHelper"
         class="org.sakaiproject.tool.assessment.integration.helper.impl.AgentHelperImpl">

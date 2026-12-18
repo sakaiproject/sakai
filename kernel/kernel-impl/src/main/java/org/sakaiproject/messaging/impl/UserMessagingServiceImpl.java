@@ -43,6 +43,7 @@ import org.sakaiproject.event.api.Event;
 import org.sakaiproject.event.api.EventTrackingService;
 import org.sakaiproject.event.api.NotificationService;
 import org.sakaiproject.exception.IdUnusedException;
+import org.sakaiproject.messaging.api.LateJoinNotificationProvider;
 import org.sakaiproject.messaging.api.Message;
 import org.sakaiproject.messaging.api.MessageMedium;
 import org.sakaiproject.messaging.api.UserMessagingService;
@@ -97,6 +98,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Observable;
 import java.util.Observer;
 import java.util.Optional;
@@ -136,6 +138,7 @@ public class UserMessagingServiceImpl implements UserMessagingService, Observer 
     @Setter private TransactionTemplate transactionTemplate;
 
     private volatile Map<String, UserNotificationHandler> notificationHandlers;
+    private final List<LateJoinNotificationProvider> lateJoinProviders = new CopyOnWriteArrayList<>();
     private final ObjectMapper objectMapper;
 
     private ExecutorService executor;
@@ -149,6 +152,9 @@ public class UserMessagingServiceImpl implements UserMessagingService, Observer 
         // Site publish is handled specially. It should probably be extracted from the logic below,
         // but for now, fake it in the list of handled events to get it into the if branch.
         handlerMap.put(SiteService.EVENT_SITE_PUBLISH, null);
+        // Register membership events with a null handler so update() routes them to special handling.
+        handlerMap.put(SiteService.EVENT_USER_SITE_MEMBERSHIP_ADD, null);
+        handlerMap.put(SiteService.EVENT_USER_GROUP_MEMBERSHIP_ADD, null);
         notificationHandlers = Collections.unmodifiableMap(handlerMap);
 
         // Web Push Protocol requires Elliptic Curve cryptography for generating VAPID keys
@@ -375,6 +381,22 @@ public class UserMessagingServiceImpl implements UserMessagingService, Observer 
             // Atomically replace the reference to the map
             notificationHandlers = Collections.unmodifiableMap(newMap);
         }
+    }
+
+    @Override
+    public void registerLateJoinProvider(LateJoinNotificationProvider provider) {
+        if (provider != null && !lateJoinProviders.contains(provider)) {
+            lateJoinProviders.add(provider);
+            log.debug("Registered late join notification provider {}", provider.getClass().getName());
+        }
+    }
+
+    @Override
+    public void unregisterLateJoinProvider(LateJoinNotificationProvider provider) {
+        if (provider != null) {
+            lateJoinProviders.remove(provider);
+            log.debug("Unregistered late join notification provider {}", provider.getClass().getName());
+        }
     }    
 
     public void update(Observable o, final Object arg) {
@@ -430,12 +452,80 @@ public class UserMessagingServiceImpl implements UserMessagingService, Observer 
                                 userNotificationRepository.setDeferredBySiteId(pathParts[2], false);
                             }
                         });
+                    } else if (isMemberAddedEvent(event)) {
+                        syncLateJoinNotifications(e, context, ref, finalDeferred);
                     }
                 } catch (Exception ex) {
                     log.error("Caught exception whilst handling events", ex);
                 }
             }
         }
+    }
+
+    private boolean isMemberAddedEvent(String event) {
+        return SiteService.EVENT_USER_SITE_MEMBERSHIP_ADD.equals(event)
+                || SiteService.EVENT_USER_GROUP_MEMBERSHIP_ADD.equals(event);
+    }
+
+    // Backfills open item notifications for a user newly added to a site or group.
+    private void syncLateJoinNotifications(Event e, String context, String ref, boolean deferred) {
+        String event = e != null ? e.getEvent() : null;
+        String siteId = StringUtils.isNotBlank(context) ? context : null;
+        String userId = resolveAddedUserId(ref);
+
+        log.debug("Late join sync event={}, context={}, ref={}, siteId={}, userId={}, providers={}",
+                event, context, ref, siteId, userId, lateJoinProviders.size());
+
+        if (lateJoinProviders.isEmpty()) {
+            return;
+        }
+
+        if (StringUtils.isBlank(siteId) || StringUtils.isBlank(userId)) {
+            log.warn("Skipping late join sync due to blank siteId or userId: event={}, context={}, ref={}, siteId={}, userId={}",
+                    event, context, ref, siteId, userId);
+            return;
+        }
+
+        Date eventDate = e.getEventTime() != null ? e.getEventTime() : Date.from(Instant.now());
+        String eventFrom = e.getUserId();
+
+        for (LateJoinNotificationProvider provider : lateJoinProviders) {
+            List<UserNotificationData> notifications = provider.getOpenItemNotificationsForUser(siteId, userId);
+            if (notifications == null) {
+                continue;
+            }
+            for (UserNotificationData und : notifications) {
+                if (und == null) {
+                    continue;
+                }
+                und.setSkipIfUnread(true);
+                String from = StringUtils.isNotBlank(und.getFrom()) ? und.getFrom() : eventFrom;
+                String itemEvent = StringUtils.isNotBlank(und.getEvent()) ? und.getEvent() : e.getEvent();
+                String itemRef = StringUtils.isNotBlank(und.getRef()) ? und.getRef() : ref;
+                UserNotification un = doInsert(from, und, itemEvent, itemRef, eventDate, deferred);
+                if (un == null) {
+                    continue;
+                }
+                if (!deferred) {
+                    pushToSingleUser(decorateNotification(UserNotificationTransferBean.of(un)));
+                }
+            }
+        }
+    }
+
+    private String resolveAddedUserId(String ref) {
+        if (StringUtils.isBlank(ref)) {
+            return null;
+        }
+        if (ref.indexOf('/') >= 0) {
+            try {
+                return userDirectoryService.idFromReference(ref);
+            } catch (IllegalArgumentException e) {
+                log.warn("Could not resolve added user id from reference {}", ref, e);
+                return null;
+            }
+        }
+        return ref;
     }
 
     private UserNotification doInsert(String from, UserNotificationData und, String event, String ref,
