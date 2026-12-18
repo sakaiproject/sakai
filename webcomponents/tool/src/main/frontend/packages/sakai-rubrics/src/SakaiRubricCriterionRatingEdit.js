@@ -22,6 +22,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
 
     // Open the editor once for a newly created rating, even when Lit assigns it again.
     if (value.new) {
+      this._isNew = true;
       value.new = false;
       this.updateComplete.then(() => bootstrap.Modal.getOrCreateInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${value.id}`)).show());
     }
@@ -43,6 +44,11 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
     modal.addEventListener("hidden.bs.modal", () => {
       this.closest(".rating-item")?.setAttribute("draggable", "true");
       this.closest(".criterion-row")?.setAttribute("draggable", "true");
+
+      // Add Rating persists a default rating before opening the editor.
+      if (this._isNew) {
+        this._deleteRating();
+      }
     });
   }
 
@@ -172,6 +178,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
   }
 
   saved() {
+    this._isNew = false;
     this._saveError = null;
     bootstrap.Modal.getInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${this.rating.id}`))?.hide();
   }
@@ -180,9 +187,15 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
 
     e.stopPropagation();
 
+    this._deleteRating();
+    bootstrap.Modal.getInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${this.rating.id}`)).hide();
+  }
+
+  _deleteRating() {
+
+    this._isNew = false;
     this.rating.criterionId = this.criterionId;
     this.dispatchEvent(new CustomEvent("delete-rating", { detail: this.rating }));
-    bootstrap.Modal.getInstance(this.querySelector(`#edit-criterion-rating-${this.rating.id}`)).hide();
   }
 
   removeButtonTitle() {
