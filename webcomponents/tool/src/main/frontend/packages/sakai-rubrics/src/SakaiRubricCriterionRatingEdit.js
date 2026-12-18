@@ -12,6 +12,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
     isLocked: { attribute: "is-locked", type: Boolean },
     minpoints: Number,
     maxpoints:  Number,
+    _creating: { state: true },
   };
 
   get _editorId() {
@@ -98,7 +99,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
               </div>
             </div>
             <div class="modal-footer">
-              <button class="btn btn-xs btn-primary" title="${this._i18n.save} ${this.rating.title}" @click=${this._saveEdit}>
+              <button class="btn btn-xs btn-primary" title="${this._i18n.save} ${this.rating.title}" ?disabled=${this._creating} @click=${this._saveEdit}>
                 ${this._i18n.save}
               </button>
               ${!this.isLocked && this.rating.id != null ? html`
@@ -130,6 +131,8 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
   _saveEdit(e) {
 
     e.stopPropagation();
+
+    if (this._creating) return;
 
     const pointsInput = this.renderRoot.querySelector(`#rating-points-${this._editorId}`);
     // Accept the Sakai locale's decimal separator, retaining native number/range validation.
@@ -164,9 +167,15 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
 
     this.resetFields();
 
+    this._creating = this.rating.id == null;
     this.requestUpdate();
     this.dispatchEvent(new CustomEvent("save-rating", { detail: { rating: this.rating, criterionId: this.criterionId } }));
 
+  }
+
+  reportSaveError(error) {
+    this._creating = false;
+    super.reportSaveError(error);
   }
 
   saved() {
