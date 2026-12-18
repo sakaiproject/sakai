@@ -82,6 +82,10 @@
         <artifactId>sakai-portal-util</artifactId>
     </dependency>
     <dependency>
+        <groupId>org.sakaiproject.portal</groupId>
+        <artifactId>sakai-portal-api</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.apache.velocity</groupId>
       <artifactId>velocity-engine-core</artifactId>
       <version>${sakai.velocity.version}</version>
@@ -98,6 +102,11 @@
       <groupId>org.opensearch</groupId>
       <artifactId>opensearch</artifactId>
       <version>${sakai.opensearch.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.mockito</groupId>
+      <artifactId>mockito-core</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
