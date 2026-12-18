@@ -7,6 +7,7 @@ import "../sakai-course-overview.js";
 const HERO_FULL = "full";
 const HERO_WIDE = "wide";
 const HERO_NARROW = "narrow";
+const DEFAULT_COURSE_IMAGE = "/webcomponents/images/central_park_lamp.jpg";
 
 export class SakaiCourseDashboard extends SakaiElement {
 
@@ -20,6 +21,7 @@ export class SakaiCourseDashboard extends SakaiElement {
     data: { state: true },
     _userWidgetFilters: { state: true },
     _availableWidgetCount: { state: true },
+    _imageError: { state: true },
   };
 
   constructor() {
@@ -145,14 +147,16 @@ export class SakaiCourseDashboard extends SakaiElement {
     this.widgetLayoutBackup = structuredClone(this.data.widgetLayout);
     this.heroWidthBackup = this.data.heroWidth;
     this.showImageBackup = this.data.showImage;
+    this.imageResetBackup = Boolean(this._imageReset);
   }
 
   cancel() {
 
     this.editing = false;
-    if (this.data.image !== this.imageBackup) {
+    if (this.data.image !== this.imageBackup && this.data.image?.startsWith("blob:")) {
       URL.revokeObjectURL(this.data.image);
     }
+    this._imageReset = this.imageResetBackup;
     this.data = {
       ...this.data,
       overview: this.overviewBackup,
@@ -170,12 +174,25 @@ export class SakaiCourseDashboard extends SakaiElement {
     }
   }
 
+  imageReset() {
+
+    if (this.data.image?.startsWith("blob:")) {
+      URL.revokeObjectURL(this.data.image);
+    }
+    this.newImageBlob = undefined;
+    this._imageReset = true;
+    this.data = { ...this.data, image: DEFAULT_COURSE_IMAGE };
+    this.querySelector("sakai-course-header")?.requestUpdate();
+  }
+
   save() {
 
     this.editing = !this.editing;
 
     const imageBlob = this.newImageBlob;
+    const resetImage = this._imageReset;
     this.newImageBlob = undefined;
+    this._imageReset = false;
 
     if (this._siteEditable && imageBlob) {
 
@@ -185,6 +202,7 @@ export class SakaiCourseDashboard extends SakaiElement {
       const imageUrl = `/api/sites/${this.siteId}/image`;
       fetch(imageUrl, {
         method: "POST",
+        credentials: "include",
         body: fd,
       }).then(r => {
 
@@ -199,6 +217,32 @@ export class SakaiCourseDashboard extends SakaiElement {
         this.data = { ...this.data, image: `${newUrl}?version=${Math.random()}` };
       })
       .catch(error => console.error(error.message));
+    } else if (this._siteEditable && resetImage) {
+      const previousImage = this.imageBackup;
+      const imageUrl = `/api/sites/${this.siteId}/image`;
+      fetch(imageUrl, {
+        method: "DELETE",
+        credentials: "include",
+      }).then(r => {
+
+        if (!r.ok) {
+          throw new Error(`Failed to reset image for url ${imageUrl}`);
+        }
+        return r.text();
+      })
+      .then(defaultUrl => {
+
+        this._imageError = null;
+        const cleanUrl = defaultUrl?.trim() || DEFAULT_COURSE_IMAGE;
+        this.data = { ...this.data, image: `${cleanUrl}?version=${Math.random()}` };
+      })
+      .catch(error => {
+        console.error(error.message);
+        this._imageError = this._i18n?.reset_image_error || "Could not reset course image.";
+        if (previousImage) {
+          this.data = { ...this.data, image: previousImage };
+        }
+      });
     }
 
     const data = {
@@ -230,6 +274,7 @@ export class SakaiCourseDashboard extends SakaiElement {
     this.data = { ...this.data, image: e.detail.url };
     this.newImageBlob = e.detail.blob;
     this.querySelector("sakai-course-header")?.requestUpdate();
+    this._imageReset = false;
   }
 
   programmeUpdated(e) {
@@ -412,7 +457,7 @@ export class SakaiCourseDashboard extends SakaiElement {
           ${showImage ? html`
             <div class="course-dashboard-hero-image">
               <div class="course-dashboard-media-block course-dashboard-image-block">
-                <sakai-course-header .site=${this.data} @image-edited=${this.imageEdited} ?editing=${editSite}></sakai-course-header>
+                <sakai-course-header .site=${this.data} @image-edited=${this.imageEdited} @image-reset=${this.imageReset} ?editing=${editSite}></sakai-course-header>
               </div>
             </div>
           ` : nothing}
@@ -439,6 +484,12 @@ export class SakaiCourseDashboard extends SakaiElement {
     return html`
       <div class="course-dashboard-container mt-2">
         ${this.titleBlock()}
+        ${this._imageError ? html`
+          <div class="alert alert-warning alert-dismissible" role="alert" id="course-dashboard-image-error">
+            ${this._imageError}
+            <button type="button" class="btn-close" aria-label="${this._i18n.close || "Close"}" @click=${() => { this._imageError = null; }}></button>
+          </div>
+        ` : nothing}
         <div class="course-dashboard-layout"
             data-hero-width="${heroWidth}"
             ?data-show-image=${showImage}

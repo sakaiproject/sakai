@@ -14,7 +14,15 @@ export class ImageEditorLauncher extends SakaiElement {
   }
 
   close() {
-    bootstrap.Modal.getInstance(this.querySelector("#image-editor-modal")).hide();
+    bootstrap.Modal.getInstance(this.querySelector("#image-editor-modal"))?.hide();
+  }
+
+  _resetImage() {
+
+    this.dispatchEvent(new CustomEvent("image-reset", {
+      bubbles: true,
+      composed: true,
+    }));
   }
 
   shouldUpdate() {
@@ -33,6 +41,18 @@ export class ImageEditorLauncher extends SakaiElement {
             </div>
             <div class="modal-body">
               <sakai-image-editor image-url="${this.imageUrl}"></sakai-image-editor>
+            </div>
+            <div class="modal-footer justify-content-between">
+              <button type="button"
+                  class="btn btn-link px-2"
+                  @click=${this._resetImage}>
+                ${this._i18n.reset_image || "Reset to default image"}
+              </button>
+              <button type="button"
+                  class="btn btn-secondary"
+                  data-bs-dismiss="modal">
+                ${this._i18n.close}
+              </button>
             </div>
           </div>
         </div>
