@@ -18,6 +18,8 @@ package org.sakaiproject.webapi.controllers.test;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.junit.Assert.assertNull;
 
 import java.time.Instant;
 import java.util.Date;
@@ -29,9 +31,11 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.sakaiproject.authz.api.Member;
 import org.sakaiproject.authz.api.Role;
+import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.content.api.ContentHostingService;
 import org.sakaiproject.coursemanagement.api.CourseManagementService;
+import org.sakaiproject.entity.api.ResourcePropertiesEdit;
 import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.PermissionException;
 import org.sakaiproject.messaging.api.UserMessagingService;
@@ -79,10 +83,16 @@ public class SitesControllerTests {
     }
 
     @Autowired
+    private ContentHostingService contentHostingService;
+
+    @Autowired
     private SitesController controller;
 
     @Autowired
     private GlobalExceptionHandler exceptionHandler;
+
+    @Autowired
+    private SecurityService securityService;
 
     @Autowired
     private SessionManager sessionManager;
@@ -101,7 +111,7 @@ public class SitesControllerTests {
 
     @Before
     public void setup() {
-        reset(sessionManager, siteService, userMessagingService, portalService);
+        reset(sessionManager, siteService, userMessagingService, portalService, contentHostingService);
         session = mock(Session.class);
         when(sessionManager.getCurrentSession()).thenReturn(session);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(exceptionHandler).build();
@@ -234,5 +244,94 @@ public class SitesControllerTests {
 
         mockMvc.perform(get("/sites/missing-site/details"))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    public void deleteImageRejectsUserWithoutUpdatePermission() throws Exception {
+        String siteId = "site-1";
+        String siteRef = "/site/" + siteId;
+        when(siteService.siteReference(siteId)).thenReturn(siteRef);
+        when(securityService.unlock(SiteService.SECURE_UPDATE_SITE, siteRef)).thenReturn(false);
+        when(session.getUserId()).thenReturn("student");
+
+        mockMvc.perform(delete("/sites/site-1/image"))
+            .andExpect(status().isForbidden());
+
+        verify(siteService, never()).getSite(anyString());
+        verifyNoInteractions(contentHostingService);
+    }
+
+    @Test
+    public void deleteImageRemovesPropertyAndResourceWhenPresent() throws Exception {
+        String siteId = "site-1";
+        String siteRef = "/site/" + siteId;
+        String collectionId = "/group/" + siteId + "/";
+        ResourcePropertiesEdit props = mock(ResourcePropertiesEdit.class);
+
+        Site site = mock(Site.class);
+        when(site.getId()).thenReturn(siteId);
+        when(site.getProperties()).thenReturn(props);
+
+        when(siteService.siteReference(siteId)).thenReturn(siteRef);
+        when(securityService.unlock(SiteService.SECURE_UPDATE_SITE, siteRef)).thenReturn(true);
+        when(siteService.getSite(siteId)).thenReturn(site);
+        when(contentHostingService.getSiteCollection(siteId)).thenReturn(collectionId);
+
+        mockMvc.perform(delete("/sites/site-1/image"))
+            .andExpect(status().isOk())
+            .andExpect(content().string("/webcomponents/images/central_park_lamp.jpg"));
+
+        verify(props).removeProperty(Site.PROP_COURSE_IMAGE_URL);
+        verify(contentHostingService).removeResource(collectionId + "course_image.png");
+        verify(siteService).save(site);
+    }
+
+    @Test
+    public void deleteImageIgnoresMissingStoredResource() throws Exception {
+        String siteId = "site-1";
+        String siteRef = "/site/" + siteId;
+        String collectionId = "/group/" + siteId + "/";
+        ResourcePropertiesEdit props = mock(ResourcePropertiesEdit.class);
+
+        Site site = mock(Site.class);
+        when(site.getId()).thenReturn(siteId);
+        when(site.getProperties()).thenReturn(props);
+
+        when(siteService.siteReference(siteId)).thenReturn(siteRef);
+        when(securityService.unlock(SiteService.SECURE_UPDATE_SITE, siteRef)).thenReturn(true);
+        when(siteService.getSite(siteId)).thenReturn(site);
+        when(contentHostingService.getSiteCollection(siteId)).thenReturn(collectionId);
+        doThrow(new IdUnusedException(collectionId + "course_image.png"))
+            .when(contentHostingService).removeResource(collectionId + "course_image.png");
+
+        mockMvc.perform(delete("/sites/site-1/image"))
+            .andExpect(status().isOk())
+            .andExpect(content().string("/webcomponents/images/central_park_lamp.jpg"));
+
+        verify(siteService).save(site);
+    }
+
+    @Test
+    public void deleteImageSkipsResourceRemovalWhenCollectionMissing() throws Exception {
+        String siteId = "site-1";
+        String siteRef = "/site/" + siteId;
+        ResourcePropertiesEdit props = mock(ResourcePropertiesEdit.class);
+
+        Site site = mock(Site.class);
+        when(site.getId()).thenReturn(siteId);
+        when(site.getProperties()).thenReturn(props);
+
+        when(siteService.siteReference(siteId)).thenReturn(siteRef);
+        when(securityService.unlock(SiteService.SECURE_UPDATE_SITE, siteRef)).thenReturn(true);
+        when(siteService.getSite(siteId)).thenReturn(site);
+        when(contentHostingService.getSiteCollection(siteId)).thenReturn("");
+
+        mockMvc.perform(delete("/sites/site-1/image"))
+            .andExpect(status().isOk())
+            .andExpect(content().string("/webcomponents/images/central_park_lamp.jpg"));
+
+        verify(props).removeProperty(Site.PROP_COURSE_IMAGE_URL);
+        verify(contentHostingService, never()).removeResource(anyString());
+        verify(siteService).save(site);
     }
 }
