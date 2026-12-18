@@ -559,12 +559,12 @@ public class RubricsRestController extends AbstractSakaiApiController {
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    @PostMapping(value = "/sites/{siteId}/rubrics/{rubricId}/criteria/{criterionId}/ratings/default", produces = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<EntityModel<RatingTransferBean>> createDefaultRating(@PathVariable("siteId") String siteId, @PathVariable("rubricId") Long rubricId, @PathVariable("criterionId") Long criterionId, @RequestParam("position") Integer position, @RequestHeader("If-Match") String revision) {
+    @PostMapping(value = "/sites/{siteId}/rubrics/{rubricId}/criteria/{criterionId}/ratings", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<EntityModel<RatingTransferBean>> createRating(@PathVariable("siteId") String siteId, @PathVariable("rubricId") Long rubricId, @PathVariable("criterionId") Long criterionId, @RequestParam("position") Integer position, @RequestHeader("If-Match") String revision, @RequestBody RatingTransferBean ratingBean) {
 
         checkSakaiSession();
 
-        return rubricsService.createDefaultRating(siteId, rubricId, criterionId, position, parseRevision(revision))
+        return rubricsService.createRating(siteId, rubricId, criterionId, position, parseRevision(revision), ratingBean)
             .map(rating -> ResponseEntity.ok(entityModelForRatingBean(rating)))
             .orElseGet(() -> ResponseEntity.badRequest().build());
     }

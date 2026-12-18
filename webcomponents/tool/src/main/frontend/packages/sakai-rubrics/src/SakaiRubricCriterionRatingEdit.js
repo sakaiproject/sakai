@@ -14,52 +14,44 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
     maxpoints:  Number,
   };
 
-  set rating(value) {
-
-    const old = this._rating;
-    this._rating = value;
-    this.requestUpdate("rating", old);
-
-    // Open the editor once for a newly created rating, even when Lit assigns it again.
-    if (value.new) {
-      this._isNew = true;
-      value.new = false;
-      this.updateComplete.then(() => bootstrap.Modal.getOrCreateInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${value.id}`)).show());
-    }
+  get _editorId() {
+    return this.rating.id ?? `new-${this.criterionId}`;
   }
-
-  get rating() { return this._rating; }
 
   firstUpdated() {
 
-    const modal = this.querySelector(`#edit-criterion-rating-${this.rating.id}`);
+    const modal = this.renderRoot.querySelector(`#edit-criterion-rating-${this._editorId}`);
 
     modal.addEventListener("shown.bs.modal", () => {
 
       this.closest(".rating-item")?.setAttribute("draggable", "false");
       this.closest(".criterion-row")?.setAttribute("draggable", "false");
-      this.querySelector(`#rating-title-edit-${this.rating.id}`).select();
+      this.renderRoot.querySelector(`#rating-title-edit-${this._editorId}`).select();
     });
 
     modal.addEventListener("hidden.bs.modal", () => {
       this.closest(".rating-item")?.setAttribute("draggable", "true");
       this.closest(".criterion-row")?.setAttribute("draggable", "true");
-
-      // Add Rating persists a default rating before opening the editor.
-      if (this._isNew) {
-        this._deleteRating();
+      if (this.rating.id == null) {
+        bootstrap.Modal.getInstance(modal).dispose();
+        this.dispatchEvent(new CustomEvent("draft-closed"));
       }
     });
+
+    if (this.rating.id == null) {
+      bootstrap.Modal.getOrCreateInstance(modal).show();
+    }
   }
 
   render() {
 
     return html`
       <button class="btn btn-icon"
+          ?hidden=${this.rating.id == null}
           type="button"
           data-bs-toggle="modal"
-          data-bs-target="#edit-criterion-rating-${this.rating.id}"
-          aria-controls="edit-criterion-rating-${this.rating.id}"
+          data-bs-target="#edit-criterion-rating-${this._editorId}"
+          aria-controls="edit-criterion-rating-${this._editorId}"
           aria-expanded="false"
           title="${this._i18n.edit_rating} ${this.rating.title}"
           aria-label="${this._i18n.edit_rating} ${this.rating.title}">
@@ -67,32 +59,32 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
       </button>
 
       <div class="modal modal-sm fade"
-          id="edit-criterion-rating-${this.rating.id}"
+          id="edit-criterion-rating-${this._editorId}"
           tabindex="-1"
           data-bs-backdrop="static"
-          aria-labelledby="edit-criterion-rating-${this.rating.id}-label"
+          aria-labelledby="edit-criterion-rating-${this._editorId}-label"
           aria-hidden="true">
         <div class="modal-dialog">
           <div class="modal-content">
             <div class="modal-header">
-              <h5 class="modal-title fs-5" id="edit-criterion-rating-${this.rating.id}-label">${this.rating.title}</h5>
+              <h5 class="modal-title fs-5" id="edit-criterion-rating-${this._editorId}-label">${this.rating.title}</h5>
               <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${this._i18n.close_dialog}"></button>
             </div>
             <div class="modal-body">
               ${this.renderSaveError()}
               <div class="d-flex">
                 <div class="">
-                  <label class="label-rubrics form-label" for="rating-title-edit-${this.rating.id}">${this._i18n.rating_title}</label>
+                  <label class="label-rubrics form-label" for="rating-title-edit-${this._editorId}">${this._i18n.rating_title}</label>
                   <input type="text"
-                      id="rating-title-edit-${this.rating.id}"
+                      id="rating-title-edit-${this._editorId}"
                       class="form-control"
                       .value=${this.rating.title}
                       maxlength="255">
                 </div>
                 <div class="ms-auto points ${this.isLocked ? "d-none" : ""}">
-                  <label class="label-rubrics form-label" for="rating-points-${this.rating.id}">${this._i18n.points}</label>
+                  <label class="label-rubrics form-label" for="rating-points-${this._editorId}">${this._i18n.points}</label>
                   <input type="text" inputmode="decimal" required
-                      id="rating-points-${this.rating.id}"
+                      id="rating-points-${this._editorId}"
                       class="form-control hide-input-arrows"
                       name="quantity"
                       .value=${this.rating.points.toLocaleString(this.locale, { useGrouping: false, numberingSystem: "latn" })}
@@ -101,15 +93,15 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
                 </div>
               </div>
               <div class="form-group">
-                <label class="label-rubrics" for="rating-description-${this.rating.id}">${this._i18n.rating_description}</label>
-                <textarea name="rating-description-${this.rating.id}" id="rating-description-${this.rating.id}" class="form-control" .value=${this.rating.description}></textarea>
+                <label class="label-rubrics" for="rating-description-${this._editorId}">${this._i18n.rating_description}</label>
+                <textarea name="rating-description-${this._editorId}" id="rating-description-${this._editorId}" class="form-control" .value=${this.rating.description}></textarea>
               </div>
             </div>
             <div class="modal-footer">
               <button class="btn btn-xs btn-primary" title="${this._i18n.save} ${this.rating.title}" @click=${this._saveEdit}>
                 ${this._i18n.save}
               </button>
-              ${!this.isLocked ? html`
+              ${!this.isLocked && this.rating.id != null ? html`
                 <button class="btn btn-secondary delete" title="${this.removeButtonTitle()}" ?disabled="${!this.removable}" @click=${this.deleteRating}>${this._i18n.remove_label}</button>
               ` : nothing }
               <button class="btn btn-secondary btn-xs cancel" title="${this._i18n.cancel}" data-bs-dismiss="modal" @click=${this.cancelEdit}>
@@ -124,9 +116,9 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
 
   resetFields() {
 
-    document.getElementById(`rating-title-edit-${this.rating.id}`).value = this.rating.title;
-    document.getElementById(`rating-points-${this.rating.id}`).value = this.rating.points.toLocaleString(this.locale, { useGrouping: false, numberingSystem: "latn" });
-    document.getElementById(`rating-description-${this.rating.id}`).value = this.rating.description;
+    this.renderRoot.querySelector(`#rating-title-edit-${this._editorId}`).value = this.rating.title;
+    this.renderRoot.querySelector(`#rating-points-${this._editorId}`).value = this.rating.points.toLocaleString(this.locale, { useGrouping: false, numberingSystem: "latn" });
+    this.renderRoot.querySelector(`#rating-description-${this._editorId}`).value = this.rating.description;
   }
 
   cancelEdit(e) {
@@ -139,7 +131,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
 
     e.stopPropagation();
 
-    const pointsInput = this.renderRoot.querySelector(`#rating-points-${this.rating.id}`);
+    const pointsInput = this.renderRoot.querySelector(`#rating-points-${this._editorId}`);
     // Accept the Sakai locale's decimal separator, retaining native number/range validation.
     const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
     const numberInput = document.createElement("input");
@@ -155,7 +147,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
       return;
     }
 
-    this.rating.title = this.renderRoot.querySelector(`#rating-title-edit-${this.rating.id}`).value;
+    this.rating.title = this.renderRoot.querySelector(`#rating-title-edit-${this._editorId}`).value;
 
     if (!this.isLocked) {
 
@@ -167,7 +159,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
       } // Else, previous saved score or default one will be used.
     }
 
-    this.rating.description = document.getElementById(`rating-description-${this.rating.id}`).value;
+    this.rating.description = this.renderRoot.querySelector(`#rating-description-${this._editorId}`).value;
     this.rating.criterionId = this.criterionId;
 
     this.resetFields();
@@ -178,24 +170,17 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
   }
 
   saved() {
-    this._isNew = false;
     this._saveError = null;
-    bootstrap.Modal.getInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${this.rating.id}`))?.hide();
+    bootstrap.Modal.getInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${this._editorId}`))?.hide();
   }
 
   deleteRating(e) {
 
     e.stopPropagation();
 
-    this._deleteRating();
-    bootstrap.Modal.getInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${this.rating.id}`)).hide();
-  }
-
-  _deleteRating() {
-
-    this._isNew = false;
     this.rating.criterionId = this.criterionId;
     this.dispatchEvent(new CustomEvent("delete-rating", { detail: this.rating }));
+    bootstrap.Modal.getInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${this._editorId}`)).hide();
   }
 
   removeButtonTitle() {
