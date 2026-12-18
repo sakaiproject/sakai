@@ -165,7 +165,8 @@ public class OptionController {
         boolean blankText = visibleText == null || visibleText.codePoints()
                 .allMatch(character -> Character.isWhitespace(character) || Character.isSpaceChar(character));
         if (blankText && Jsoup.parseBodyFragment(StringUtils.defaultString(option.getText()))
-                .select("img[src]").stream().noneMatch(image -> StringUtils.isNotBlank(image.attr("src")))) {
+                .select("img[src], video[src], video > source[src]").stream()
+                .noneMatch(media -> StringUtils.isNotBlank(media.attr("src")))) {
             bindingResult.addError(new FieldError("optionForm", "text", messageSource.getMessage("option_empty", null, locale)));
             model.addAttribute("poll", poll);
             addMenuPermissions(model);
