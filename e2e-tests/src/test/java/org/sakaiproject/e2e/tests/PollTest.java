@@ -194,9 +194,10 @@ class PollTest extends SakaiUiTestBase {
         assertThat(addOptionButton).isVisible();
         addOptionButton.click(new Locator.ClickOptions().setForce(true));
 
-        sakai.typeCkEditor("option-text", "Option two");
+        sakai.typeCkEditor("option-text", "<img src=\"/library/skin/images/accept.png\" alt=\"Image-only answer\">");
         page.locator("button:has-text(\"Save\"), input[type=\"submit\"][value*=\"Save\"]").first().click(new Locator.ClickOptions().setForce(true));
         assertThat(page.locator(".sak-banner-success")).isVisible();
+        assertThat(page.locator("td img[alt='Image-only answer']")).isVisible();
 
         // min/max of 6 exceeds the 2 available options
         page.locator("button:has-text(\"Save\"), input[type=\"submit\"][value*=\"Save\"]").first().click(new Locator.ClickOptions().setForce(true));
