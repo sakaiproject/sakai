@@ -808,30 +808,39 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
     }
 
     @Test
-    public void createDefaultRating() {
+    public void createRating() {
 
         switchToInstructor();
 
         RubricTransferBean rubricBean = rubricsService.createDefaultRubric(siteId);
         CriterionTransferBean criterionBean = rubricBean.getCriteria().get(0);
 
+        RatingTransferBean draft = new RatingTransferBean();
+        draft.setTitle("Good");
+        draft.setDescription("Meets expectations");
+        draft.setPoints(1.5D);
+
         switchToUser1();
-        assertThrows(SecurityException.class, () -> rubricsService.createDefaultRating(siteId, rubricBean.getId(), criterionBean.getId(), 0, rubricBean.getVersion()));
+        assertThrows(SecurityException.class, () -> rubricsService.createRating(siteId, rubricBean.getId(), criterionBean.getId(), 1, rubricBean.getVersion(), draft));
 
         switchToTeachingAssistant();
 
         // Should still throw it as the user doesn't have rubrics.editor
-        assertThrows(SecurityException.class, () -> rubricsService.createDefaultRating(siteId, rubricBean.getId(), criterionBean.getId(), 0, rubricBean.getVersion()));
+        assertThrows(SecurityException.class, () -> rubricsService.createRating(siteId, rubricBean.getId(), criterionBean.getId(), 1, rubricBean.getVersion(), draft));
 
         switchToInstructor();
 
-        Optional<RatingTransferBean> optRatingBean = rubricsService.createDefaultRating(siteId, rubricBean.getId(), criterionBean.getId(), 0, rubricBean.getVersion());
+        Optional<RatingTransferBean> optRatingBean = rubricsService.createRating(siteId, rubricBean.getId(), criterionBean.getId(), 1, rubricBean.getVersion(), draft);
         assertTrue(optRatingBean.isPresent());
         RatingTransferBean ratingBean = optRatingBean.get();
         assertNotNull(ratingBean.getId());
-        //assertTrue(ratingBean.title.equals(defaultRatingTitle));
         RubricTransferBean rubricBean2 = rubricsService.getRubricsForSite(siteId).get(0);
         assertEquals(4, rubricBean2.getCriteria().get(0).getRatings().size());
+        RatingTransferBean stored = rubricBean2.getCriteria().get(0).getRatings().get(1);
+        assertEquals(ratingBean.getId(), stored.getId());
+        assertEquals(draft.getTitle(), stored.getTitle());
+        assertEquals(draft.getDescription(), stored.getDescription());
+        assertEquals(1.5D, stored.getPoints(), 0);
         assertEquals(22D, rubricBean2.getMaxPoints(), 0);
     }
 
