@@ -215,6 +215,18 @@ public class SakaiHelper {
         return createCourse(username, toolIds);
     }
 
+    public String createEmptyCourse(String instructor, String toolId) {
+        String siteId = UUID.randomUUID().toString();
+        String sessionId = fixtureSession();
+        callSakaiScript("addNewSite", sessionId, Map.of("siteid", siteId,
+            "title", "Playwright Java Testing " + siteId, "type", "course", "published", "true"));
+        callSakaiScript("addToolAndPageToSite", sessionId,
+            Map.of("siteid", siteId, "toolid", toolId, "position", "0"));
+        String siteUrl = "/portal/site/" + siteId;
+        addMemberToSite(siteUrl, instructor, "Instructor");
+        return siteUrl;
+    }
+
     public void addMemberToSite(String siteUrl, String username, String role) {
         callSakaiScript("addMemberToSiteWithRole", fixtureSession(), Map.of(
             "siteid", siteIdFromUrl(siteUrl), "eid", resolveUser(username), "roleid", role));
@@ -293,8 +305,12 @@ public class SakaiHelper {
     }
 
     public TestUser createUser(String prefix, String firstName) {
+        return createUser(prefix, firstName, "Test");
+    }
+
+    public TestUser createUser(String prefix, String firstName, String lastName) {
         String username = prefix + "-" + UUID.randomUUID();
-        String result = sakaiScript("addNewUser", Map.of("eid", username, "firstname", firstName, "lastname", "Test",
+        String result = sakaiScript("addNewUser", Map.of("eid", username, "firstname", firstName, "lastname", lastName,
             "email", username + "@example.com", "type", "registered", "password", passwordFor(username)));
         if (!"success".equals(result)) {
             throw new IllegalStateException("Unable to create test account: " + result);

@@ -29,6 +29,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.sakaiproject.e2e.support.SakaiEnvironment;
 import org.sakaiproject.e2e.support.SakaiHelper;
+import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
 class DropboxTest extends SakaiUiTestBase {
@@ -36,6 +37,13 @@ class DropboxTest extends SakaiUiTestBase {
     @Test
     void namedFoldersFollowMembershipChangesInExistingSessions() {
         sakai.login("instructor1");
+        try (TestUser participant = sakai.createUser("dropbox", "Albert", "Albertson")) {
+            checkMembershipChanges(participant.username());
+        }
+    }
+
+    private void checkMembershipChanges(String username) {
+        String folderName = "Albertson, Albert (" + username + ")";
         String siteUrl = sakai.createProject("instructor1", List.of("sakai.dropbox"));
         page.navigate(siteUrl);
         sakai.toolClick("Drop Box");
@@ -44,12 +52,12 @@ class DropboxTest extends SakaiUiTestBase {
         sakai.submitForm(() -> highlight.selectOption("14"));
 
         // SAK-52774: adding a participant after the maintainer's first visit.
-        sakai.addMemberToSite(siteUrl, "student0011", "access");
+        sakai.addMemberToSite(siteUrl, username, "access");
         sakai.toolClick("Site Info");
         sakai.toolClick("Drop Box");
         assertThat(highlight).hasValue("14");
         Locator folder = page.getByRole(AriaRole.LINK,
-            new Page.GetByRoleOptions().setName("Albertson, Albert (student0011)").setExact(true));
+            new Page.GetByRoleOptions().setName(folderName).setExact(true));
         assertThat(folder).isVisible();
 
         try (BrowserContext studentContext = context.browser().newContext(
@@ -58,10 +66,10 @@ class DropboxTest extends SakaiUiTestBase {
                 new Browser.NewContextOptions().setIgnoreHTTPSErrors(true))) {
             Page studentPage = studentContext.newPage();
             SakaiHelper student = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentPage.request());
-            student.login("student0011");
+            student.login(username);
             studentPage.navigate(dropboxUrl);
             Locator studentFolder = studentPage.getByRole(AriaRole.LINK,
-                new Page.GetByRoleOptions().setName("Albertson, Albert (student0011)").setExact(true));
+                new Page.GetByRoleOptions().setName(folderName).setExact(true));
             assertThat(studentFolder).isVisible();
 
             // Keep an administrator inside the empty folder while its owner is removed.
@@ -70,11 +78,11 @@ class DropboxTest extends SakaiUiTestBase {
             admin.login("admin");
             adminPage.navigate(dropboxUrl);
             adminPage.getByRole(AriaRole.LINK,
-                new Page.GetByRoleOptions().setName("Albertson, Albert (student0011)").setExact(true)).click();
+                new Page.GetByRoleOptions().setName(folderName).setExact(true)).click();
 
             sakai.toolClick("Site Info");
             page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Manage Participants").setExact(true)).click();
-            page.getByRole(AriaRole.CHECKBOX, new Page.GetByRoleOptions().setName("Remove student0011").setExact(true)).check();
+            page.getByRole(AriaRole.CHECKBOX, new Page.GetByRoleOptions().setName("Remove " + username).setExact(true)).check();
             page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Update Participants").setExact(true)).click();
             adminPage.reload();
             assertThat(adminPage.locator("#dropboxHighlight")).isVisible();
@@ -82,7 +90,7 @@ class DropboxTest extends SakaiUiTestBase {
             assertThat(folder).hasCount(0);
 
             // SAK-52786: the returning participant must recreate a named folder.
-            sakai.addMemberToSite(siteUrl, "student0011", "access");
+            sakai.addMemberToSite(siteUrl, username, "access");
             studentPage.reload();
             assertThat(studentFolder).isVisible();
             page.reload();
@@ -103,7 +111,7 @@ class DropboxTest extends SakaiUiTestBase {
         SakaiHelper roster = new SakaiHelper(rosterPage, SakaiEnvironment.baseUrl(), rosterPage.request());
         rosterPage.navigate(siteUrl);
         roster.toolClick("Site Info");
-        rosterPage.getByRole(AriaRole.CHECKBOX, new Page.GetByRoleOptions().setName("Remove student0011").setExact(true)).check();
+        rosterPage.getByRole(AriaRole.CHECKBOX, new Page.GetByRoleOptions().setName("Remove " + username).setExact(true)).check();
         rosterPage.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Update Participants").setExact(true)).click();
         rosterPage.close();
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Continue").setExact(true)).click();

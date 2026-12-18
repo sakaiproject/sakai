@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.KeyboardModifier;
 import com.microsoft.playwright.options.LoadState;
@@ -51,6 +52,57 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
     @AfterEach
     void noUncaughtScriptErrors() {
         assertEquals(List.of(), pageErrors, "uncaught errors in the page");
+    }
+
+    @Test
+    void tabMovesFocusBetweenGradeCellsWhileSavingScores() {
+        String firstItem = openGradebookWithNewItem("First item");
+        String secondItem = addGradebookItem("Second item");
+        Locator firstCell = assignmentCells(firstItem).first();
+        Locator secondCell = assignmentCells(secondItem).first();
+
+        startEditing(firstCell);
+        page.keyboard().type("71");
+        page.keyboard().press("Tab");
+        assertThat(firstCell.locator(".gb-value")).hasText("71");
+        assertThat(firstCell).hasClass(SAVE_SUCCESS);
+        assertThat(secondCell).hasClass(RANGE_SELECTED);
+        assertThat(secondCell).isFocused();
+
+        page.keyboard().type("82");
+        page.keyboard().press("Shift+Tab");
+        assertThat(secondCell.locator(".gb-value")).hasText("82");
+        assertThat(secondCell).hasClass(SAVE_SUCCESS);
+        assertThat(firstCell).hasClass(RANGE_SELECTED);
+        assertThat(firstCell).isFocused();
+    }
+
+    @Test
+    void savingFirstScoreKeepsNextEditorOpen() {
+        Locator first = assignmentCells(openGradebookWithNewItem("First score")).first();
+        Locator second = assignmentCells(addGradebookItem("Next score")).first();
+        // Deliver the first save response halfway through typing the second score.
+        page.route("**/*setScore*", route -> {
+            Route.FulfillOptions response = new Route.FulfillOptions().setResponse(route.fetch());
+            page.keyboard().type("8");
+            assertThat(editorIn(second)).hasValue("8");
+            route.fulfill(response);
+        }, new Page.RouteOptions().setTimes(1));
+
+        startEditing(first);
+        page.keyboard().type("71");
+        page.keyboard().press("Tab");
+
+        assertThat(page.locator(".gb-live-feedback")).hasText("All changes saved.");
+        assertThat(first).hasClass(SAVE_SUCCESS);
+        assertThat(editorIn(second)).hasValue("8");
+        assertThat(editorIn(second)).isFocused();
+        page.keyboard().type("2");
+        page.keyboard().press("Shift+Tab");
+        assertThat(second).hasClass(SAVE_SUCCESS);
+        page.reload();
+        assertThat(first.locator(".gb-value")).hasText("71");
+        assertThat(second.locator(".gb-value")).hasText("82");
     }
 
     @Test
@@ -339,7 +391,10 @@ class GradebookFilteredGradeEntryTest extends SakaiUiTestBase {
         page.navigate(siteUrl);
         sakai.toolClick("Gradebook");
         assertThat(page.locator(".gb-view-grade-summary").nth(1)).isVisible();
+        return addGradebookItem(titlePrefix);
+    }
 
+    private String addGradebookItem(String titlePrefix) {
         String title = titlePrefix + " " + UUID.randomUUID();
         page.locator("button.gb-add-gradebook-item-button").click();
         Locator dialog = page.locator(".gb-modal-dialog:visible");

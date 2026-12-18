@@ -101,15 +101,7 @@ public class TestComponentManagerContainer {
 		loadComponent(ac, config, classLoader);
 		
 		ac.refresh();
-
-		// SAK-20908 - band-aid for TLM sync issues causing tests to fail
-		// This sleep shouldn't be needed but it seems these tests are starting before ThreadLocalManager has finished its startup.
-        try {
-            Thread.sleep(500); // 1/2 second
-            log.debug("Finished starting the component manager");
-        } catch (InterruptedException e) {
-            log.error("Component manager startup interrupted...");
-        }
+		log.debug("Finished starting the component manager");
 	}
 
 	/**

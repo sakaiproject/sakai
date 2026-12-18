@@ -63,8 +63,8 @@ public class IgniteConfigurationAdapter extends AbstractFactoryBean<IgniteConfig
     public static final String IGNITE_TCP_SLOW_CLIENT_MESSAGE_QUEUE_LIMIT = "ignite.tcpSlowClientMessageQueueLimit";
     public static final String IGNITE_STOP_ON_FAILURE = "ignite.stopOnFailure";
 
-    private static final IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
-    private static Boolean configured = Boolean.FALSE;
+    private final IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
+    private Boolean configured = Boolean.FALSE;
 
     @Setter private ServerConfigurationService serverConfigurationService;
     @Setter private List<CacheConfiguration> hibernateCacheConfiguration;

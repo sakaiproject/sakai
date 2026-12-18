@@ -16,11 +16,16 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -32,6 +37,49 @@ import org.sakaiproject.e2e.support.SakaiUiTestBase;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 
 class PreferencesTest extends SakaiUiTestBase {
+
+    @Test
+    void hidingAPinnedSiteUpdatesTheDashboardImmediately() {
+        try (TestUser user = sakai.createUser("hide-site")) {
+            sakai.login("instructor1");
+            String course = sakai.createCourse("instructor1", List.of("sakai.announcements"));
+            String siteId = sakai.siteIdFromUrl(course);
+            sakai.addMember(course, user.username(), "Student");
+            sakai.login(user.username());
+            String dashboard = "/api/users/" + page.evaluate("portal.user.id") + "/dashboard";
+            assertTrue(isPinned(siteId));
+            assertTrue(page.request().put(dashboard + "/filters/announcements", RequestOptions.create()
+                    .setData(Map.of("siteId", siteId, "sort", "latest_first"))).ok());
+
+            sakai.gotoPath("/portal/site/~" + user.username());
+            sakai.toolClick("Preferences");
+            page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Sites").setExact(true)).click();
+            page.locator(".site-entry.favorite-site .site-hidden").check();
+            page.onceDialog(dialog -> dialog.accept());
+            page.locator("[id='hidden_sites_form:submit']").click();
+            assertThat(page.locator("#hidden_sites_form .sak-banner-success")).isVisible();
+
+            assertFalse(isPinned(siteId));
+            JsonObject announcements = getJson(dashboard).getAsJsonObject("widgetFilters").getAsJsonObject("announcements");
+            assertFalse(announcements.has("siteId"));
+            assertEquals("latest_first", announcements.get("sort").getAsString());
+        }
+    }
+
+    private boolean isPinned(String siteId) {
+        return getJson("/api/users/current/sites?pinned=true").getAsJsonArray("sites").asList().stream()
+                .anyMatch(site -> siteId.equals(site.getAsJsonObject().get("siteId").getAsString()));
+    }
+
+    private JsonObject getJson(String url) {
+        APIResponse response = page.request().get(url);
+        try {
+            assertTrue(response.ok(), url + " returned HTTP " + response.status());
+            return JsonParser.parseString(response.text()).getAsJsonObject();
+        } finally {
+            response.dispose();
+        }
+    }
 
     @Test
     void userCanSaveATimeZoneAndReadItInANewSession() {

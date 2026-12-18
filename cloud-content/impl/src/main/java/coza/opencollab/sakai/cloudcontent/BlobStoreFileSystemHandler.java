@@ -47,7 +47,9 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
     private String baseContainer;
     private boolean useIdForPath = false;
     private String invalidCharactersRegex = "[:*?<|>]";
+    private String defaultBucketRegExp = "$1";
     private String region;
+    private String bucketRegExp;
 
     private MinioClient client;
 
@@ -348,6 +350,7 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
 
             return cis.getCount();
         } catch (Exception e) {
+            log.error("Error saving object {}: {}", e.getMessage(), e);
             throw new IOException("Unable to save object", e);
         }
     }
@@ -384,6 +387,12 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
                 }
                 client.makeBucket(mba.build());
             }
+        } catch (io.minio.errors.ErrorResponseException e) {
+            io.minio.messages.ErrorResponse er = e.errorResponse();
+            log.error("S3 error: code={}, message={}, bucket={}, resource={}, requestId={}, hostId={}",
+                    er.code(), er.message(), er.bucketName(), er.resource(),
+                    er.requestId(), er.hostId());
+            throw new IOException("ErrorResponseException - Unable to ensure bucket exists: " + container, e);
         } catch (Exception e) {
             throw new IOException("Unable to ensure bucket exists: " + container, e);
         }
@@ -412,7 +421,7 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
             if (index == -1) {
                 throw new IllegalArgumentException("No base container set. The path (" + path + ") must include a container and filename!");
             } else {
-                can.container = path.substring(0, index);
+                can.container = path.substring(0, index).replaceAll("^(.*)$", getBucketRegExp());
                 can.name = path.substring(index + 1);
             }
         } else {
@@ -420,6 +429,14 @@ public class BlobStoreFileSystemHandler implements FileSystemHandler {
             can.name = path;
         }
         return can;
+    }
+
+    public String getBucketRegExp() {
+        if (bucketRegExp == null) {
+            String configured = serverConfigurationService.getString("cloud.content.bucketRegExp", defaultBucketRegExp);
+            bucketRegExp = (configured == null ? null : configured.trim());
+        }
+        return bucketRegExp;
     }
 
     public String getRegion() {

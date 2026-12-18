@@ -351,13 +351,8 @@ public class MySessionTest extends BaseSessionComponentTest {
 
 	// note this is part of the protected API
 	@Test
-	public void testIsInactive() throws InterruptedException {
-		//return ((m_inactiveInterval > 0) && (System.currentTimeMillis() > (m_accessed + (m_inactiveInterval * 1000))));
-		MySession session = createSession();
-		int inactivityThreshold = 1;
-		session.setMaxInactiveInterval(1);
-		session.setActive();
-		Thread.sleep(inactivityThreshold * 2000);
+	public void testIsInactive() {
+		MySession session = createSessionSetMaxInActiveAndAccessTime(1, now() - 2000);
 		assertTrue(session.isInactive());
 	}
 

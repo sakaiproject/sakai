@@ -19,7 +19,9 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.LoadState;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,13 @@ class PostemTest extends SakaiUiTestBase {
         assertThat(page.locator("#addContentForm")).isVisible();
         assertThat(page.locator("#title")).isVisible();
         assertThat(page.locator("#released")).isVisible();
+
+        page.locator("#title").fill("Feedback");
+        page.locator("input.dz-hidden-input").setInputFiles(new FilePayload(
+            "feedback.csv", "text/csv", "Username,Feedback\ninstructor1,Well done\n".getBytes(StandardCharsets.UTF_8)));
+        page.locator("#gradebook-continue-button").click();
+        page.waitForURL("**/create_gradebook");
+        assertThat(page.locator("table.table-condensed")).containsText("Well done");
     }
 
     private String ensureCourseUrl() {

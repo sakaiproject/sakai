@@ -31,6 +31,8 @@ import org.sakaiproject.component.api.ComponentManager;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.PermissionException;
+import org.sakaiproject.portal.api.PortalService;
+import org.sakaiproject.search.api.SearchIndexBuilder;
 import org.sakaiproject.search.api.SearchService;
 import org.sakaiproject.search.tool.api.OpenSearchBean;
 import org.sakaiproject.search.tool.api.SearchAdminBean;
@@ -49,6 +51,8 @@ public class SearchBeanFactoryImpl implements SearchBeanFactory
 {
 
 	private SearchService searchService;
+	private SearchIndexBuilder searchIndexBuilder;
+	private PortalService portalService;
 
 	private SiteService siteService;
 
@@ -70,6 +74,8 @@ public class SearchBeanFactoryImpl implements SearchBeanFactory
 		sessionManager = (SessionManager) load(cm, SessionManager.class
 				.getName());
 		searchService = (SearchService) load(cm, SearchService.class.getName());
+		searchIndexBuilder = (SearchIndexBuilder) load(cm, SearchIndexBuilder.class.getName());
+		portalService = (PortalService) load(cm, PortalService.class.getName());
 		siteService = (SiteService) load(cm, SiteService.class.getName());
 		toolManager = (ToolManager) load(cm, ToolManager.class.getName());
 		userDirectoryService = (UserDirectoryService) load(cm, UserDirectoryService.class.getName());
@@ -98,7 +104,7 @@ public class SearchBeanFactoryImpl implements SearchBeanFactory
 		try
 		{
 			SearchBean searchBean = new SearchBeanImpl(request,
-					searchService, siteService, toolManager, userDirectoryService, securityService, serverConfigurationService);
+					searchService, searchIndexBuilder, portalService, siteService, toolManager, userDirectoryService, securityService, serverConfigurationService);
 
 			return searchBean;
 		}
@@ -136,7 +142,7 @@ public class SearchBeanFactoryImpl implements SearchBeanFactory
 		try
 		{
 			SearchBean searchBean = new SearchBeanImpl(request, sortName, filterName,
-					searchService, siteService, toolManager, userDirectoryService, securityService, serverConfigurationService);
+					searchService, searchIndexBuilder, portalService, siteService, toolManager, userDirectoryService, securityService, serverConfigurationService);
 
 			return searchBean;
 		}

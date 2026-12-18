@@ -27,8 +27,9 @@ import org.junit.Test;
 
 import org.sakaiproject.content.impl.serialize.impl.Type1BaseContentCollectionSerializer;
 
+/** Run explicitly with -Dtest=ProfileSerializerBenchmark. */
 @Slf4j
-public class ProfileSerializerTest
+public class ProfileSerializerBenchmark
 {
 	/**
 	 * Test method for

@@ -100,6 +100,11 @@
 			<value>#{Components["org.sakaiproject.tool.api.SessionManager"]}</value>
 		</managed-property>
 		<managed-property>
+			<description>API Dependency: portal service</description>
+			<property-name>portalService</property-name>
+			<value>#{Components["org.sakaiproject.portal.api.PortalService"]}</value>
+		</managed-property>
+		<managed-property>
 			<description>API Dependency: preferences service</description>
 			<property-name>preferencesService</property-name>
 			<value>#{Components["org.sakaiproject.user.api.PreferencesService"]}</value>

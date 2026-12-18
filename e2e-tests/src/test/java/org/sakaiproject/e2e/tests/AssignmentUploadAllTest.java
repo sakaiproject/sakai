@@ -112,7 +112,7 @@ class AssignmentUploadAllTest extends SakaiUiTestBase {
             assertThat(page.locator("body")).not().containsText(feedback);
             sakai.login(grader.username());
             openSubmissionList(siteUrl, title);
-            page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Release Grades").setExact(true)).click();
+            new AssignmentsUi(page, sakai).releaseGrades();
             assertThat(studentRow("student0011")).containsText("Returned");
             assertThat(studentRow("student0012")).containsText("Returned");
             sakai.login("student0012");

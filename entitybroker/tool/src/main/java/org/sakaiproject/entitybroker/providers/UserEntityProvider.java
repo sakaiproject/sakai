@@ -117,27 +117,16 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
     }
 
     public String createEntity(EntityReference ref, Object entity, Map<String, Object> params) {
-        String userId = null;
-        if (ref.getId() != null && ref.getId().length() > 0) {
-            userId = ref.getId();
-        }
         if (entity.getClass().isAssignableFrom(User.class)) {
             // if someone passes in a user or useredit
             User user = (User) entity;
-            if (userId == null && user.getId() != null) {
-                userId = user.getId();
-            }
-
-            //check if this user can add an account of this type
-            if (!canAddAccountType(user.getType())) {
-                throw new SecurityException("User can't add an account of type: " + user.getType());
-            }
+            String userId = getUserIdForCreation(ref, user);
 
             // NOTE: must assign empty password if user is created this way.... it sucks -AZ
             try {
                 User newUser = userDirectoryService.addUser(userId, user.getEid(), user.getFirstName(), user.getLastName(), 
                         user.getEmail(), "", user.getType(), user.getProperties());
-                userId = newUser.getId();
+                return newUser.getId();
             } catch (UserIdInvalidException e) {
                 throw new IllegalArgumentException("User ID is invalid, id=" + user.getId() + ", eid="+user.getEid(), e);
             } catch (UserAlreadyDefinedException e) {
@@ -148,14 +137,7 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
         } else if (entity.getClass().isAssignableFrom(EntityUser.class)) {
             // if they instead pass in the EntityUser object
             EntityUser user = (EntityUser) entity;
-            if (userId == null && user.getId() != null) {
-                userId = user.getId();
-            }
-
-            //check if this user can add an account of this type
-            if (!canAddAccountType(user.getType())) {
-                throw new SecurityException("User can't add an account of type: " + user.getType());
-            }
+            String userId = getUserIdForCreation(ref, user);
 
             try {
 
@@ -172,7 +154,7 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
                     rpe.addProperty(key, value);
                 }
                 userDirectoryService.commitEdit(edit);
-                userId = edit.getId();
+                return edit.getId();
             } catch (UserIdInvalidException e) {
                 throw new IllegalArgumentException("User ID is invalid: " + user.getId(), e);
             } catch (UserAlreadyDefinedException e) {
@@ -183,7 +165,6 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
         } else {
             throw new IllegalArgumentException("Invalid entity for creation, must be User or EntityUser object");
         }
-        return userId;
     }
 
     public Object getSampleEntity() {
@@ -612,20 +593,19 @@ public class UserEntityProvider extends AbstractEntityProvider implements CoreEn
     }
 
 
-    /**
-     * Can the current user add an account of this type see KNL-357
-     * @param type
-     * @return
-     */
-    private boolean canAddAccountType(String type) {
-        log.debug("canAddAccountType(" + type + ")");
-        //admin can always add users
-        if (developerHelperService.isUserAdmin(developerHelperService.getCurrentUserReference()))
-        {
-            log.debug("Admin user is allowed!");
-            return true;
+    private String getUserIdForCreation(EntityReference ref, User user) {
+        if (developerHelperService.isUserAdmin(developerHelperService.getCurrentUserReference())) {
+            return StringUtils.defaultIfEmpty(ref.getId(), user.getId());
         }
+        if (!canAddAccountType(user.getType())) {
+            throw new SecurityException("User can't add an account of type: " + user.getType());
+        }
+        // Let the directory assign the internal ID.
+        return null;
+    }
 
+    // Account type restrictions for non-superusers (KNL-357).
+    private boolean canAddAccountType(String type) {
         String currentSessionUserId = developerHelperService.getCurrentUserId();
         log.debug("checking if " + currentSessionUserId + " can add account of type: " + type);
 

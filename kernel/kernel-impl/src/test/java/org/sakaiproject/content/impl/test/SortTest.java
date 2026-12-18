@@ -26,13 +26,43 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import org.junit.AfterClass;
 import org.junit.Assert;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
+import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.content.impl.ContentHostingComparator;
 import org.sakaiproject.entity.api.ResourceProperties;
+import org.sakaiproject.time.api.TimeService;
+import org.sakaiproject.time.impl.BasicTimeService;
+import org.sakaiproject.time.impl.UserLocaleServiceImpl;
+import org.sakaiproject.time.impl.UserTimeServiceImpl;
 
 public class SortTest {
+	private static boolean previousTestingMode;
+
+	@BeforeClass
+	public static void setUp() {
+		// The comparator tries to parse nonnumeric display names as dates before comparing text.
+		previousTestingMode = ComponentManager.testingMode;
+		ComponentManager.testingMode = true;
+		BasicTimeService timeService = new BasicTimeService();
+		timeService.setUserLocaleService(new UserLocaleServiceImpl());
+		timeService.setUserTimeService(new UserTimeServiceImpl());
+		timeService.init();
+		ComponentManager.loadComponent(TimeService.class, timeService);
+	}
+
+	@AfterClass
+	public static void tearDown() {
+		try {
+			ComponentManager.shutdown();
+		} finally {
+			ComponentManager.testingMode = previousTestingMode;
+		}
+	}
+
 	@Test
 	public void testSorts() {
 		ContentHostingComparator c = new ContentHostingComparator(ResourceProperties.PROP_DISPLAY_NAME, true); 

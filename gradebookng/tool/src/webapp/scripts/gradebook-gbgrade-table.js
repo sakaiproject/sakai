@@ -945,6 +945,8 @@ GbGradeTable.renderTable = function (elementId, tableData) {
     resizable: allowColumnResizing,
     editTriggerEvent:"click",
     selectableRange:1,
+    selectableRangeBlurEditOnNavigate: true,
+    selectableRangeCommitEditOnNavigate: true,
     selectableRangeColumns:true,
     selectableRangeClearCells:true,
 
@@ -1020,13 +1022,8 @@ GbGradeTable.renderTable = function (elementId, tableData) {
       const assignmentId = column.assignmentId;
 
       GbGradeTable.setScore(studentId, assignmentId, oldScore, newScore)
-        .then(() => {
-          cell.getRow().reformat();
-        })
-        .catch(error => {
-          console.error("Error updating score:", error);
-          cell.getRow().reformat();
-        });
+        .catch(error => console.error("Error updating score:", error))
+        .finally(() => GbGradeTable.refreshCell(cell));
     }
   });
 
@@ -1595,7 +1592,7 @@ GbGradeTable.colForCategoryScore = function(categoryId) {
   
   return GbGradeTable.instance.getColumns().findIndex(function(column) {
     const formatterParams = column.getDefinition().formatterParams;
-    return formatterParams && formatterParams._data_ && formatterParams._data_.categoryId === parsedCategoryId;
+    return formatterParams?._data_?.type === "category" && formatterParams._data_.categoryId === parsedCategoryId;
   });
 };
 
@@ -1864,16 +1861,21 @@ GbGradeTable.hasExcuse = function(student, assignmentId) {
 };
 
 GbGradeTable.redrawCell = function(rowIndex, colIndex) {
-  GbGradeTable.redrawCells([[rowIndex, colIndex]]);
+  const row = GbGradeTable.instance.getRows()[rowIndex];
+  const column = GbGradeTable.instance.getColumns()[colIndex];
+  if (row && column) {
+    GbGradeTable.refreshCell(row.getCell(column));
+  }
 };
 
-GbGradeTable.redrawCells = function(cells) {
-  cells.forEach(function(cell) {
+// Gradebook formatters update the cell in place. Tabulator runs them on commit or cancel.
+GbGradeTable.refreshCell = function(cell) {
+  if (cell.getElement().classList.contains("tabulator-editing")) {
+    return;
+  }
 
-    const rowComponent = GbGradeTable.instance.getRows()[cell[0]];
-
-    rowComponent && rowComponent.reformat();
-  });
+  const { formatter, formatterParams } = cell.getColumn().getDefinition();
+  formatter(cell, formatterParams);
 };
 
 GbGradeTable.formatCategoryAverage = function(value) {
@@ -1924,7 +1926,8 @@ GbGradeTable.getFilteredColumns = function() {
         width: 180,
         sorter: (a, b) => GbGradeTable.parseGradeValue(a) - GbGradeTable.parseGradeValue(b),
         editor: column.type === 'category' || column.externallyMaintained ? false : "GbGradeTableEditor",
-        editable: () => !GbGradeTable.clickOnCellControl,
+        editable: cell => !GbGradeTable.clickOnCellControl
+          && !GbGradeTable.isReadOnly(cell.getRow().getData()[GbGradeTable.STUDENT_COLUMN_INDEX], column.assignmentId),
       }))
   );
 };
@@ -3097,34 +3100,28 @@ GbGradeTable.syncCourseGrade = function(studentId, courseGradeData) {
 
 
 GbGradeTable.syncCategoryAverage = function(studentId, categoryId, categoryScore, droppedItems) {
-    var categoryScoreAsLocaleString = GbGradeTable.localizeNumber(categoryScore);
+  const tableRow = GbGradeTable.rowForStudent(studentId);
+  const tableCol = GbGradeTable.colForCategoryScore(categoryId);
+  if (tableCol >= 0) {
+    const field = GbGradeTable.instance.getColumns()[tableCol].getField();
+    GbGradeTable.setCellState('synced', tableRow, field);
+    GbGradeTable.instance.getRows()[tableRow].update({ [field]: categoryScore });
+  }
 
-    // update table
-    var tableRow = GbGradeTable.rowForStudent(studentId);
-    const tableCol = GbGradeTable.colForCategoryScore(categoryId);
-    if (tableCol >= 0) { // column is visible?
-        GbGradeTable.setCellState('synced', tableRow, tableCol);
-    }
-    // update model
-    var modelRow = GbGradeTable.modelIndexForStudent(studentId);
-    var modelCol = $.inArray(GbGradeTable.colModelForCategoryId(categoryId), GbGradeTable.columns);
-    GbGradeTable.grades[modelRow][modelCol + GbGradeTable.FIXED_COLUMN_OFFSET] = categoryScore;
+  const modelRow = GbGradeTable.modelIndexForStudent(studentId);
+  const modelCol = GbGradeTable.columns.indexOf(GbGradeTable.colModelForCategoryId(categoryId));
+  GbGradeTable.grades[modelRow][modelCol + GbGradeTable.FIXED_COLUMN_OFFSET] = categoryScore;
 
-    // update dropped status of all items in this category
-    var categoryItems = GbGradeTable.itemsInCategory(categoryId);
-    var cellsToRedraw = [];
-    
-    if(typeof droppedItems !== 'undefined' && droppedItems.length > 0){
-        categoryItems.forEach(function(col) {
-	        var dropped = droppedItems.indexOf(col.assignmentId) > -1;
-	        var columnIndex = GbGradeTable.colForAssignment(col.assignmentId);
-	        var student = GbGradeTable.modelForStudent(studentId);
-	        GbGradeTable.updateHasDroppedScores(student, columnIndex - GbGradeTable.FIXED_COLUMN_OFFSET, dropped);
-	        cellsToRedraw.push([tableRow, columnIndex]);
-        });
-    }
-
-    GbGradeTable.redrawCells(cellsToRedraw);
+  if (droppedItems) {
+    const student = GbGradeTable.modelForStudent(studentId);
+    GbGradeTable.itemsInCategory(categoryId).forEach(column => {
+      const dropped = droppedItems.includes(column.assignmentId);
+      if (GbGradeTable.hasDropped(student, column.assignmentId) !== dropped) {
+        GbGradeTable.updateHasDroppedScores(student, GbGradeTable.columns.indexOf(column), dropped);
+        GbGradeTable.redrawCell(tableRow, GbGradeTable.colForAssignment(column.assignmentId));
+      }
+    });
+  }
 };
 
 // If an entered score is invalid, we keep track of the last good value here

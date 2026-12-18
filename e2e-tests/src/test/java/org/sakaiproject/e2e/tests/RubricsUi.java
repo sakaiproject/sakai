@@ -24,6 +24,7 @@ import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.TimeoutError;
 import com.microsoft.playwright.options.RequestOptions;
 
 /** Steps with rubrics shared by the Assignments tests: the rubric, its use in an assignment and filling it in. */
@@ -160,7 +161,14 @@ final class RubricsUi {
         assertThat(body).isVisible();
         body.click();
         page.keyboard().type(text);
-        comment.locator(".buttons button").click();
+        // Inside a modal dialog the dropdown can close by itself while the editor settles; the editor still
+        // saves the comment when it loses the focus, which the filled icon shows.
+        Locator done = comment.locator(".buttons button");
+        try {
+            done.click(new Locator.ClickOptions().setTimeout(3_000));
+        } catch (TimeoutError closed) {
+            assertThat(done).isHidden();
+        }
         assertThat(comment.locator("i.bi-chat-fill")).isVisible();
     }
 }

@@ -397,6 +397,10 @@ class SamigoTest extends SakaiUiTestBase {
         page.locator("input[name='itemForm:TF']").first().check();
         saveQuestionAndWaitForPoolEditor();
 
+        page.locator("[name='editform:questionpool-questions:0:removeCheckbox']").check();
+        page.locator("[id='editform:moveSubmit']").click();
+        assertThat(page.locator("#movePool h3")).hasText("Move Question");
+
         page.navigate(courseUrl);
         sakai.toolClick("Tests");
         openNewAssessmentForm();

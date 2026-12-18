@@ -35,7 +35,7 @@ import org.sakaiproject.util.ByteStorageConversion;
  *
  */
 @Slf4j
-public class ByteStorageConversionCheck
+public class ByteStorageConversionTest
 {
 	@Test
 	public void test256Conversion() {
