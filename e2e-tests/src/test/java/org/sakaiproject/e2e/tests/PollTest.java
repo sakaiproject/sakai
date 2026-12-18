@@ -76,6 +76,9 @@ class PollTest extends SakaiUiTestBase {
 
         page.locator("form:visible input[type=\"text\"]").first().fill(POLL_TITLE);
 
+        assertThat(page.locator("#cke_poll-details")).isVisible();
+        sakai.typeCkEditor("poll-details", "<strong>Choose one answer.</strong>");
+
         LocalDateTime now = LocalDateTime.now();
         // Keep poll open regardless of browser/server timezone differences in CI.
         String openDateTime = now.minusDays(1).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"));
@@ -88,13 +91,14 @@ class PollTest extends SakaiUiTestBase {
             .first()
             .click(new Locator.ClickOptions().setForce(true));
 
-        assertThat(page.locator("textarea")).isVisible();
-
-        page.locator("textarea").fill("Yes");
+        assertThat(page.locator("#cke_option-text")).isVisible();
+        sakai.typeCkEditor("option-text", "<strong>Yes</strong>");
         page.locator("button:has-text(\"Save\"), input[type=\"submit\"][value*=\"Save\"]").first().click(new Locator.ClickOptions().setForce(true));
 
         assertThat(page.locator(".sak-banner-success")).isVisible();
         assertThat(page.locator("#poll-text")).hasValue(POLL_TITLE);
+        assertThat(page.locator("#poll-details")).hasValue(Pattern.compile("<strong>Choose one answer\\.</strong>"));
+        assertThat(page.locator("td strong").filter(new Locator.FilterOptions().setHasText("Yes"))).isVisible();
 
         Locator addOptionButton = addOptionControl();
         if (!isVisible(addOptionButton, 5_000)) {
@@ -108,7 +112,7 @@ class PollTest extends SakaiUiTestBase {
         assertThat(addOptionButton).isVisible();
         addOptionButton.click(new Locator.ClickOptions().setForce(true));
 
-        page.locator("textarea").fill("No");
+        sakai.typeCkEditor("option-text", "No");
         page.locator("button:has-text(\"Save\"), input[type=\"submit\"][value*=\"Save\"]").first().click(new Locator.ClickOptions().setForce(true));
 
         assertThat(page.locator(".sak-banner-success")).isVisible();
@@ -132,7 +136,7 @@ class PollTest extends SakaiUiTestBase {
             new Locator.GetByRoleOptions().setName("Add").setExact(true)).click();
 
         page.locator("#poll-text").fill(LIMITS_POLL_TITLE);
-        page.locator("#poll-details").fill("Poll limits regression test");
+        sakai.typeCkEditor("poll-details", "Poll limits regression test");
 
         LocalDateTime now = LocalDateTime.now();
         page.locator("input[name=\"openDate\"]").fill(now.minusDays(1).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")));
@@ -170,11 +174,15 @@ class PollTest extends SakaiUiTestBase {
         page.locator("input[name=\"maxOptions\"]").fill("6");
         sakai.submitForm(saveButton::click);
 
-        assertThat(page.locator("textarea")).isVisible();
+        sakai.typeCkEditor("option-text", "<p>&nbsp;&nbsp;&nbsp;</p>");
+        page.locator("button[name='submitAction'][value='save']").click();
+        assertThat(page.locator("#option-text ~ .invalid-feedback")).containsText("You must specify some text for the option");
 
-        page.locator("textarea").fill("Option one");
+        sakai.typeCkEditor("option-text",
+            "<video controls=\"controls\" preload=\"none\"><source src=\"/media/video.mp4\" type=\"video/mp4\"></video>");
         page.locator("button:has-text(\"Save\"), input[type=\"submit\"][value*=\"Save\"]").first().click(new Locator.ClickOptions().setForce(true));
         assertThat(page.locator(".sak-banner-success")).isVisible();
+        assertThat(page.locator("td video > source")).hasAttribute("src", "/media/video.mp4");
 
         Locator addOptionButton = addOptionControl();
         if (!isVisible(addOptionButton, 5_000)) {
@@ -188,9 +196,10 @@ class PollTest extends SakaiUiTestBase {
         assertThat(addOptionButton).isVisible();
         addOptionButton.click(new Locator.ClickOptions().setForce(true));
 
-        page.locator("textarea").fill("Option two");
+        sakai.typeCkEditor("option-text", "<img src=\"/library/skin/images/accept.png\" alt=\"Image-only answer\">");
         page.locator("button:has-text(\"Save\"), input[type=\"submit\"][value*=\"Save\"]").first().click(new Locator.ClickOptions().setForce(true));
         assertThat(page.locator(".sak-banner-success")).isVisible();
+        assertThat(page.locator("td img[alt='Image-only answer']")).isVisible();
 
         // min/max of 6 exceeds the 2 available options
         page.locator("button:has-text(\"Save\"), input[type=\"submit\"][value*=\"Save\"]").first().click(new Locator.ClickOptions().setForce(true));
@@ -224,7 +233,7 @@ class PollTest extends SakaiUiTestBase {
             .first()
             .click(new Locator.ClickOptions().setForce(true));
 
-        assertThat(page.locator("textarea")).isVisible();
+        assertThat(page.locator("#cke_option-text")).isVisible();
         assertThat(page.locator("body")).containsText(DEFAULT_DATES_POLL_TITLE);
 
         page.locator("a[href*='/votePolls']").first().click();
