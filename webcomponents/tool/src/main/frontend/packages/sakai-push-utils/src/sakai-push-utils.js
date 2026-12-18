@@ -147,6 +147,9 @@ export const shouldShowPWAPrompt = () => {
 
 const serviceWorkerPath = "/sakai-service-worker.js";
 
+const registrationErrorKey = `sakai-push-registration-failed-${getUserId()}`;
+export const hasPushRegistrationError = () => localStorage.getItem(registrationErrorKey) === "true";
+
 const subscribe = (reg, resolve) => {
 
   const pushKeyUrl = "/api/keys/sakaipush";
@@ -191,10 +194,12 @@ const subscribe = (reg, resolve) => {
           throw new Error(`Network error while posting push endpoint: ${url}`);
         }
 
+        localStorage.removeItem(registrationErrorKey);
         console.debug("Subscription details sent successfully to backend");
         resolve("granted");
       })
       .catch (error => {
+        localStorage.setItem(registrationErrorKey, "true");
         console.error("Error sending subscription to backend:", error);
         resolve(PUSH_PERMISSION_STATES.ERROR);
       });
