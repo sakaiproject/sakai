@@ -176,11 +176,15 @@ class RubricsTest extends SakaiUiTestBase {
         Locator addRating = page.getByRole(AriaRole.BUTTON,
                 new Page.GetByRoleOptions().setName("Add rating to Criterion 1")).first();
         Locator editor = page.locator("sakai-rubric-criterion-rating-edit .modal.show");
+        Locator ratings = page.locator(".criterion-ratings:visible").first().locator(".rating-item");
+        assertThat(ratings.first()).isVisible();
+        int initialCount = ratings.count();
         for (int attempt = 0; attempt < 3; attempt++) {
             addRating.click();
             assertThat(editor).hasCount(1);
             editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
             assertThat(editor).hasCount(0);
+            assertThat(ratings).hasCount(initialCount);
         }
     }
 }
