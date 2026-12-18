@@ -2886,10 +2886,12 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     itemGradings = null;
                 }
 
-                Map<Long, List<ItemGradingData>> studentGradingMap = itemGradings == null ? null : itemGradings.stream()
-                        .collect(Collectors.groupingBy(ItemGradingData::getPublishedItemId));
+                boolean gradingDetailsAvailable = itemGradings != null;
+                Map<Long, List<ItemGradingData>> studentGradingMap = gradingDetailsAvailable
+                        ? itemGradings.stream().collect(Collectors.groupingBy(ItemGradingData::getPublishedItemId))
+                        : Map.of();
                 if (isOneSelectionType) {
-                    if (studentGradingMap == null) {
+                    if (!gradingDetailsAvailable) {
                         responseList.addAll(Collections.nCopies(3, CellValue.EMPTY()));
                     } else {
                         List<Integer> counts = gradingData.getForGrade()
@@ -2905,18 +2907,10 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                 }
                 responseList.add(CellValue.STRING(assessmentGradingComments));
 
-                if (studentGradingMap == null) {
-                    if (showPartAndTotalScoreSpreadsheetColumns && sectionScores.size() > 1) {
-                        responseList.addAll(sectionScoreColumnStart, Collections.nCopies(sectionScores.size(), CellValue.EMPTY()));
-                    }
-                    dataList.add(responseList);
-                    continue;
-                }
-
                 List<List<ItemGradingData>> grades = new ArrayList<>(studentGradingMap.values());
                 grades.sort(new QuestionComparator(publishedItemHash));
 
-                //Add the blank gradings for the questions not answered in random pools.
+                // Preserve the question layout for undrawn items and unavailable grading details.
                 if (grades.size() < publishItemSet.size()) {
                     int index = -1;
                     for (Object pido : publishItemSet) {
@@ -3230,7 +3224,7 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     if (questionNotPresented) {
                         sectionSequenceNumber = EmptyItemGrading.class.cast(grade).getSectionSequence();
                         questionNumber = EmptyItemGrading.class.cast(grade).getItemSequence();
-                        responseList.add(CellValue.STRING("-")); // question text
+                        responseList.add(gradingDetailsAvailable ? CellValue.STRING("-") : CellValue.EMPTY()); // question text
                         if (isMatrixItem) {
                             for (int i = 0; i < matrixResponseCount; i++) {
                                 responseList.add(CellValue.EMPTY());
@@ -3244,7 +3238,7 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                             responseList.add(CellValue.EMPTY()); // grader comments
                         } else {
                             responseList.add(CellValue.EMPTY()); // response
-                            responseList.add(CellValue.DOUBLE(0.0d)); // points
+                            responseList.add(gradingDetailsAvailable ? CellValue.DOUBLE(0.0d) : CellValue.EMPTY()); // points
                             if (itemHasRationale) {
                                 responseList.add(CellValue.EMPTY());
                             }
@@ -3406,7 +3400,7 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     if (sectionScores.size() > 1) {
                         for (Integer integer : sectionScores.keySet()) {
                             Double partScore = sectionScores.get(integer);
-                            responseList.add(sectionScoreColumnStart++, CellValue.DOUBLE(partScore));
+                            responseList.add(sectionScoreColumnStart++, gradingDetailsAvailable ? CellValue.DOUBLE(partScore) : CellValue.EMPTY());
                         }
                     }
                 }
