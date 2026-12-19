@@ -35,9 +35,11 @@ export class SakaiWidgetPanel extends SakaiShadowElement {
     _widgets: { state: true },
     _dragIndex: { state: true },
     _toolnames: { state: true },
-    _narrowColumns: { state: true },
+    _columns: { state: true },
+    _hasHero: { state: true },
     widgetFilters: { type: Object },
     gradesRevealOnClick: { attribute: "grades-reveal-on-click", type: Boolean },
+    heroWidth: { attribute: "hero-width", type: String },
   };
 
   constructor() {
@@ -46,7 +48,8 @@ export class SakaiWidgetPanel extends SakaiShadowElement {
     this.state = "view";
     this._layout = [];
     this._dragIndex = undefined;
-    this._narrowColumns = false;
+    this._columns = 1;
+    this._hasHero = false;
     this.gradesRevealOnClick = true;
     this.loadTranslations("widgetpanel");
     loadToolnames().then(r => this._toolnames = r || {});
@@ -59,11 +62,11 @@ export class SakaiWidgetPanel extends SakaiShadowElement {
     this._resizeObserver = new ResizeObserver(entries => {
       const width = entries[0]?.contentRect?.width;
       if (typeof width === "number") {
-        this._updateNarrowColumns(width);
+        this._columns = this._columnCount(width);
       }
     });
     this._resizeObserver.observe(this);
-    this._updateNarrowColumns(this.clientWidth);
+    this._columns = this._columnCount(this.clientWidth);
   }
 
   disconnectedCallback() {
@@ -73,15 +76,32 @@ export class SakaiWidgetPanel extends SakaiShadowElement {
     super.disconnectedCallback();
   }
 
-  _updateNarrowColumns(width) {
+  _onHeroSlotChange(e) {
+
+    this._hasHero = e.target.assignedElements().length > 0;
+  }
+
+  _columnCount(width) {
 
     const styles = getComputedStyle(this);
-    const minWidget = parseFloat(styles.getPropertyValue("--sakai-widget-panel-min-widget-width")) || 380;
-    const gap = parseFloat(styles.getPropertyValue("--sakai-widget-panel-gutter-width")) || 14;
-    const narrow = width > 0 && width < (minWidget * 2 + gap);
-    if (narrow !== this._narrowColumns) {
-      this._narrowColumns = narrow;
-    }
+    const minWidget = parseFloat(styles.getPropertyValue("--sakai-widget-panel-min-widget-width"));
+    const gap = parseFloat(styles.getPropertyValue("--_widget-grid-gap"));
+    return Math.max(1, Math.floor((width + gap) / (minWidget + gap)));
+  }
+
+  _heroUsesAutoHeight() {
+
+    return this._hasHero && (this.heroWidth === "full"
+      || this._columns < 2
+      || (this.heroWidth === "wide" && this._columns < 3));
+  }
+
+  heroRowSpan(height) {
+
+    const styles = getComputedStyle(this);
+    const rowHeight = parseFloat(styles.getPropertyValue("--sakai-widget-panel-row-height"));
+    const gap = parseFloat(styles.getPropertyValue("--_widget-grid-gap"));
+    return Math.max(1, Math.ceil((height + gap) / (rowHeight + gap)));
   }
 
   set editing(value) {
@@ -286,7 +306,7 @@ export class SakaiWidgetPanel extends SakaiShadowElement {
 
     const { w, h } = this._tileSpan(tile);
     return {
-      w: this._narrowColumns ? 1 : w,
+      w: this._columns < 2 ? 1 : w,
       h,
       configuredW: w,
     };
@@ -521,8 +541,10 @@ export class SakaiWidgetPanel extends SakaiShadowElement {
       ` : nothing}
 
       <div id="grid"
+          ?data-hero-auto=${this._heroUsesAutoHeight()}
           @dragover=${this.editing ? this._onDragOver : nothing}
           @drop=${this.editing ? e => this._onDrop(e, this._layout.length) : nothing}>
+        <slot name="hero" @slotchange=${this._onHeroSlotChange}></slot>
         ${repeat(this._layout ?? [], tileKey, (tile, i) => html`
           ${this.getWidget(tile, i)}
         `)}
@@ -538,6 +560,7 @@ export class SakaiWidgetPanel extends SakaiShadowElement {
         width: var(--sakai-widget-panel-width, 100%);
         background-color: var(--sakai-tool-bg-color);
         --sakai-widget-panel-row-height: 420px;
+        --_widget-grid-gap: var(--sakai-widget-panel-gutter-width, 16px);
         --sakai-widget-panel-min-widget-width: 380px;
       }
       a {
@@ -578,8 +601,28 @@ export class SakaiWidgetPanel extends SakaiShadowElement {
           minmax(min(100%, var(--sakai-widget-panel-min-widget-width)), 1fr)
         );
         grid-auto-rows: var(--sakai-widget-panel-row-height);
-        gap: var(--sakai-widget-panel-gutter-width, 1rem);
+        gap: var(--_widget-grid-gap);
         min-height: 4rem;
+      }
+
+      #grid[data-hero-auto] {
+        grid-template-rows: auto;
+      }
+
+      #grid ::slotted([slot="hero"]) {
+        min-width: 0;
+        min-height: 0;
+        max-width: 100%;
+        grid-row: span var(--sakai-widget-panel-hero-row-span, 1);
+      }
+
+      :host([hero-width="wide"]) #grid ::slotted([slot="hero"]) {
+        grid-column: span 2;
+      }
+
+      :host #grid[data-hero-auto] ::slotted([slot="hero"]) {
+        grid-column: 1 / -1;
+        grid-row: auto;
       }
 
       .widget-tile {
