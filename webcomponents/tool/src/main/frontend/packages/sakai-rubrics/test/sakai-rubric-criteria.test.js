@@ -122,7 +122,7 @@ describe("sakai-rubric-criteria tests", () => {
       expect(save.disabled).to.equal(!canSave);
       if (draft && weights.reduce((total, weight) => total + weight, 0) !== 100) {
         const publish = el.renderRoot.querySelector("button.draft");
-        expect(publish.classList.contains("disabled")).to.be.true;
+        expect(publish.getAttribute("aria-disabled")).to.equal("true");
         publish.click();
         expect(rubric.draft).to.be.true;
         expect(fetchMock.callHistory.calls(data.rubric4OwnerUrl)).to.have.length(0);

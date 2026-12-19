@@ -80,6 +80,10 @@ class RubricWeightsTest extends SakaiUiTestBase {
         rubric.locator(".rubric-toggle").click();
         assertThat(weight).hasValue("50");
         assertThat(rubric.locator("button.draft")).hasAttribute("aria-label", "In order to publish the rubric: Weighting for the criterions must equal 100%");
+        Locator publish = rubric.locator("button.draft");
+        assertThat(publish).hasAttribute("title", "In order to publish the rubric: Weighting for the criterions must equal 100%");
+        publish.hover(new Locator.HoverOptions().setTimeout(3000));
+        assertThat(publish).isDisabled();
         weight.fill("100");
         assertThat(rubric.locator(".card").filter(new Locator.FilterOptions().setHasText("Total Weight"))).containsText("100%");
         page.waitForResponse(response -> response.url().contains("/rubrics/")
