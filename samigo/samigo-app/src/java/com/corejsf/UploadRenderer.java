@@ -73,9 +73,14 @@ public class UploadRenderer extends Renderer {
     writer.writeAttribute("type","file","type");
     writer.writeAttribute("name",clientId + UPLOAD,"clientId");
     writer.writeAttribute("id",clientId + UPLOAD,"clientId");
+    writer.writeAttribute("data-max-bytes", maxUploadBytes(ComponentManager.get(ServerConfigurationService.class)), null);
     writer.writeAttribute("size", "50", null);
     writer.endElement("input");
     writer.flush();
+  }
+
+  private long maxUploadBytes(ServerConfigurationService config) {
+    return config.getInt("samigo.sizeMax", 20480) * 1024L;
   }
 
   public void decode(FacesContext context, UIComponent component){
@@ -89,9 +94,8 @@ public class UploadRenderer extends Renderer {
     log.debug("wrappedUpload = {}", item);
 
     ServerConfigurationService serverConfigurationService = ComponentManager.get(ServerConfigurationService.class);
-    int maxSizeKiB = serverConfigurationService.getInt("samigo.sizeMax", 20480);
 
-    if (item != null && item.getSize() > maxSizeKiB * 1024L) {
+    if (item != null && item.getSize() > maxUploadBytes(serverConfigurationService)) {
       ((ServletContext)external.getContext()).setAttribute("TEMP_FILEUPLOAD_SIZE", item.getSize() / 1024L);
       ((EditableValueHolder) component).setSubmittedValue("SizeTooBig:" + item.getName());
       return;
