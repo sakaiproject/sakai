@@ -24,6 +24,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.sakaiproject.accountvalidator.api.dto.PasswordResetRequest;
+import org.sakaiproject.accountvalidator.api.service.PasswordResetResult;
 import org.sakaiproject.accountvalidator.api.model.ValidationAccount;
 import org.sakaiproject.accountvalidator.impl.jobs.CheckAccountsJob;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -34,6 +36,7 @@ import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.id.api.IdManager;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
+import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserNotDefinedException;
 import org.sakaiproject.util.ResourceLoader;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -394,6 +397,20 @@ public class AccountValidationServiceTest extends AbstractTransactionalJUnit4Spr
     @Test(expected = IllegalArgumentException.class)
     public void testResendValidationWithInvalidToken() {
         service.resendValidation("invalid-token");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void rejectedPasswordLeavesTheResetTokenUsable() throws Exception {
+        PasswordReset reset = service.sendPasswordReset(userOne);
+        UserEdit edit = Mockito.mock(UserEdit.class);
+        Mockito.when(userDirectoryService.editUser(userOne)).thenReturn(edit);
+        Mockito.when(userDirectoryService.validatePassword("password", edit)).thenReturn(UserDirectoryService.PasswordRating.FAILED);
+
+        Assert.assertEquals(PasswordResetResult.PASSWORD_REJECTED, service.completePasswordReset(reset.getToken(),
+                new PasswordResetRequest("password", "password")));
+        Mockito.verify(userDirectoryService).cancelEdit(edit);
+        Assert.assertNotNull(service.getPasswordResetByToken(reset.getToken()));
     }
 
     @Test
