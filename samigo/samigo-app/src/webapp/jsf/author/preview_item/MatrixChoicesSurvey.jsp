@@ -63,7 +63,8 @@
  	
 </h:panelGrid>
 
-<h:panelGroup rendered="#{!author.isEditPendingAssessmentFlow && publishedSettings.feedbackAuthoring ne '2' }">
+<h:panelGroup rendered="#{question.itemData.generalItemFbIsNotEmpty
+    && (author.isEditPendingAssessmentFlow ? assessmentSettings.feedbackAuthoring : publishedSettings.feedbackAuthoring) ne '2'}">
   <h:outputLabel value="#{commonMessages.feedback}: " />
   <h:outputText value="#{question.itemData.generalItemFeedback}" escape="false" />
 </h:panelGroup>

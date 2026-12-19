@@ -360,8 +360,18 @@ class SamigoPoolsTest extends SakaiUiTestBase {
         try (TestUser owner = newInstructor()) {
             importPool(owner, SMALL_POOL);
             samigo.openPool(IMPORTED_POOL);
+            page.locator("[id='editform:addQlink']").click();
+            page.locator("#selectQuestionType select").selectOption(new SelectOption().setLabel("Survey - Matrix of Choices"));
+            samigo.clickSubmit("Save");
+            samigo.questionText("Rate each topic.");
+            page.locator("[id='itemForm:rowData']").fill("Algebra");
+            page.locator("[id='itemForm:columnData']").fill("Easy\nHard");
+            samigo.generalFeedback("Choose the rating that best fits.");
+            samigo.clickSubmit("Save");
+
             page.locator("[id='editform:previewlink']").click();
             Locator preview = page.locator(".portletBody");
+            assertThat(page.locator("#parts")).containsText("Choose the rating that best fits.");
             assertThat(preview).containsText("MC1: Single Correct");
             assertThat(preview).containsText("Selection-level feedback for correct answer");
             assertThat(preview).containsText("This is correct answer feedback");
