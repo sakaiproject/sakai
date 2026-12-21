@@ -41,10 +41,15 @@ final class RubricsToolUi {
         this.sakai = sakai;
     }
 
-    /** Opens the Rubrics tool of the site, as the signed-in user. */
+    /**
+     * Opens the Rubrics tool of the site, as the signed-in user. Its link is taken by its title in English or
+     * Spanish, the languages of these tests' sites.
+     */
     void open(String siteUrl) {
         sakai.gotoPath(siteUrl);
-        sakai.toolClick("Rubrics");
+        page.locator("#portal-nav-sidebar a.btn-nav[href*='/site/" + sakai.siteIdFromUrl(siteUrl) + "/']:visible")
+                .filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*(Rubrics|Rúbricas)\\s*$")))
+                .first().click();
         // The portal moves the focus once the page has loaded, which would interrupt the steps that follow.
         sakai.waitForPortalFocus();
         assertThat(page.locator("#site_rubrics")).isVisible();
@@ -55,7 +60,7 @@ final class RubricsToolUi {
         page.locator(".add-rubric").click();
         Locator editor = page.locator("#site_rubrics sakai-rubric sakai-rubric-edit .modal.show");
         editor.locator("input").fill(title);
-        saved(() -> editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save").setExact(true)).click());
+        saved(() -> editor.locator(".modal-footer button.btn-primary").click());
         assertThat(editor).hasCount(0);
         Locator rubric = rubric(title);
         assertThat(rubric).hasCount(1);
@@ -203,6 +208,18 @@ final class RubricsToolUi {
         Locator editor = openRatingEditor(rating);
         fillRating(editor, title, points, description);
         saveRating(editor);
+    }
+
+    /** Sets the language of a site from Site Info, as its instructor. */
+    void siteLanguage(String siteUrl, String locale) {
+        sakai.gotoPath(siteUrl);
+        sakai.toolClick("Site Info");
+        page.locator(".navIntraTool a, .navIntraTool button")
+                .filter(new Locator.FilterOptions().setHasText("Edit Site Information")).first().click();
+        page.locator("#locales").selectOption(locale);
+        page.locator("input[type='submit'][name='continue']").click();
+        sakai.submitForm(() -> page.locator("input[name='eventSubmit_doSave_siteInfo']").click());
+        assertThat(page.locator("html")).hasAttribute("lang", locale.replace('_', '-'));
     }
 
     /** Runs the action and waits for the change it saves in the Rubrics API. */
