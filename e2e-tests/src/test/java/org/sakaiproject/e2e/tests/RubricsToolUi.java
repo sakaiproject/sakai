@@ -1,0 +1,218 @@
+/*
+ * Copyright (c) 2003-2026 The Apereo Foundation
+ *
+ * Licensed under the Educational Community License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *             http://opensource.org/licenses/ecl2
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.sakaiproject.e2e.tests;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
+import java.util.List;
+import java.util.regex.Pattern;
+import org.sakaiproject.e2e.support.SakaiHelper;
+
+/** Steps in the Rubrics tool shared by the Rubrics tests: its rubrics, criteria and ratings, and their editors. */
+final class RubricsToolUi {
+
+    static final String TOOL_ID = "sakai.rubrics";
+
+    /** The titles of the text nodes of each element, leaving out the editors nested in them. */
+    private static final String OWN_TEXT = "els => els.map(el => [...el.childNodes]"
+            + ".filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('').trim())";
+
+    private final Page page;
+    private final SakaiHelper sakai;
+
+    RubricsToolUi(Page page, SakaiHelper sakai) {
+        this.page = page;
+        this.sakai = sakai;
+    }
+
+    /** Opens the Rubrics tool of the site, as the signed-in user. */
+    void open(String siteUrl) {
+        sakai.gotoPath(siteUrl);
+        sakai.toolClick("Rubrics");
+        // The portal moves the focus once the page has loaded, which would interrupt the steps that follow.
+        sakai.waitForPortalFocus();
+        assertThat(page.locator("#site_rubrics")).isVisible();
+    }
+
+    /** Adds a rubric with the title in the open tool, as the Add Rubric button and its title editor do, and returns it expanded. */
+    Locator addRubric(String title) {
+        page.locator(".add-rubric").click();
+        Locator editor = page.locator("#site_rubrics sakai-rubric sakai-rubric-edit .modal.show");
+        editor.locator("input").fill(title);
+        saved(() -> editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save").setExact(true)).click());
+        assertThat(editor).hasCount(0);
+        Locator rubric = rubric(title);
+        assertThat(rubric).hasCount(1);
+        assertThat(rubric.locator(".rubric-details")).isVisible();
+        return rubric;
+    }
+
+    /** A rubric of the site, by title. */
+    Locator rubric(String title) {
+        return page.locator("#site_rubrics sakai-rubric").filter(new Locator.FilterOptions()
+                .setHas(page.locator(".rubric-name", new Page.LocatorOptions().setHasText(exactly(title)))));
+    }
+
+    /** Expands a collapsed rubric and waits for its criteria. */
+    static void expand(Locator rubric) {
+        Locator toggle = rubric.locator(".rubric-toggle");
+        if (!"true".equals(toggle.getAttribute("aria-expanded"))) {
+            toggle.click();
+        }
+        assertThat(rubric.locator(".rubric-details")).isVisible();
+    }
+
+    /** The criteria and criterion groups of a rubric, in order. */
+    static Locator criteria(Locator rubric) {
+        return rubric.locator(".criterion-row");
+    }
+
+    /** A criterion or criterion group of a rubric, by title. */
+    Locator criterion(Locator rubric, String title) {
+        return criteria(rubric).filter(new Locator.FilterOptions()
+                .setHas(page.locator("h4.criterion-title > div.ms-1", new Page.LocatorOptions().setHasText(exactly(title)))));
+    }
+
+    /** The titles of the criteria and criterion groups of a rubric, in order. */
+    static List<String> criterionTitles(Locator rubric) {
+        return titles(rubric.locator(".criterion-row h4.criterion-title > div.ms-1"));
+    }
+
+    /** The titles of the ratings of a criterion, in order. */
+    static List<String> ratingTitles(Locator criterion) {
+        return titles(criterion.locator(".rating-item h5.criterion-item-title"));
+    }
+
+    /** A rating of a criterion, by title. */
+    static Locator rating(Locator criterion, String title) {
+        int index = ratingTitles(criterion).indexOf(title);
+        if (index < 0) {
+            throw new AssertionError("No rating titled " + title + " in " + ratingTitles(criterion));
+        }
+        return criterion.locator(".rating-item").nth(index);
+    }
+
+    /** The points a rating shows, e.g. "2 Points". */
+    static Locator points(Locator rating) {
+        return rating.locator("span.points");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> titles(Locator elements) {
+        return (List<String>) elements.evaluateAll(OWN_TEXT);
+    }
+
+    /** The editor of a criterion, open or not. */
+    static Locator criterionEditor(Locator criterion) {
+        return criterion.locator("sakai-rubric-criterion-edit .modal").first();
+    }
+
+    /** Opens the editor of a criterion and waits for it to be ready. */
+    static Locator openCriterionEditor(Locator criterion) {
+        criterion.locator("sakai-rubric-criterion-edit button.edit-criterion-button").first().click();
+        Locator editor = criterionEditor(criterion);
+        waitForCriterionEditor(editor);
+        return editor;
+    }
+
+    /**
+     * Waits for an opening criterion editor to be ready: once shown it moves the focus to the title, which
+     * would take it from the description if that were being written already.
+     */
+    static void waitForCriterionEditor(Locator editor) {
+        assertThat(editor.locator("input[type='text']")).isFocused();
+        waitForEditor(editor);
+    }
+
+    /** Waits for the description editor of an open criterion editor to be ready. */
+    static void waitForEditor(Locator editor) {
+        editor.locator("sakai-editor").evaluate("el => new Promise(resolve => {"
+                + " const ready = () => el.editor?.status === 'ready';"
+                + " const check = () => ready() ? resolve() : setTimeout(check, 100); check(); })");
+    }
+
+    /** Changes the title of a criterion through its editor. */
+    void renameCriterion(Locator criterion, String title) {
+        Locator editor = openCriterionEditor(criterion);
+        editor.locator("input[type='text']").fill(title);
+        saveCriterion(editor);
+    }
+
+    /** Saves an open criterion editor and waits for it to close. */
+    void saveCriterion(Locator editor) {
+        saved(() -> editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save").setExact(true)).click());
+        assertThat(editor).isHidden();
+    }
+
+    /** Replaces the description in an open criterion editor with the HTML. */
+    static void describe(Locator editor, String html) {
+        waitForEditor(editor);
+        editor.locator("sakai-editor").evaluate("(el, html) => new Promise(resolve => el.editor.setData(html, { callback: resolve }))", html);
+    }
+
+    /** The editor of a rating, open or not. */
+    static Locator ratingEditor(Locator rating) {
+        return rating.locator("sakai-rubric-criterion-rating-edit .modal");
+    }
+
+    /** Opens the editor of a rating and waits for its title to get the focus. */
+    static Locator openRatingEditor(Locator rating) {
+        rating.locator("sakai-rubric-criterion-rating-edit > button").click();
+        Locator editor = ratingEditor(rating);
+        assertThat(editor.locator("input[id^='rating-title-edit-']")).isFocused();
+        return editor;
+    }
+
+    /** Fills in an open rating editor; a null field is left as it is. */
+    static void fillRating(Locator editor, String title, String points, String description) {
+        if (title != null) {
+            editor.locator("input[id^='rating-title-edit-']").fill(title);
+        }
+        if (points != null) {
+            editor.locator("input[id^='rating-points-']").fill(points);
+        }
+        if (description != null) {
+            editor.locator("textarea").fill(description);
+        }
+    }
+
+    /** Saves an open rating editor and waits for it to close. */
+    void saveRating(Locator editor) {
+        saved(() -> editor.locator("button.btn-primary").click());
+        assertThat(editor).isHidden();
+    }
+
+    /** Edits a rating; a null field is left as it is. */
+    void editRating(Locator rating, String title, String points, String description) {
+        Locator editor = openRatingEditor(rating);
+        fillRating(editor, title, points, description);
+        saveRating(editor);
+    }
+
+    /** Runs the action and waits for the change it saves in the Rubrics API. */
+    void saved(Runnable action) {
+        page.waitForResponse(response -> response.url().contains("/rubrics")
+                && !response.request().method().equals("GET") && response.ok(), action);
+    }
+
+    /** A pattern matching the whole text, for Playwright filters (JavaScript regular expressions have no \Q...\E quoting). */
+    static Pattern exactly(String text) {
+        return Pattern.compile("^\\s*" + text.replaceAll("[^\\w\\s]", "\\\\$0") + "\\s*$");
+    }
+}
