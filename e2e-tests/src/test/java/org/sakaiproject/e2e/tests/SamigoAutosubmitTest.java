@@ -39,7 +39,7 @@ class SamigoAutosubmitTest extends SamigoDatesTestBase {
 
     @Test
     void savedWorkIsSubmittedAfterTheDueDate() {
-        String title = autosubmitQuiz("Quiz Autosubmit");
+        String title = quiz("Quiz Autosubmit");
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(1);
@@ -83,7 +83,7 @@ class SamigoAutosubmitTest extends SamigoDatesTestBase {
 
     @Test
     void savedWorkIsSubmittedAfterTheLateDeadline() {
-        String title = autosubmitQuiz("Quiz Autosubmit Late");
+        String title = quiz("Quiz Autosubmit Late");
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(1);
@@ -134,7 +134,7 @@ class SamigoAutosubmitTest extends SamigoDatesTestBase {
 
     @Test
     void lateSubmissionEndsTheQuizEvenWithSubmissionsLeft() {
-        String title = autosubmitQuiz("Quiz Autosubmit Several");
+        String title = quiz("Quiz Autosubmit Several");
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(3);
@@ -181,7 +181,7 @@ class SamigoAutosubmitTest extends SamigoDatesTestBase {
     @Test
     @Disabled("Open bug: after the late deadline the message says that submitting is no longer allowed")
     void attemptSubmittedAfterTheLateDeadlineSaysItWasSubmitted() {
-        String title = autosubmitQuiz("Quiz Autosubmit Message");
+        String title = quiz("Quiz Autosubmit Message");
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(1);

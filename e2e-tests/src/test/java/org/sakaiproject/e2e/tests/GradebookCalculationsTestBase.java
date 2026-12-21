@@ -19,17 +19,21 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
 import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -65,6 +69,7 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
     @TempDir
     Path files;
 
+    private final Map<String, StudentView> studentSessions = new HashMap<>();
     private GradebookUi gradebook;
     private AssignmentsUi members;
 
@@ -153,19 +158,39 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
         gradebook.filterStudents("");
     }
 
-    /** Checks the grade summary of one student, then logs the instructor in again. */
+    private record StudentView(Page page, GradebookUi gradebook) {
+    }
+
+    private StudentView loginStudent(String username) {
+        BrowserContext session = newBrowserContext();
+        try {
+            Page studentPage = session.newPage();
+            SakaiHelper helper = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), session.request());
+            helper.login(username);
+            return new StudentView(studentPage, new GradebookUi(studentPage, helper));
+        } catch (RuntimeException | Error failure) {
+            session.close();
+            throw failure;
+        }
+    }
+
+    @AfterEach
+    void closeStudentSessions() {
+        studentSessions.values().forEach(view -> view.page().context().close());
+    }
+
+    /** Keep the instructor on Grades and fetch a fresh summary in the student's own session. */
     private void assertStudentView(String siteUrl, SakaiHelper.TestUser student, double courseGrade, Double homework) {
-        sakai.login(student.username());
-        Locator summary = gradebook.openSummary(siteUrl);
+        StudentView view = studentSessions.computeIfAbsent(student.username(), this::loginStudent);
+        Locator summary = view.gradebook().openSummary(siteUrl);
         assertPercentage(courseGrade, summary.locator(".gb-summary-course-grade-value").innerText(),
             "Course grade seen by " + student.username());
         if (homework != null) {
             Locator row = summary.locator(".gb-summary-category-row").filter(new Locator.FilterOptions().setHas(
-                page.locator(".gb-summary-category-name").getByText(HOMEWORK, new Locator.GetByTextOptions().setExact(true))));
+                view.page().locator(".gb-summary-category-name").getByText(HOMEWORK, new Locator.GetByTextOptions().setExact(true))));
             assertPercentage(homework, row.locator(".gb-summary-category-grade").innerText(),
                 "Homework seen by " + student.username());
         }
-        sakai.login("instructor1");
     }
 
     /** The Homework heading: its total, "n/a" once it drops scores, and the rules it shows. */
@@ -230,7 +255,6 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             assertStudentView(siteUrl, stu01, 89.0, null);
 
             // B: categories only; every item is moved to its category, which leaves the course grades as they were.
-            gradebook.open(siteUrl);
             gradebook.categories("Categories only", GradebookUi.Category.of(HOMEWORK, "0"),
                 GradebookUi.Category.of(QUIZZES, "0"), GradebookUi.Category.of(EXAMS, "0"));
             gradebook.menu("Grades");
@@ -260,7 +284,6 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             assertStudentView(siteUrl, stu02, 70.0, 70.0);
 
             // C: Drop Highest 1 on Homework.
-            gradebook.open(siteUrl);
             changeRules(() -> {
                 gradebook.categoryRule("Drop highest", true);
                 gradebook.categoryRuleValue(HOMEWORK, "Drop highest", "1");
@@ -272,7 +295,6 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             assertStudentView(siteUrl, stu03, 50.0, 40.0);
 
             // D: Drop Lowest 1 as well.
-            gradebook.open(siteUrl);
             changeRules(() -> {
                 gradebook.categoryRule("Drop lowest", true);
                 gradebook.categoryRuleValue(HOMEWORK, "Drop lowest", "1");
@@ -283,7 +305,6 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             assertStudentView(siteUrl, stu01, 89.43, 86.0);
 
             // E: Drop Lowest only.
-            gradebook.open(siteUrl);
             changeRules(() -> gradebook.categoryRule("Drop highest", false));
             assertHomeworkHeading("n/a", "Drop Lowest: 1");
             assertGrades(students, new Expected(List.of(90.13, 72.0, 57.5), List.of(90.67, 80.0, 70.0),
@@ -291,7 +312,6 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             assertStudentView(siteUrl, stu02, 72.0, 80.0);
 
             // F: Keep Highest 2 in place of Drop Lowest.
-            gradebook.open(siteUrl);
             changeRules(() -> gradebook.categoryRule("Drop lowest", false));
             changeRules(() -> {
                 gradebook.categoryRule("Keep highest", true);
@@ -332,7 +352,6 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             assertStudentView(siteUrl, stu01, 88.4, 86.0);
 
             // H: Drop Highest 1 on Homework.
-            gradebook.open(siteUrl);
             changeRules(() -> {
                 gradebook.categoryRule("Drop highest", true);
                 gradebook.categoryRuleValue(HOMEWORK, "Drop highest", "1");
@@ -343,7 +362,6 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             assertStudentView(siteUrl, stu02, 66.0, 60.0);
 
             // I: Drop Lowest 1 as well.
-            gradebook.open(siteUrl);
             changeRules(() -> {
                 gradebook.categoryRule("Drop lowest", true);
                 gradebook.categoryRuleValue(HOMEWORK, "Drop lowest", "1");
@@ -354,7 +372,6 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             assertStudentView(siteUrl, stu03, 56.0, 60.0);
 
             // J: Drop Lowest only.
-            gradebook.open(siteUrl);
             changeRules(() -> gradebook.categoryRule("Drop highest", false));
             assertHomeworkHeading("n/a", "Drop Lowest: 1");
             assertGrades(students, new Expected(List.of(90.27, 74.0, 60.0), List.of(90.67, 80.0, 70.0),
@@ -362,7 +379,6 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             assertStudentView(siteUrl, stu01, 90.27, 90.67);
 
             // K: Keep Highest 2 in place of Drop Lowest.
-            gradebook.open(siteUrl);
             changeRules(() -> gradebook.categoryRule("Drop lowest", false));
             changeRules(() -> {
                 gradebook.categoryRule("Keep highest", true);

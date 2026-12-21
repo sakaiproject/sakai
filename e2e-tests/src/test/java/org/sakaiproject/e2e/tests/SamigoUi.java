@@ -32,10 +32,12 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.sakaiproject.e2e.support.SakaiHelper;
@@ -148,10 +150,18 @@ final class SamigoUi {
     }
 
     /** Imports a QTI package from the Add page; the assessment lands in the list as a draft. */
-    void importAssessment(java.nio.file.Path file) {
+    void importAssessment(Path file) {
+        importAssessment(input -> input.setInputFiles(file));
+    }
+
+    void importAssessment(FilePayload file) {
+        importAssessment(input -> input.setInputFiles(file));
+    }
+
+    private void importAssessment(Consumer<Locator> upload) {
         page.locator("a").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Add\\s*$"))).first().click();
         page.locator("a, input[type='submit'], button").filter(new Locator.FilterOptions().setHasText("Import")).first().click();
-        page.locator("#importAssessmentForm input[type='file']").setInputFiles(file);
+        upload.accept(page.locator("#importAssessmentForm input[type='file']"));
         page.locator("#importAssessmentForm input[type='submit'][value='Import']").click();
         assertThat(page.locator("[id='authorIndexForm:coreAssessments']")).isVisible();
     }

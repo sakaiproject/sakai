@@ -63,8 +63,6 @@ class SamigoCancellationCategoryTest extends SakaiUiTestBase {
     @Order(1)
     void bothRestrictedDialogsExplainReductionAndDismissalPreservesGrades() {
         openGradebook(siteUrl);
-        changeCategorySettings(page, true, false);
-        openGradebook(siteUrl);
         assertThat(studentRow().locator("[role='gridcell'][aria-label*='Course Grade']")).containsText("83.33");
         assertGradebookPoints(FIRST_QUIZ, "3");
         openEvaluation(siteUrl, FIRST_QUIZ);
@@ -178,15 +176,8 @@ class SamigoCancellationCategoryTest extends SakaiUiTestBase {
     private void createQuiz(String title) {
         openAssessments(siteUrl);
         SamigoUi samigo = new SamigoUi(page, sakai);
-        samigo.createAssessment(title);
-        for (int question = 1; question <= 3; question++) {
-            samigo.startQuestion(1, "Multiple Choice");
-            samigo.points("1");
-            samigo.multipleChoice("Single Correct", "Question " + question + ": choose Correct.",
-                List.of("Correct", "Incorrect"), List.of(0));
-            samigo.saveQuestion();
-            assertThat(page.locator("#assessmentForm\\:parts .samigo-question-callout")).hasCount(question);
-        }
+        samigo.importAssessment(SamigoQuiz.cancellation(title));
+        samigo.editDraft(title);
         samigo.openSettings();
         DateTimeFormatter dateTime12h = DateTimeFormatter.ofPattern("MM/dd/yyyy h:mm a", Locale.US);
         sakai.selectDate("#assessmentSettingsAction\\:startDate",

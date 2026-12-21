@@ -20,28 +20,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.SelectOption;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
-import java.util.zip.ZipFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.io.TempDir;
 import org.sakaiproject.e2e.support.SakaiEnvironment;
 import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
@@ -55,7 +45,6 @@ import org.sakaiproject.e2e.support.SakaiUiTestBase;
 abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     private static final String COURSE_OWNER = "instructor1";
-    private static final Path PARTS_QUIZ = Path.of("src", "test", "resources", "fixtures", "samigo-parts-quiz.zip");
     private static final String JOB = "E2E Auto Submit Assessments";
     /** A successful scheduler probe is shared by the tests in this Maven fork. */
     private static boolean schedulerRuns;
@@ -70,9 +59,6 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     protected static String siteUrl;
     /** The static site is shared by every subclass, so each of them needs to know whether it is its own. */
     private static Class<?> siteOwner;
-
-    @TempDir
-    Path importFolder;
 
     protected SamigoUi samigo;
     private ZoneId zone;
@@ -111,20 +97,9 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     protected String quiz(String name) {
         String title = name + " " + sakai.randomId();
         samigo.open(siteUrl);
-        samigo.createAssessment(title);
-        addQuestions();
+        samigo.importAssessment(SamigoQuiz.statements(title, 2));
+        samigo.editDraft(title);
         return title;
-    }
-
-    /** Adds the two questions to the open draft. */
-    protected void addQuestions() {
-        for (int number = 1; number <= 2; number++) {
-            samigo.startQuestion(1, "True False");
-            samigo.points("10");
-            samigo.questionText(statement(number));
-            page.locator("[id='itemForm:TF:0']").check();
-            samigo.saveQuestion();
-        }
     }
 
     protected void submissionLimit(int limit) {
@@ -327,36 +302,6 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     // ---- Automatic submission ---------------------------------------------------------------------
 
-    /**
-     * Creates a draft whose Settings offer the automatic submission, which the default assessment type of
-     * a server may not do. An imported assessment can bring that along.
-     */
-    protected String autosubmitQuiz(String name) {
-        String title = name + " " + sakai.randomId();
-        samigo.open(siteUrl);
-        samigo.importAssessment(emptyAssessment(title));
-        samigo.editDraft(title);
-        addQuestions();
-        return title;
-    }
-
-    protected Path emptyAssessment(String title) {
-        try (ZipFile zip = new ZipFile(PARTS_QUIZ.toFile())) {
-            String xml;
-            try (InputStream entry = zip.getInputStream(zip.getEntry("exportAssessment.xml"))) {
-                xml = new String(entry.readAllBytes(), StandardCharsets.UTF_8);
-            }
-            xml = xml.substring(0, xml.indexOf("<item ")) + "</section></assessment></questestinterop>";
-            xml = xml.replaceFirst("title=\"Parts Quiz\"", "title=\"" + title + "\"")
-                .replaceFirst("<qtimetadata>", "<qtimetadata><qtimetadatafield>"
-                    + "<fieldlabel>automaticSubmission_isInstructorEditable</fieldlabel>"
-                    + "<fieldentry>true</fieldentry></qtimetadatafield>");
-            return Files.writeString(importFolder.resolve("assessment-" + sakai.randomId() + ".xml"), xml);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
     protected void autosubmit() {
         page.locator("[id='assessmentSettingsAction:automaticSubmission']").check();
     }
@@ -491,19 +436,14 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
         Student() {
             user = newStudent();
-            session = SamigoDatesTestBase.this.context.browser().newContext(new Browser.NewContextOptions()
-                .setIgnoreHTTPSErrors(true).setBaseURL(SakaiEnvironment.baseUrl())
-                .setLocale("en-US").setTimezoneId("America/New_York"));
-            session.setExtraHTTPHeaders(Map.of("Accept-Language", "en-US,en;q=0.9"));
-            session.setDefaultTimeout(15_000);
-            session.setDefaultNavigationTimeout(15_000);
+            session = newBrowserContext();
             page = session.newPage();
             sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), session.request());
             ui = new SamigoUi(page, sakai);
+            sakai.login(user.username());
         }
 
         void list() {
-            sakai.login(user.username());
             ui.open(siteUrl);
         }
 
