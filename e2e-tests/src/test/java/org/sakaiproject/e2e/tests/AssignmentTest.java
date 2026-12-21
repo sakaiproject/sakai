@@ -647,7 +647,7 @@ class AssignmentTest extends SakaiUiTestBase {
         if (existingAssignment) {
             submitAssignmentForm();
             editAssignment(title);
-            page.locator("#note_edit").click();
+            openPrivateNote();
             assertThat(page.locator("#note_text")).hasValue("Original private note");
             page.locator("#note_cancel").click();
         }
@@ -657,7 +657,7 @@ class AssignmentTest extends SakaiUiTestBase {
         savePrivateNote("Replacement private note");
         submitAssignmentForm();
         editAssignment(title);
-        page.locator("#note_edit").click();
+        openPrivateNote();
         assertThat(page.locator("#note_text")).hasValue("Replacement private note");
         assertThat(page.locator("#note_to")).hasValue("1");
 
@@ -667,6 +667,13 @@ class AssignmentTest extends SakaiUiTestBase {
         editAssignment(title);
         assertThat(page.locator("#note_add")).isVisible();
         assertThat(page.locator("#note_edit")).isHidden();
+    }
+
+    private void openPrivateNote() {
+        page.waitForLoadState();
+        page.locator("#note_edit").press("Enter");
+        // The form already contains the saved text before the editor is opened.
+        assertThat(page.locator("#note_text")).isVisible();
     }
 
     private void savePrivateNote(String text) {

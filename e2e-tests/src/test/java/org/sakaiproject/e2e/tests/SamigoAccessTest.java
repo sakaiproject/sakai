@@ -92,7 +92,8 @@ class SamigoAccessTest extends SakaiUiTestBase {
         sakai.submitForm(() -> page.locator("[id$=':showTOC']").press("Enter"));
         Locator contents = page.locator("#tableOfContentsForm");
         assertThat(contents.locator("h4")).containsText("Table of Contents");
-        contents.locator("a").filter(new Locator.FilterOptions().setHasText("Statement 1")).first().click();
+        Locator firstQuestion = contents.locator("a").filter(new Locator.FilterOptions().setHasText("Statement 1")).first();
+        sakai.submitForm(firstQuestion::click);
         answer(1, true);
         answer(2, false);
         samigo.submitForGrading();

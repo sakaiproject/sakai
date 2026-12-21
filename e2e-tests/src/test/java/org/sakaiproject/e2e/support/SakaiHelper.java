@@ -22,6 +22,7 @@ import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIRequestContext;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.ElementHandle;
+import com.microsoft.playwright.Frame;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
@@ -640,14 +641,18 @@ public class SakaiHelper {
     }
 
     public void typeCkEditor(String editorId, String html) {
+        typeCkEditor(page.mainFrame(), editorId, html);
+    }
+
+    public void typeCkEditor(Frame frame, String editorId, String html) {
         if (editorId == null || editorId.isBlank()) {
             throw new IllegalArgumentException("editorId is required");
         }
         String desiredHtml = html == null ? "" : html;
         // An existing instance or document is not necessarily ready for setData().
-        page.waitForFunction("id => window.CKEDITOR?.instances[id]?.status === 'ready'",
-            editorId, new Page.WaitForFunctionOptions().setTimeout(15_000));
-        page.evaluate("""
+        frame.waitForFunction("id => window.CKEDITOR?.instances[id]?.status === 'ready'",
+            editorId, new Frame.WaitForFunctionOptions().setTimeout(15_000));
+        frame.evaluate("""
             ([id, html]) => {
                 const editor = window.CKEDITOR.instances[id];
                 editor.setData(html, { callback: () => editor.updateElement() });
@@ -655,7 +660,7 @@ public class SakaiHelper {
             """, Arrays.asList(editorId, desiredHtml));
         // Check the named form field as well as the editor. Never fall back to a
         // hidden textarea which the editor can overwrite during submission.
-        page.waitForFunction("""
+        frame.waitForFunction("""
             ([id, expected]) => {
                 const editor = window.CKEDITOR.instances[id];
                 const input = document.getElementById(id);
@@ -665,7 +670,7 @@ public class SakaiHelper {
                 return editor.status === 'ready' && input?.value === data
                     && (!expected.trim() || data.trim()) && text(data) === text(expected);
             }
-            """, Arrays.asList(editorId, desiredHtml), new Page.WaitForFunctionOptions().setTimeout(15_000));
+            """, Arrays.asList(editorId, desiredHtml), new Frame.WaitForFunctionOptions().setTimeout(15_000));
     }
 
     public boolean typeCkEditorIfPresent(String editorId, String html) {

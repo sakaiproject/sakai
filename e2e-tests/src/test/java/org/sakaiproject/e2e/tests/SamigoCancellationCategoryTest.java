@@ -177,32 +177,23 @@ class SamigoCancellationCategoryTest extends SakaiUiTestBase {
 
     private void createQuiz(String title) {
         openAssessments(siteUrl);
-        page.locator("#authorIndexForm a").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^Add$"))).click();
-        page.locator("#authorIndexForm\\:title").fill(title);
-        page.locator("#authorIndexForm\\:createnew").click();
+        SamigoUi samigo = new SamigoUi(page, sakai);
+        samigo.createAssessment(title);
         for (int question = 1; question <= 3; question++) {
-            Locator type = page.locator("#assessmentForm\\:parts\\:0\\:changeQType");
-            String value = type.locator("option").filter(new Locator.FilterOptions()
-                .setHasText(Pattern.compile("multiple choice", Pattern.CASE_INSENSITIVE))).first().getAttribute("value");
-            type.selectOption(value);
-            page.locator("#itemForm\\:answerptr").fill("1");
-            page.locator("#itemForm textarea").first().fill("Question " + question + ": choose Correct.");
-            page.locator("#itemForm\\:mcchoices textarea").nth(0).fill("Correct");
-            page.locator("#itemForm\\:mcchoices textarea").nth(1).fill("Incorrect");
-            page.locator("#itemForm\\:mcchoices input[type='radio']").nth(0).check();
-            page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save").setExact(true)).first().click();
+            samigo.startQuestion(1, "Multiple Choice");
+            samigo.points("1");
+            samigo.multipleChoice("Single Correct", "Question " + question + ": choose Correct.",
+                List.of("Correct", "Incorrect"), List.of(0));
+            samigo.saveQuestion();
             assertThat(page.locator("#assessmentForm\\:parts .samigo-question-callout")).hasCount(question);
         }
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Settings").setExact(true)).first().click();
-        sakai.waitForPortalFocus();
-        assertThat(page.locator("#jqueryui-accordion.ui-accordion")).isVisible();
-        page.locator("#expandLink").click();
+        samigo.openSettings();
         DateTimeFormatter dateTime12h = DateTimeFormatter.ofPattern("MM/dd/yyyy h:mm a", Locale.US);
         sakai.selectDate("#assessmentSettingsAction\\:startDate",
             LocalDateTime.now().minusDays(1).format(dateTime12h).toLowerCase(Locale.US));
         sakai.selectDate("#assessmentSettingsAction\\:endDate",
             LocalDateTime.now().plusYears(2).format(dateTime12h).toLowerCase(Locale.US));
-        page.locator("[id='assessmentSettingsAction:honor_pledge']").check();
+        samigo.honorPledge(true);
         page.locator("#assessmentSettingsAction\\:toDefaultGradebook input[value='1']").check();
         page.locator("#assessmentSettingsAction\\:selectCategory").selectOption(
             new com.microsoft.playwright.options.SelectOption().setLabel("Quizzes"));

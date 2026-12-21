@@ -109,7 +109,9 @@ class AttendanceTest extends SakaiUiTestBase {
         assertThat(dialog).isHidden();
 
         row.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName(name)).click();
+        sakai.waitForPortalFocus();
         page.locator("#event-buttons").getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Print").setExact(true)).click();
+        assertThat(dialog.getByLabel("Group")).isFocused();
         dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName("Attendance Sheet")).check();
         assertSheetDownload(print, name + "-attendance.pdf");
         assertThat(dialog).isHidden();

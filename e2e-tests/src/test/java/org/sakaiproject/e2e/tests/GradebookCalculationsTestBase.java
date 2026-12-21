@@ -239,6 +239,8 @@ abstract class GradebookCalculationsTestBase extends SakaiUiTestBase {
             // Each category average follows the items of its category. While SAK-47558 is open, items of a category
             // that were not imported next to each other (Final and Midterm in the Points file) split it in two, each
             // part with its own average.
+            // Wicket has already updated the toggle while Tabulator is still building the headers.
+            assertThat(gradebook.itemTitles()).hasCount(script().titles().size());
             List<String> columns = page.locator(".tabulator-headers .tabulator-col[data-column-type]")
                 .evaluateAll("columns => columns.map(column => column.dataset.columnType + ':' + column.dataset.categoryId)")
                 instanceof List<?> list ? list.stream().map(String::valueOf).toList() : List.of();

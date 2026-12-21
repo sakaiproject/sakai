@@ -324,7 +324,8 @@ final class SamigoUi {
 
     /** Imports a QTI package as a new pool from the pool list. */
     void importPool(java.nio.file.Path file) {
-        page.locator("[id='questionpool:import']").click();
+        page.waitForLoadState();
+        sakai.submitForm(() -> page.locator("[id='questionpool:import']").press("Enter"));
         page.locator("#importPoolForm input[type='file']").setInputFiles(file);
         page.locator("[id='importPoolForm:questionPoolLink']").click();
         assertThat(page.locator("[id='questionpool:TreeTable']")).isVisible();
