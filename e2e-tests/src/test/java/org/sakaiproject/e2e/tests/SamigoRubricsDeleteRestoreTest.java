@@ -188,13 +188,19 @@ class SamigoRubricsDeleteRestoreTest extends SakaiUiTestBase {
     private void restore(String title, int versions) {
         samigo.open(siteUrl);
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Trash").setExact(true)).click();
-        Locator rows = page.locator("[id='restoreAssessmentsForm:deletedAssessmentsTable'] tbody > tr")
-            .filter(new Locator.FilterOptions().setHasText(title));
+        // DataTables clears every checkbox when it draws the table, so check them only once it is set up.
+        Locator table = page.locator("[id='restoreAssessmentsForm:deletedAssessmentsTable']");
+        assertThat(table).hasClass(Pattern.compile("\\bdataTable\\b"));
+        Locator rows = table.locator("tbody > tr").filter(new Locator.FilterOptions().setHasText(title));
         assertThat(rows).hasCount(versions);
         for (Locator checkbox : rows.locator("input.select-checkbox").all()) {
             checkbox.check();
         }
+        for (Locator checkbox : rows.locator("input.select-checkbox").all()) {
+            assertThat(checkbox).isChecked();
+        }
         page.locator("[id='restoreAssessmentsForm:restore-selected']").click();
+        assertThat(page.locator("[id='authorIndexForm:coreAssessments']")).isVisible();
         samigo.open(siteUrl);
         assertThat(page.locator("[id='authorIndexForm:coreAssessments'] > tbody > tr")
             .filter(new Locator.FilterOptions().setHasText(title))).hasCount(versions);

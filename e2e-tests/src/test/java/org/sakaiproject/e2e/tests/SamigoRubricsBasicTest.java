@@ -78,7 +78,12 @@ class SamigoRubricsBasicTest extends SakaiUiTestBase {
             samigo.clickSubmit("Cancel");
             assertThat(page.locator("[id='assessmentForm:parts']")).isVisible();
         }
+        Locator types = page.locator("[id='assessmentForm:parts:0:changeQType'] option");
         for (String type : OTHER_TYPES) {
+            // Some types, such as Extended Matching Items, are hidden unless a property shows them.
+            if (types.filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + Pattern.quote(type) + "\\s*$"))).count() == 0) {
+                continue;
+            }
             samigo.startQuestion(1, type);
             assertThat(page.locator("sakai-rubric-association")).hasCount(0);
             samigo.clickSubmit("Cancel");

@@ -248,9 +248,10 @@ final class SamigoRubricsUi {
         comment.locator("button[data-bs-toggle='dropdown']").click();
         Locator body = comment.frameLocator("iframe").locator("body");
         assertThat(body).isVisible();
+        // Empty the editor rather than selecting and deleting its text: CKEditor can keep the formatting of
+        // the deleted text at the caret, and the Bold button or Ctrl+I would then turn that formatting off.
+        body.evaluate("body => body.innerHTML = '<p><br></p>'");
         body.click();
-        page.keyboard().press("Control+A");
-        page.keyboard().press("Delete");
         switch (format) {
             case BOLD_BUTTON -> comment.locator(".cke_button__bold").click();
             case ITALIC_KEYS -> page.keyboard().press("Control+I");
@@ -261,6 +262,11 @@ final class SamigoRubricsUi {
                 page.keyboard().press("Enter");
             }
             page.keyboard().insertText(paragraphs[i]);
+        }
+        switch (format) {
+            case BOLD_BUTTON -> assertThat(body.locator("strong").first()).containsText(paragraphs[0].strip());
+            case ITALIC_KEYS -> assertThat(body.locator("em").first()).containsText(paragraphs[0].strip());
+            default -> assertThat(body.locator("strong, em, b, i")).hasCount(0);
         }
         // The editor saves the comment as a draft when it loses the focus, a moment after Done. Wait for it,
         // or it can land after Update publishes the evaluation and turn it back into a draft (SAK-53294).
