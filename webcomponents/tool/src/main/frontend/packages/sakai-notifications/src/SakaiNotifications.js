@@ -2,7 +2,7 @@ import { SakaiElement } from "@sakai-ui/sakai-element";
 import { html, nothing } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import "@sakai-ui/sakai-user-photo/sakai-user-photo.js";
-import { callSubscribeIfPermitted, hasPushRegistrationError, NOT_PUSH_CAPABLE, pushSetupComplete, registerPushCallback, PUSH_PERMISSION_STATES } from "@sakai-ui/sakai-push-utils";
+import { callSubscribeIfPermitted, hasPushRegistrationError, NOT_PUSH_CAPABLE, pushSetupComplete, userSubscriptionReady, registerPushCallback, PUSH_PERMISSION_STATES } from "@sakai-ui/sakai-push-utils";
 import { getServiceName, getSiteId } from "@sakai-ui/sakai-portal-utils";
 import { NOTIFICATIONS, PUSH_DENIED_INFO, PUSH_INTRO, PUSH_SETUP_INFO, PWA_INSTALL_INFO } from "./states.js";
 import { markNotificationsViewed } from "./utils.js";
@@ -121,6 +121,7 @@ export class SakaiNotifications extends SakaiElement {
 
     pushSetupComplete.then(async registration => {
 
+      await userSubscriptionReady;
       this._pushReady = true;
 
       if (Notification.permission !== "granted") return;
@@ -128,11 +129,8 @@ export class SakaiNotifications extends SakaiElement {
         console.error("Unable to check push subscription:", error);
         return null;
       });
-      if (!subscription || hasPushRegistrationError()) {
-        this._pushError = true;
-        return;
-      }
-      if (this._pushRegistered) return;
+      this._pushError = !subscription || hasPushRegistrationError();
+      if (this._pushError || this._pushRegistered) return;
 
       this._pushRegistered = true;
 

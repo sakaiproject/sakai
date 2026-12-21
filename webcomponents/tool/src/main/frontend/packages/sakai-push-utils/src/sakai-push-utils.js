@@ -419,26 +419,24 @@ export const registerPushCallback = (toolOrNotifications, cb) => {
   pushCallbacks.set(toolOrNotifications, callbacks);
 };
 
-if (checkUserChangedThenSet(getUserId())) {
+const updateUserSubscription = async () => {
+
+  if (!checkUserChangedThenSet(getUserId())) return;
 
   console.debug("The user has changed. Unsubscribing the previous user ...");
 
-  navigator.serviceWorker.register(serviceWorkerPath).then(reg => {
+  const reg = await navigator.serviceWorker.register(serviceWorkerPath);
+  if (!reg.pushManager) return;
 
-    // The user has changed. If there is a subscription, unsubscribe it and try to subscribe
-    // for the new user.
-    reg.pushManager?.getSubscription().then(sub => {
+  const sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    await sub.unsubscribe().catch(error => console.error("Unable to unsubscribe the previous user:", error));
+  }
 
-      if (sub) {
-        sub.unsubscribe().finally(() => {
+  if (Notification?.permission === "granted") {
+    return subscribeIfPermitted(reg);
+  }
+};
 
-          if (Notification?.permission === "granted") {
-            subscribeIfPermitted(reg);
-          }
-        });
-      } else if (Notification?.permission === "granted") {
-        subscribeIfPermitted(reg);
-      }
-    });
-  });
-}
+export const userSubscriptionReady = updateUserSubscription()
+  .catch(error => console.error("Unable to update push subscription:", error));
