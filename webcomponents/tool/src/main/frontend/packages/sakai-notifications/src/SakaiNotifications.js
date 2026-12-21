@@ -22,6 +22,7 @@ export class SakaiNotifications extends SakaiElement {
     _browserInfoUrl: { state: true },
     pushEnabled: { attribute: "push-enabled", type: Boolean },
     _pushReady: { state: true },
+    _pushPending: { state: true },
     _pushError: { state: true },
   };
 
@@ -369,11 +370,13 @@ export class SakaiNotifications extends SakaiElement {
 
   async _triggerPushSubscription() {
 
+    this._pushPending = true;
     const permission = await callSubscribeIfPermitted().catch(error => {
       console.error("Push registration failed:", error);
       return PUSH_PERMISSION_STATES.ERROR;
     });
 
+    this._pushPending = false;
     this._pushError = permission === PUSH_PERMISSION_STATES.ERROR;
     this._state = permission === "denied" ? PUSH_DENIED_INFO : NOTIFICATIONS;
     if (permission === "granted") {
@@ -547,7 +550,7 @@ export class SakaiNotifications extends SakaiElement {
         </div>
         <div class="text-center">
           <button @click=${this._showNotifications} class="btn btn-secondary mt-4">${this._i18n.show_notifications}</button>
-          <button @click=${this._triggerPushSubscription} class="btn btn-primary mt-4">${this._i18n.accept_notifications}</button>
+          <button ?disabled=${this._pushPending} @click=${this._triggerPushSubscription} class="btn btn-primary mt-4">${this._i18n.accept_notifications}</button>
         </div>
       ` : nothing}
 
@@ -558,6 +561,7 @@ export class SakaiNotifications extends SakaiElement {
             <button type="button"
                 class="btn btn-secondary btn-sm"
                 aria-label="${this._i18n.enable_push_label}"
+                ?disabled=${this._pushPending}
                 @click=${this._enablePush}>
               ${this._i18n.enable_push}
             </button>
