@@ -66,6 +66,7 @@ class AssignmentGradingOptionsTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             assignments.add();
             assignments.title(title);
+            assignments.assignToSite();
             assignments.instructions("<p>Graded with " + scale + ".</p>");
             assignments.gradeScale(scale);
             if ("Points".equals(scale)) {
@@ -127,6 +128,7 @@ class AssignmentGradingOptionsTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             assignments.add();
             assignments.title(plain);
+            assignments.assignToSite();
             assignments.instructions("<p>Worth 25 points.</p>");
             assignments.maxPoints("25");
             assertThat(page.locator("#new_assignment_send_to_gradebook")).isChecked();
@@ -137,6 +139,7 @@ class AssignmentGradingOptionsTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             assignments.add();
             assignments.title(categorised);
+            assignments.assignToSite();
             assignments.instructions("<p>Worth 25 points, in a category.</p>");
             assignments.maxPoints("25");
             Locator category = page.locator("#category");
@@ -146,6 +149,7 @@ class AssignmentGradingOptionsTest extends SakaiUiTestBase {
 
             assignments.add();
             assignments.title(associated);
+            assignments.assignToSite();
             assignments.instructions("<p>Graded in an existing item.</p>");
             assignments.maxPoints("25");
             page.locator("#associate-gradebook-item").check();
@@ -190,6 +194,7 @@ class AssignmentGradingOptionsTest extends SakaiUiTestBase {
         String title = "Anonymous " + sakai.randomId();
         try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-anon", "Student", "Hidden")) {
             assignments.title(title);
+            assignments.assignToSite();
             assignments.instructions("<p>Graded without names.</p>");
             anonymous.check();
             assignments.maxPoints("25");
@@ -330,6 +335,7 @@ class AssignmentGradingOptionsTest extends SakaiUiTestBase {
         assignments.open(siteUrl);
         assignments.add();
         assignments.title(title);
+        assignments.assignToSite();
         assignments.instructions("<p>No grade for this one.</p>");
         assignments.option("gradeAssignment", false);
         assignments.post();
