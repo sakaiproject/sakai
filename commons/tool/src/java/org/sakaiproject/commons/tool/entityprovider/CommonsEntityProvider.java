@@ -168,9 +168,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
             }
 
             // Expensive to fetch this via browser for each post
-            for (Post post : data.posts) {
-                post.setNumberOfLikes(commonsManager.countPostLikes(post.getId()));
-            }
+            data.posts.forEach(this::populateLikeCounts);
 
             return new ActionReturn(data);
         } catch (Exception e) {
@@ -189,8 +187,15 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
         }
 
         Post post = getReadablePost(postId, true);
-        post.setNumberOfLikes(commonsManager.countPostLikes(post.getId()));
+        populateLikeCounts(post);
         return new ActionReturn(post);
+    }
+
+    private void populateLikeCounts(Post post) {
+        post.setNumberOfLikes(commonsManager.countPostLikes(post.getId()));
+        for (Comment comment : post.getComments()) {
+            comment.setNumberOfLikes(commonsManager.countPostLikes(comment.getId()));
+        }
     }
 
     @EntityCustomAction(action = "savePost", viewKey = EntityView.VIEW_NEW)
@@ -382,6 +387,7 @@ public class CommonsEntityProvider extends AbstractEntityProvider implements Req
             if (isNew) {
                 sakaiProxy.postEvent(CommonsEvents.COMMENT_CREATED, reference, post.getSiteId());
             } else {
+                savedComment.setNumberOfLikes(commonsManager.countPostLikes(savedComment.getId()));
                 sakaiProxy.postEvent(CommonsEvents.COMMENT_UPDATED, reference, post.getSiteId());
             }
             return new ActionReturn(savedComment);
