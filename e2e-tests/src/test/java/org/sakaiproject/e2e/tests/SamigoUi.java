@@ -108,7 +108,11 @@ final class SamigoUi {
         page.locator("#authorIndexForm a").filter(new Locator.FilterOptions()
             .setHasText(Pattern.compile("^\\s*Add\\s*$"))).first().click();
         page.locator("[id='authorIndexForm:title']").fill(title);
-        page.locator("[id='authorIndexForm:creationMode:0']").check();
+        // Without SamLite the assessment builder is the only creation mode.
+        Locator builder = page.locator("[id='authorIndexForm:creationMode:0']");
+        if (builder.isVisible()) {
+            builder.check();
+        }
         page.locator("[id='authorIndexForm:createnew']").click();
         assertThat(page.locator("[id='assessmentForm:parts']")).isVisible();
     }

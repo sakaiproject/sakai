@@ -783,9 +783,9 @@ public class SakaiHelper {
     }
 
     private void setTutorialFlags() {
+        // The portal clears session storage on user changes. Keep its user ID so the next page retains the flag.
         page.evaluate("() => {"
             + "try {"
-            + "sessionStorage.clear();"
             + "localStorage.clear();"
             + "sessionStorage.setItem('tutorialFlagSet','true');"
             + "localStorage.setItem('tutorialFlagSet','true');"
