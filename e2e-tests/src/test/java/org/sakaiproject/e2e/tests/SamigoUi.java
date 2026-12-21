@@ -68,7 +68,10 @@ final class SamigoUi {
         page.navigate(siteUrl);
         assertThat(page.locator("li.site-list-item.is-current-site").first())
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
-        sakai.toolClick("Tests & Quizzes");
+        // Found by its icon, since its title follows the site language ("Exámenes" in Spanish).
+        Locator tool = page.locator("li.site-list-item.is-current-site a:has(.si-sakai-samigo)").first();
+        assertThat(tool).isAttached();
+        page.navigate(tool.getAttribute("href"));
         assertThat(page.locator("#authorIndexForm, #selectIndexForm").first())
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
     }
