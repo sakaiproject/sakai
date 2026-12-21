@@ -70,7 +70,10 @@ public abstract class SakaiUiTestBase {
     void createContext() {
         context = newBrowserContext();
         page = context.newPage();
+        // UI steps can outlast Tomcat's keep-alive timeout between fixture setup and cleanup.
+        // Keep the authenticated session, but avoid reusing an idle socket for a write.
         fixtureRequest = playwright.request().newContext(new APIRequest.NewContextOptions()
+            .setExtraHTTPHeaders(Map.of("Connection", "close"))
             .setBaseURL(SakaiEnvironment.baseUrl()).setIgnoreHTTPSErrors(true).setTimeout(15_000));
         sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), fixtureRequest);
     }
