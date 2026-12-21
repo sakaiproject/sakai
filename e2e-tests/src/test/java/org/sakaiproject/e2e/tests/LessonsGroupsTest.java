@@ -128,6 +128,8 @@ class LessonsGroupsTest extends SakaiUiTestBase {
             lessons.saveItemEditor(editor);
             assertThat(groupTitles(secondAssignment)).containsText(secondGroup);
 
+            // Set the same flag as login before the portal can start the new student's tour over the assignment.
+            page.addInitScript("if (location.pathname.startsWith('/portal/')) sessionStorage.setItem('tutorialFlagSet', 'true')");
             openAs(firstStudent.username(), pageTitle);
             assertThat(lessons.item(firstAssignment)).isVisible();
             assertThat(lessons.item(secondAssignment)).hasCount(0);

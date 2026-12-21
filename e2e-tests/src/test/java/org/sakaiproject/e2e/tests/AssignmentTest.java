@@ -670,7 +670,7 @@ class AssignmentTest extends SakaiUiTestBase {
     }
 
     private void openPrivateNote() {
-        page.waitForLoadState();
+        sakai.waitForPortalFocus();
         page.locator("#note_edit").press("Enter");
         // The form already contains the saved text before the editor is opened.
         assertThat(page.locator("#note_text")).isVisible();
