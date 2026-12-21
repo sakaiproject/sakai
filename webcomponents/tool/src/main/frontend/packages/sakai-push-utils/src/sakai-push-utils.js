@@ -150,6 +150,18 @@ const serviceWorkerPath = "/sakai-service-worker.js";
 const registrationErrorKey = `sakai-push-registration-failed-${getUserId()}`;
 export const hasPushRegistrationError = () => localStorage.getItem(registrationErrorKey) === "true";
 
+const setPushRegistrationError = failed => {
+  try {
+    if (failed) {
+      localStorage.setItem(registrationErrorKey, "true");
+    } else {
+      localStorage.removeItem(registrationErrorKey);
+    }
+  } catch (error) {
+    console.warn("Unable to update push registration status in local storage:", error);
+  }
+};
+
 const subscribe = (reg, resolve) => {
 
   const pushKeyUrl = "/api/keys/sakaipush";
@@ -194,12 +206,12 @@ const subscribe = (reg, resolve) => {
           throw new Error(`Network error while posting push endpoint: ${url}`);
         }
 
-        localStorage.removeItem(registrationErrorKey);
+        setPushRegistrationError(false);
         console.debug("Subscription details sent successfully to backend");
         resolve("granted");
       })
       .catch (error => {
-        localStorage.setItem(registrationErrorKey, "true");
+        setPushRegistrationError(true);
         console.error("Error sending subscription to backend:", error);
         resolve(PUSH_PERMISSION_STATES.ERROR);
       });
