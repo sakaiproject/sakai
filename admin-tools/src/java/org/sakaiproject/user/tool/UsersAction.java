@@ -1879,6 +1879,16 @@ public class UsersAction extends PagedResourceActionII
 		        lineCount++;
 		    }
 			
+			List<String> blockedUserIds = list.stream()
+					.filter(user -> CommonPasswords.isBlocked(user.getPassword()))
+					.map(ImportedUser::getEid)
+					.toList();
+			if (!blockedUserIds.isEmpty()) {
+				state.removeAttribute("importedUsers");
+				addAlert(state, String.join(", ", blockedUserIds) + ": " + rb.getString("pw.common"));
+				return;
+			}
+
 			state.setAttribute("importedUsers", list);
 			context.put("importedUsers", list);
 			
