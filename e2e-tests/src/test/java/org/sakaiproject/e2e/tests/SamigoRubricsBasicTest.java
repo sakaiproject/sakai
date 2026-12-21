@@ -43,6 +43,8 @@ class SamigoRubricsBasicTest extends SakaiUiTestBase {
     private static final List<String> RUBRIC_TYPES = List.of("Short Answer/Essay", "File Upload", "Student Audio Response");
     private static final List<String> OTHER_TYPES = List.of("Calculated Question", "Extended Matching Items", "Fill in the Blank",
         "Hot Spot", "Matching", "Multiple Choice", "Numeric Response", "Survey", "Survey - Matrix of Choices", "True False");
+    /** The question type hidden by default, shown only when samigo.question.show.extendedmatchingitems is true. */
+    private static final String HIDDEN_BY_DEFAULT_TYPE = "Extended Matching Items";
 
     /** Every feedback component, by its checkbox id on the settings of a draft. */
     private static final List<String> DRAFT_COMPONENTS = List.of("1", "3", "9", "2", "4", "6", "7", "5", "8");
@@ -80,8 +82,9 @@ class SamigoRubricsBasicTest extends SakaiUiTestBase {
         }
         Locator types = page.locator("[id='assessmentForm:parts:0:changeQType'] option");
         for (String type : OTHER_TYPES) {
-            // Some types, such as Extended Matching Items, are hidden unless a property shows them.
-            if (types.filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + Pattern.quote(type) + "\\s*$"))).count() == 0) {
+            // Only the type hidden by default may be missing; any other missing type fails in startQuestion.
+            if (type.equals(HIDDEN_BY_DEFAULT_TYPE)
+                    && types.filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + Pattern.quote(type) + "\\s*$"))).count() == 0) {
                 continue;
             }
             samigo.startQuestion(1, type);
