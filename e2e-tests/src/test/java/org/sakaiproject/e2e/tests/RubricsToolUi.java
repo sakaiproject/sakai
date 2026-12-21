@@ -155,9 +155,12 @@ final class RubricsToolUi {
 
     /** Waits for the description editor of an open criterion editor to be ready. */
     static void waitForEditor(Locator editor) {
-        editor.locator("sakai-editor").evaluate("el => new Promise(resolve => {"
-                + " const ready = () => el.editor?.status === 'ready';"
-                + " const check = () => ready() ? resolve() : setTimeout(check, 100); check(); })");
+        // Rejected after a while, so that an editor that never gets ready fails the test instead of hanging it.
+        editor.locator("sakai-editor").evaluate("el => new Promise((resolve, reject) => {"
+                + " const deadline = Date.now() + 15000;"
+                + " const check = () => el.editor?.status === 'ready' ? resolve()"
+                + " : Date.now() > deadline ? reject(new Error('The description editor is not ready')) : setTimeout(check, 100);"
+                + " check(); })");
     }
 
     /** Changes the title of a criterion through its editor. */
@@ -308,6 +311,15 @@ final class RubricsToolUi {
         assertThat(save).isEnabled();
         saved(save::click);
         assertThat(rubric.locator(".sak-banner-success")).isVisible();
+    }
+
+    /** Makes a rubric of the site list private, if it's public. */
+    void makePrivate(Locator rubric) {
+        Locator icon = rubric.locator("button.share .fa");
+        if (icon.getAttribute("class").contains("fa-users")) {
+            saved(() -> rubric.locator("button.share").click());
+        }
+        assertThat(icon).hasClass(Pattern.compile("\\bfa-user\\b"));
     }
 
     /** Signs in as a new account to turn off the Sakai tutorial, which would come up over the rubrics. */

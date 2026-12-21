@@ -318,7 +318,8 @@ class RubricsShareCopyImportTest extends SakaiUiTestBase {
                 .setHas(page.locator("button.share .fa-users")));
         while (shared.count() > 0) {
             int left = shared.count();
-            share(shared.first());
+            // By its title, as the list of public ones changes once it's private.
+            rubrics.makePrivate(rubrics.rubric(shared.first().locator(".rubric-name").innerText().trim()));
             assertThat(shared).hasCount(left - 1);
         }
     }

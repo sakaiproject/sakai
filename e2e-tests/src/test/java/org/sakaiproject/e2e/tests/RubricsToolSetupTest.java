@@ -127,11 +127,15 @@ class RubricsToolSetupTest extends SakaiUiTestBase {
         // 4.13 - 4.15: public sharing, revoked again to keep the rubric out of other sites.
         Locator share = rubric.locator("button.share");
         assertThat(share).hasAttribute("title", "Make Public General Rubric");
-        patch(() -> share.click());
-        assertThat(share.locator(".fa")).hasClass(Pattern.compile("\\bfa-users\\b"));
-        assertThat(share).hasAttribute("title", "Revoke public sharing for General Rubric");
-        patch(() -> share.click());
-        assertThat(share.locator(".fa")).hasClass(Pattern.compile("\\bfa-user\\b"));
+        try {
+            patch(() -> share.click());
+            assertThat(share.locator(".fa")).hasClass(Pattern.compile("\\bfa-users\\b"));
+            assertThat(share).hasAttribute("title", "Revoke public sharing for General Rubric");
+            patch(() -> share.click());
+            assertThat(share.locator(".fa")).hasClass(Pattern.compile("\\bfa-user\\b"));
+        } finally {
+            rubrics.makePrivate(rubric);
+        }
 
         // 4.16 - 4.18
         assertThat(rubric.locator(".actions button.clone")).hasAttribute("title", "Copy General Rubric");
@@ -189,10 +193,14 @@ class RubricsToolSetupTest extends SakaiUiTestBase {
 
         // 5.08: public sharing.
         Locator share = rubric.locator("button.share");
-        patch(() -> share.press("Space"));
-        assertThat(share.locator(".fa")).hasClass(Pattern.compile("\\bfa-users\\b"));
-        patch(() -> share.press("Space"));
-        assertThat(share.locator(".fa")).hasClass(Pattern.compile("\\bfa-user\\b"));
+        try {
+            patch(() -> share.press("Space"));
+            assertThat(share.locator(".fa")).hasClass(Pattern.compile("\\bfa-users\\b"));
+            patch(() -> share.press("Space"));
+            assertThat(share.locator(".fa")).hasClass(Pattern.compile("\\bfa-user\\b"));
+        } finally {
+            rubrics.makePrivate(rubric);
+        }
 
         // 5.09: copy, which opens the title editor of the copy.
         rubric.locator(".actions button.clone").press("Space");

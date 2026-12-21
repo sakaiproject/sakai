@@ -139,11 +139,12 @@ class RubricsSortSearchTest extends SakaiUiTestBase {
             // a rubric changes its modified time, which is kept to the second, so they are shared a second apart
             // in the order they were created: the public list then sorts them as the site list did.
             String siteTitle = rubrics.rubric("Assignment 1").locator(".rubric-site-title").innerText();
-            for (String title : CREATED) {
-                page.waitForTimeout(1000);
-                rubrics.saved(() -> rubrics.rubric(title).locator("button.share").click());
-            }
             try {
+                for (String title : CREATED) {
+                    page.waitForTimeout(1000);
+                    rubrics.saved(() -> rubrics.rubric(title).locator("button.share").click());
+                }
+
                 // 4.02 - 4.03
                 sakai.login(INSTRUCTOR);
                 rubrics.open(site2);
@@ -165,9 +166,10 @@ class RubricsSortSearchTest extends SakaiUiTestBase {
                 // 4.05
                 // Other public rubrics may be called Zebra too.
                 search("Zebra");
-                assertThat(sharedRubrics().filter(new Locator.FilterOptions().setHas(page.locator(".rubric-site-title")
-                        .filter(new Locator.FilterOptions().setHasText(RubricsToolUi.exactly(siteTitle)))))).hasCount(3);
-                assertThat(sharedRubrics().locator(".rubric-name").filter(new Locator.FilterOptions()
+                Locator ours = sharedRubrics().filter(new Locator.FilterOptions().setHas(page.locator(".rubric-site-title")
+                        .filter(new Locator.FilterOptions().setHasText(RubricsToolUi.exactly(siteTitle)))));
+                assertThat(ours).hasCount(3);
+                assertThat(ours.locator(".rubric-name").filter(new Locator.FilterOptions()
                         .setHasNotText(Pattern.compile("^\\s*Zebra")))).hasCount(0);
                 search("Uno" + run);
                 assertTitles(sharedRubrics().locator(".rubric-name"), List.of("Assignment 1", "Test 2", "Essay 3", "Zebra 4", "Activity 5"));
@@ -176,7 +178,7 @@ class RubricsSortSearchTest extends SakaiUiTestBase {
                 sakai.login(first.username());
                 rubrics.open(site1);
                 for (String title : CREATED) {
-                    rubrics.saved(() -> rubrics.rubric(title).locator("button.share").click());
+                    rubrics.makePrivate(rubrics.rubric(title));
                 }
             }
         }

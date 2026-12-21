@@ -56,27 +56,27 @@ class RubricsDraftTest extends SakaiUiTestBase {
         assertDraft(hidden, true);
 
         // 1.04 - 1.05: no rubric to offer, so no rubric options.
-        assertEquals(List.of(), offeredByAssignments());
-        assertEquals(List.of(), offeredByGradebook());
+        assertOffered(offeredByAssignments(), List.of());
+        assertOffered(offeredByGradebook(), List.of());
 
         // 1.06 - 1.10
         rubrics.open(siteUrl);
         rubrics.addRubric("Visible");
-        assertEquals(List.of("Visible"), offeredByAssignments());
-        assertEquals(List.of("Visible"), offeredByGradebook());
+        assertOffered(offeredByAssignments(), List.of("Visible"));
+        assertOffered(offeredByGradebook(), List.of("Visible"));
 
         // 1.11 - 1.15
         rubrics.open(siteUrl);
         toggleDraft(rubrics.rubric("Hidden 1"));
         assertDraft(rubrics.rubric("Hidden 1"), false);
-        assertEquals(List.of("Hidden 1", "Visible"), offeredByAssignments());
-        assertEquals(List.of("Hidden 1", "Visible"), offeredByGradebook());
+        assertOffered(offeredByAssignments(), List.of("Hidden 1", "Visible"));
+        assertOffered(offeredByGradebook(), List.of("Hidden 1", "Visible"));
 
         // 1.16 - 1.18
         rubrics.open(siteUrl);
         toggleDraft(rubrics.rubric("Hidden 1"));
         assertDraft(rubrics.rubric("Hidden 1"), true);
-        assertEquals(List.of("Visible"), offeredByGradebook());
+        assertOffered(offeredByGradebook(), List.of("Visible"));
 
         // 1.19 - 1.22: once a Gradebook item uses it, it can't be a draft again. Unlike the script expects, it's
         // only locked once something is graded with it.
@@ -122,8 +122,8 @@ class RubricsDraftTest extends SakaiUiTestBase {
         assertDraftLocked(reloaded);
 
         // 2.09 - 2.12
-        assertEquals(List.of("Hidden 1", "Visible"), offeredByAssignments());
-        assertEquals(List.of("Hidden 1", "Visible"), offeredByGradebook());
+        assertOffered(offeredByAssignments(), List.of("Hidden 1", "Visible"));
+        assertOffered(offeredByGradebook(), List.of("Hidden 1", "Visible"));
 
         // 2.13 - 2.19
         rubrics.open(siteUrl);
@@ -132,8 +132,8 @@ class RubricsDraftTest extends SakaiUiTestBase {
         rubrics.saveWeights(published, "60", "40");
         toggleDraft(published);
         assertDraft(published, false);
-        assertEquals(List.of("Hidden 1", "Hidden 2", "Visible"), offeredByAssignments());
-        assertEquals(List.of("Hidden 1", "Hidden 2", "Visible"), offeredByGradebook());
+        assertOffered(offeredByAssignments(), List.of("Hidden 1", "Hidden 2", "Visible"));
+        assertOffered(offeredByGradebook(), List.of("Hidden 1", "Hidden 2", "Visible"));
 
         // 2.20 - 2.24: weights not saved yet don't stop it from becoming a draft, but do from being published.
         rubrics.open(siteUrl);
@@ -183,36 +183,40 @@ class RubricsDraftTest extends SakaiUiTestBase {
         assertDraft(rubric, true);
     }
 
-    /** The rubrics the Add form of Assignments offers for grading. */
-    private List<String> offeredByAssignments() {
+    /** The rubric association of the Add form of Assignments, once it has asked for the site's rubrics. */
+    private Locator offeredByAssignments() {
         assignments.open(siteUrl);
         page.waitForResponse(response -> response.url().contains("/rubrics?withshared=true"), assignments::add);
         assignments.gradeScale("Points");
-        return offered(page.locator("sakai-rubric-association"));
+        return page.locator("sakai-rubric-association");
     }
 
-    /** The rubrics the Add Gradebook Item dialog offers for grading. */
-    private List<String> offeredByGradebook() {
+    /** The rubric association of the Add Gradebook Item dialog, once it has asked for the site's rubrics. */
+    private Locator offeredByGradebook() {
         gradebook.open(siteUrl);
         Locator[] dialog = new Locator[1];
         page.waitForResponse(response -> response.url().contains("/rubrics?withshared=true"),
                 () -> dialog[0] = gradebook.openNewItem());
-        return offered(dialog[0].locator("sakai-rubric-association"));
+        return dialog[0].locator("sakai-rubric-association");
     }
 
     /**
-     * The titles of the rubrics a rubric association offers, sorted, once it has loaded them: none when it
-     * shows no rubric options, as it does when it has no rubric to offer.
+     * Checks the titles of the rubrics a rubric association offers, in any order. With none to offer it shows no
+     * rubric options at all; otherwise their options are waited for, as the list is drawn once its rubrics load.
      */
-    private static List<String> offered(Locator association) {
-        association.evaluate("el => el.updateComplete");
-        if (association.locator("input[name='rbcs-associate']").count() == 0) {
-            return List.of();
+    private static void assertOffered(Locator association, List<String> titles) {
+        Locator associate = association.locator("input[name='rbcs-associate'][value='1']");
+        if (titles.isEmpty()) {
+            assertThat(associate).hasCount(0);
+            return;
         }
-        assertThat(association.locator("input[name='rbcs-associate'][value='1']")).isVisible();
-        return association.locator("select[name='rbcs-rubricslist'] option").allTextContents().stream()
+        assertThat(associate).isVisible();
+        Locator options = association.locator("select[name='rbcs-rubricslist'] option");
+        assertThat(options).hasCount(titles.size());
+        List<String> offered = options.allTextContents().stream()
                 .map(option -> option.replaceFirst("\\s*\\([^)]*\\)\\s*$", "").trim())
                 .sorted()
                 .collect(Collectors.toList());
+        assertEquals(titles.stream().sorted().collect(Collectors.toList()), offered);
     }
 }

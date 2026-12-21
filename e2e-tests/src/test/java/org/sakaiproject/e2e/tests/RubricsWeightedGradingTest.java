@@ -148,7 +148,6 @@ class RubricsWeightedGradingTest extends SakaiUiTestBase {
         assertThat(RubricsToolUi.points(spanishSecond.locator(".rating-item").nth(1))).hasText(Pattern.compile("\\(1\\)\\s*2,5\\s"));
         assertThat(RubricsToolUi.points(spanishSecond.locator(".rating-item").nth(3))).hasText(Pattern.compile("\\(3\\)\\s*7,5\\s"));
         assertThat(RubricsToolUi.weight(RubricsToolUi.criteria(spanish).nth(0))).hasValue("60");
-        rubrics.siteLanguage(siteUrl, "en_US");
     }
 
     private Locator reopen(String title) {

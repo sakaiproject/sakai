@@ -183,7 +183,7 @@ class RubricsCriterionGroupsTest extends SakaiUiTestBase {
             assertThat(weighted.locator(".sak-banner-success")).isVisible();
         } finally {
             page.locator("#rubrics-search-bar").fill("");
-            rubrics.saved(() -> rubrics.rubric("Organized 2").locator("button.share").click());
+            rubrics.makePrivate(rubrics.rubric("Organized 2"));
         }
 
         // 6.01 - 6.02: the PDF export.

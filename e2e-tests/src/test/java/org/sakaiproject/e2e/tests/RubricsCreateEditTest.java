@@ -141,6 +141,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
 
         // 2.04 - 2.05: a rating added to the left of the first one opens its editor; Cancel keeps it.
         rubrics.saved(() -> criterion.locator(".criterion-detail .add-criterion-item button").click());
+        assertThat(criterion.locator(".rating-item")).hasCount(4);
         assertEquals(List.of("New Rating", "Inadequate", "Meets expectations", "Exceeds expectations"),
                 RubricsToolUi.ratingTitles(criterion));
         Locator newRating = criterion.locator(".rating-item").first();
@@ -160,6 +161,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
 
         // 2.07 - 2.08: a rating added to the right of Inadequate.
         rubrics.saved(() -> RubricsToolUi.rating(criterion, "Inadequate").locator(".add-criterion-item button").click());
+        assertThat(criterion.locator(".rating-item")).hasCount(4);
         assertEquals(List.of("Inadequate", "New Rating", "Meets expectations", "Exceeds expectations"),
                 RubricsToolUi.ratingTitles(criterion));
         editor = RubricsToolUi.ratingEditor(criterion.locator(".rating-item").nth(1));
