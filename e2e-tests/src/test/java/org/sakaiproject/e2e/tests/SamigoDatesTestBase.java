@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.assertions.LocatorAssertions;
@@ -32,8 +31,6 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.sakaiproject.e2e.support.SakaiEnvironment;
-import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -57,6 +54,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     protected static final String SUBMITTED = "This assessment has already been submitted and no further amendments are allowed.";
 
     protected static String siteUrl;
+    private static String toolUrl;
     /** The static site is shared by every subclass, so each of them needs to know whether it is its own. */
     private static Class<?> siteOwner;
 
@@ -70,6 +68,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         if (siteUrl == null || siteOwner != getClass()) {
             sakai.login(COURSE_OWNER);
             siteUrl = sakai.createFreshCourse(COURSE_OWNER, tools());
+            toolUrl = samigo.toolUrl(siteUrl);
             siteOwner = getClass();
         }
         // These tests switch accounts many times, so the instructor stays out of the course roster too.
@@ -96,7 +95,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     protected String quiz(String name) {
         String title = name + " " + sakai.randomId();
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         samigo.importAssessment(SamigoQuiz.statements(title, 2));
         samigo.editDraft(title);
         return title;
@@ -124,7 +123,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     protected void publishedSettings(String title) {
         sakai.login(instructor.username());
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         samigo.openPublishedSettings(title);
     }
 
@@ -198,7 +197,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     protected void openScores(String title) {
         sakai.login(instructor.username());
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         samigo.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
         assertThat(page.locator("[id='editTotalResults:totalScoreTable']")).isVisible();
     }
@@ -221,14 +220,14 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     /** The numbers of students that have submitted and that are taking the quiz, on the assessment list. */
     protected void assertCounts(String title, int submitted, int inProgress) {
         sakai.login(instructor.username());
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         Locator row = samigo.assessmentRow(title);
         assertThat(row.locator("td.submitted")).hasText(Integer.toString(submitted));
         assertThat(row.locator("td.inProgress")).hasText(Integer.toString(inProgress));
     }
 
     protected void assertEventLog(TestUser student, String title, String message) {
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         page.locator("a").filter(new Locator.FilterOptions().setHasText("Event Log")).first().click();
         assertThat(page.locator("tr").filter(new Locator.FilterOptions().setHasText(title))
             .filter(new Locator.FilterOptions().setHasText(student.username())).last()).containsText(message);
@@ -242,7 +241,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     protected void studentList(TestUser student) {
         sakai.login(student.username());
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
     }
 
     protected Locator takeRow(String title) {
@@ -427,33 +426,9 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     }
 
     /** A student with a browser session of their own, so that several can be taking the same quiz. */
-    protected final class Student implements AutoCloseable {
-        final TestUser user;
-        final BrowserContext session;
-        final Page page;
-        final SamigoUi ui;
-        final SakaiHelper sakai;
-
+    protected final class Student extends SamigoStudent {
         Student() {
-            user = newStudent();
-            BrowserContext opened = null;
-            try {
-                opened = newBrowserContext();
-                session = opened;
-                page = session.newPage();
-                sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), session.request());
-                ui = new SamigoUi(page, sakai);
-                sakai.login(user.username());
-            } catch (RuntimeException | Error failure) {
-                // The caller cannot close a partially constructed student.
-                try (user; BrowserContext failedSession = opened) {
-                    throw failure;
-                }
-            }
-        }
-
-        void list() {
-            ui.open(siteUrl);
+            super(newStudent(), SamigoDatesTestBase.this::newBrowserContext, toolUrl);
         }
 
         void resume(String title) {
@@ -480,12 +455,6 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
             assertThat(ui.question(statement(2)).locator("input[type='radio']").nth(second ? 0 : 1)).isChecked();
         }
 
-        /** The recorded score of the student's submissions, the third column of their list. */
-        Locator recordedScore(String title) {
-            return page.locator("[id='selectIndexForm:reviewTable'] tr").filter(new Locator.FilterOptions().setHasText(title))
-                .first().locator("td").nth(2);
-        }
-
         /** Stops the automatic saving of the open attempt, so that it stays on the screen when the time is over. */
         void stopAutosave() {
             page.evaluate("() => { for (let id = setTimeout(() => {}, 0); id > 0; id--) clearTimeout(id); }");
@@ -501,13 +470,6 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
         void sees(String text) {
             assertThat(page.locator("body")).containsText(text);
-        }
-
-        @Override
-        public void close() {
-            try (user) {
-                session.close();
-            }
         }
     }
 }

@@ -46,6 +46,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
@@ -56,6 +57,7 @@ import org.sakaiproject.e2e.support.SakaiUiTestBase;
  * anonymous grading, changes to a published assessment and categories. Unless told otherwise each
  * quiz is made of true false questions worth 10 points each, all of them true.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SamigoGradebookTest extends SakaiUiTestBase {
 
     private static final String COURSE_OWNER = "instructor1";
@@ -65,16 +67,22 @@ class SamigoGradebookTest extends SakaiUiTestBase {
     private static final String ALL_SUBMISSIONS = "3";
     private static final String MISMATCH_CATEGORY = "Keep highest";
 
-    private static String siteUrl;
+    private String siteUrl;
+    private String toolUrl;
+    private Boolean averageAvailable;
 
     private SamigoUi samigo;
     private TestUser instructor;
 
     @BeforeEach
-    void openCourse() {
+    void setUp() {
         samigo = new SamigoUi(page, sakai);
+    }
+
+    private void openCourse() {
         if (siteUrl == null) {
             siteUrl = newCourse();
+            toolUrl = samigo.toolUrl(siteUrl);
         }
         instructor = newInstructor(siteUrl);
         sakai.login(instructor.username());
@@ -84,15 +92,13 @@ class SamigoGradebookTest extends SakaiUiTestBase {
     void removeInstructor() {
         if (instructor != null) {
             instructor.close();
+            instructor = null;
         }
     }
 
     @Test
     void recordedSubmissionCanBeChangedAfterStudentsSubmit() throws IOException {
-        String title = "GB-Quiz1 " + sakai.randomId();
-        samigo.open(siteUrl);
-        samigo.createAssessment(title);
-        trueFalse(1, statement(1), "10");
+        String title = quiz("GB-Quiz1", 1);
         samigo.addPart("Part Two");
         trueFalse(2, statement(2), "10");
         samigo.openSettings();
@@ -103,48 +109,51 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         sendToGradebook();
         publish(title);
 
-        try (TestUser several = newStudent(); TestUser once = newStudent()) {
-            studentList(several);
-            takeByParts(title, true, true);
-            assertThat(recordedScore(title)).hasText("20 (Highest)");
-            takeByParts(title, true, false);
-            takeByParts(title, false, false);
-            assertThat(recordedScore(title)).hasText("20 (Highest)");
-            assertStudentGrade(title, "20");
-            studentList(once);
-            takeByParts(title, true, false);
-            assertStudentGrade(title, "10");
+        try (Student several = new Student(); Student once = new Student()) {
+            several.list();
+            several.takeByParts(title, true, true);
+            assertThat(several.recordedScore(title)).hasText("20 (Highest)");
+            several.takeByParts(title, true, false);
+            several.takeByParts(title, false, false);
+            assertThat(several.recordedScore(title)).hasText("20 (Highest)");
+            several.assertStudentGrade(title, "20");
+            once.list();
+            once.takeByParts(title, true, false);
+            once.assertStudentGrade(title, "10");
 
             openScores(title);
             assertThat(view().locator("option:checked")).hasText("Highest Submission");
-            assertScore(scoreRows(several), "20");
-            assertScore(scoreRows(once), "10");
+            assertScore(scoreRows(several.user), "20");
+            assertScore(scoreRows(once.user), "10");
             view().selectOption(ALL_SUBMISSIONS);
-            assertThat(scoreRows(several)).hasCount(3);
+            assertThat(scoreRows(several.user)).hasCount(3);
             for (String score : List.of("20", "10", "0")) {
-                assertScore(scoreRows(several), score);
+                assertScore(scoreRows(several.user), score);
             }
-            assertThat(scoreRows(once)).hasCount(1);
-            assertExportedScores(several, once);
+            assertThat(scoreRows(once.user)).hasCount(1);
+            assertExportedScores(several.user, once.user);
             assertStatistics(title);
-            assertInstructorGrade(title, several, "20");
-            assertInstructorGrade(title, once, "10");
+            openGradebook(siteUrl);
+            assertInstructorGrade(title, several.user, "20");
+            assertInstructorGrade(title, once.user, "10");
 
             changeRecordedSubmission(title, LAST);
             openScores(title);
             assertThat(view().locator("option:checked")).hasText("Last Submission");
-            assertThat(scoreRows(several)).hasCount(1);
-            assertScore(scoreRows(several), "0");
-            studentList(several);
-            assertThat(recordedScore(title)).hasText("0 (Last)");
+            assertThat(scoreRows(several.user)).hasCount(1);
+            assertScore(scoreRows(several.user), "0");
+            several.list();
+            assertThat(several.recordedScore(title)).hasText("0 (Last)");
 
-            changeRecordedSubmission(title, AVERAGE);
-            openScores(title);
-            assertThat(view().locator("option:checked")).hasText("Average Submission");
-            assertThat(scoreRows(several)).hasCount(1);
-            assertScore(scoreRows(several), "10");
-            studentList(several);
-            assertThat(recordedScore(title)).hasText("10 (Average)");
+            if (averageAvailable) {
+                changeRecordedSubmission(title, AVERAGE);
+                openScores(title);
+                assertThat(view().locator("option:checked")).hasText("Average Submission");
+                assertThat(scoreRows(several.user)).hasCount(1);
+                assertScore(scoreRows(several.user), "10");
+                several.list();
+                assertThat(several.recordedScore(title)).hasText("10 (Average)");
+            }
         }
     }
 
@@ -159,17 +168,17 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         samigo.singlePage();
         publish(title);
 
-        try (TestUser student = newStudent()) {
-            studentList(student);
-            samigo.begin(title);
-            answer(1, false);
-            Locator blanks = samigo.question("Roses are").locator("input[id$=':fib']");
+        try (Student student = new Student()) {
+            student.list();
+            student.ui.begin(title);
+            student.answer(1, false);
+            Locator blanks = student.ui.question("Roses are").locator("input[id$=':fib']");
             blanks.nth(0).fill("red");
             blanks.nth(1).fill("blue");
-            samigo.submitForGrading();
+            student.ui.submitForGrading();
 
             openScores(title);
-            assertThat(scoreRows(student)).containsText(Pattern.compile("1\\s*/\\s*1\\s*/\\s*1"));
+            assertThat(scoreRows(student.user)).containsText(Pattern.compile("1\\s*/\\s*1\\s*/\\s*1"));
             page.locator("[id='editTotalResults:exportResponsesMenuLink'] a").click();
             Download download = page.waitForDownload(() -> page.locator("input[id$=':exportButton']").click());
             try (Workbook workbook = WorkbookFactory.create(download.path().toFile())) {
@@ -177,7 +186,7 @@ class SamigoGradebookTest extends SakaiUiTestBase {
                 Row header = responses.getRow(0);
                 Row submission = StreamSupport.stream(responses.spliterator(), false)
                     .skip(1)
-                    .filter(row -> student.username().equals(row.getCell(2).getStringCellValue()))
+                    .filter(row -> student.user.username().equals(row.getCell(2).getStringCellValue()))
                     .findFirst().orElseThrow();
                 List<Double> counts = StreamSupport.stream(header.spliterator(), false)
                     .filter(cell -> List.of("Correct Answers", "Incorrect Answers", "Blank Answers").contains(cell.getStringCellValue()))
@@ -199,23 +208,27 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         sendToGradebook();
         publish(title);
 
-        try (TestUser student = newStudent()) {
-            studentList(student);
-            take(title, true, true);
-            take(title, true, false);
-            assertStudentGrade(title, "20");
+        try (Student student = new Student()) {
+            student.list();
+            student.take(title, true, true);
+            student.take(title, true, false);
+            student.assertStudentGrade(title, "20");
 
             changeRecordedSubmission(title, LAST);
-            assertInstructorGrade(title, student, "10");
-            studentList(student);
-            assertThat(recordedScore(title)).hasText("10 (Last)");
-            assertStudentGrade(title, "10");
+            openGradebook(siteUrl);
+            assertInstructorGrade(title, student.user, "10");
+            student.list();
+            assertThat(student.recordedScore(title)).hasText("10 (Last)");
+            student.assertStudentGrade(title, "10");
 
-            changeRecordedSubmission(title, AVERAGE);
-            assertInstructorGrade(title, student, "15");
-            studentList(student);
-            assertThat(recordedScore(title)).hasText("15 (Average)");
-            assertStudentGrade(title, "15");
+            if (averageAvailable) {
+                changeRecordedSubmission(title, AVERAGE);
+                openGradebook(siteUrl);
+                assertInstructorGrade(title, student.user, "15");
+                student.list();
+                assertThat(student.recordedScore(title)).hasText("15 (Average)");
+                student.assertStudentGrade(title, "15");
+            }
         }
     }
 
@@ -226,6 +239,7 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         LAST + ", Last, latest score, 10"
     })
     void gradebookKeepsTheScoreOfStudentsWhoSubmittedAndAddsLateOnes(String scoring, String label, String told, String score) {
+        requireScoringIfKnown(scoring);
         String title = quiz("Quiz " + label, 2);
         samigo.openSettings();
         samigo.singlePage();
@@ -238,47 +252,45 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         sendToGradebook();
         publish(title);
 
-        try (TestUser prompt = newStudent(); TestUser late = newStudent()) {
-            studentList(prompt);
-            samigo.takeLink(title).click();
-            assertThat(page.locator("body")).containsText("You can submit this assessment an unlimited number of times.");
-            assertThat(page.locator("body")).containsText("your " + told + " will be recorded.",
+        try (Student prompt = new Student(); Student late = new Student()) {
+            prompt.list();
+            prompt.ui.takeLink(title).click();
+            assertThat(prompt.page.locator("body")).containsText("You can submit this assessment an unlimited number of times.");
+            assertThat(prompt.page.locator("body")).containsText("your " + told + " will be recorded.",
                 new LocatorAssertions.ContainsTextOptions().setIgnoreCase(true));
-            samigo.open(siteUrl);
-            take(title, true, true);
-            take(title, true, false);
+            prompt.ui.beginOpenAssessment();
+            prompt.submit(true, true);
+            prompt.take(title, true, false);
 
             openPublishedSettings(title);
             samigo.settingsDate("startDate", LocalDateTime.now().minusDays(3));
             samigo.settingsDate("endDate", LocalDateTime.now().minusDays(1));
             samigo.savePublishedSettings();
 
-            studentList(prompt);
-            assertThat(samigo.takeLink(title)).hasCount(0);
-            assertThat(recordedScore(title)).hasText(score + " (" + label + ")");
-            assertStudentGrade(title, score);
-            studentList(late);
-            assertThat(page.locator("[id='selectIndexForm:selectTable'] tr").filter(new Locator.FilterOptions().setHasText(title)))
+            prompt.list();
+            assertThat(prompt.ui.takeLink(title)).hasCount(0);
+            assertThat(prompt.recordedScore(title)).hasText(score + " (" + label + ")");
+            prompt.assertStudentGrade(title, score);
+            late.list();
+            assertThat(late.page.locator("[id='selectIndexForm:selectTable'] tr").filter(new Locator.FilterOptions().setHasText(title)))
                 .containsText("(late)");
-            take(title, false, true);
-            assertThat(samigo.takeLink(title)).hasCount(0);
-            assertStudentGrade(title, "10");
+            late.take(title, false, true);
+            assertThat(late.ui.takeLink(title)).hasCount(0);
+            late.assertStudentGrade(title, "10");
 
             openScores(title);
             assertThat(view().locator("option:checked")).hasText(label + " Submission");
-            assertScore(scoreRows(prompt), score);
-            assertScore(scoreRows(late), "10");
-            assertInstructorGrade(title, prompt, score);
-            assertInstructorGrade(title, late, "10");
+            assertScore(scoreRows(prompt.user), score);
+            assertScore(scoreRows(late.user), "10");
+            openGradebook(siteUrl);
+            assertInstructorGrade(title, prompt.user, score);
+            assertInstructorGrade(title, late.user, "10");
         }
     }
 
     @Test
     void gradingByHandUpdatesTheGradebook() {
-        String title = "GB-Manual " + sakai.randomId();
-        samigo.open(siteUrl);
-        samigo.createAssessment(title);
-        trueFalse(1, statement(1), "10");
+        String title = quiz("GB-Manual", 1);
         samigo.startQuestion(1, "Short Answer/Essay");
         samigo.points("10");
         samigo.questionText("Explain your answer.");
@@ -289,16 +301,16 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         sendToGradebook();
         publish(title);
 
-        try (TestUser student = newStudent()) {
-            studentList(student);
-            samigo.begin(title);
-            answer(1, true);
-            samigo.question("Explain your answer.").locator("textarea.simple_text_area").fill("Because it says so.");
-            samigo.submitForGrading();
-            assertStudentGrade(title, "10");
+        try (Student student = new Student()) {
+            student.list();
+            student.ui.begin(title);
+            student.answer(1, true);
+            student.ui.question("Explain your answer.").locator("textarea.simple_text_area").fill("Because it says so.");
+            student.ui.submitForGrading();
+            student.assertStudentGrade(title, "10");
 
             openScores(title);
-            scoreRows(student).locator("a[title='View Student Answer']").click();
+            scoreRows(student.user).locator("a[title='View Student Answer']").click();
             Locator scores = page.locator("input[id$=':adjustedScore']");
             assertThat(scores).hasCount(2);
             assertThat(page.locator("body")).containsText("Because it says so.");
@@ -307,16 +319,18 @@ class SamigoGradebookTest extends SakaiUiTestBase {
             assertThat(scores.nth(1)).hasValue("6.5");
 
             openScores(title);
-            assertScore(scoreRows(student), "16.5");
-            assertInstructorGrade(title, student, "16.5");
-            studentList(student);
-            assertThat(recordedScore(title)).hasText("16.5 (Highest)");
-            assertStudentGrade(title, "16.5");
+            assertScore(scoreRows(student.user), "16.5");
+            openGradebook(siteUrl);
+            assertInstructorGrade(title, student.user, "16.5");
+            student.list();
+            assertThat(student.recordedScore(title)).hasText("16.5 (Highest)");
+            student.assertStudentGrade(title, "16.5");
         }
     }
 
     @Test
     void anonymousGradingHidesTheStudentsButSendsTheirAverage() {
+        requireScoringIfKnown(AVERAGE);
         String title = quiz("GB-Quiz2", 2);
         samigo.openSettings();
         samigo.singlePage();
@@ -327,38 +341,40 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         sendToGradebook();
         publish(title);
 
-        try (TestUser first = newStudent(); TestUser second = newStudent()) {
-            studentList(first);
-            take(title, true, true);
-            take(title, false, false);
-            studentList(second);
-            take(title, true, true);
-            assertStudentGrade(title, "20");
+        try (Student first = new Student(); Student second = new Student()) {
+            first.list();
+            first.take(title, true, true);
+            first.take(title, false, false);
+            second.list();
+            second.take(title, true, true);
+            second.assertStudentGrade(title, "20");
 
             openScores(title);
             Locator rows = page.locator("[id='editTotalResults:totalScoreTable'] > tbody > tr");
             assertScore(rows, "10");
             assertScore(rows, "20");
-            assertNoStudentIsNamed(first, second);
+            assertNoStudentIsNamed(first.user, second.user);
             view().selectOption(ALL_SUBMISSIONS);
             // Only a single submission can be opened, not an average.
             Locator submissions = page.locator("[id='editTotalResults:totalScoreTable'] a[title='View Student Answer']");
             assertThat(submissions).hasCount(3);
-            assertNoStudentIsNamed(first, second);
+            assertNoStudentIsNamed(first.user, second.user);
             submissions.first().click();
             assertThat(page.locator("input[id$=':adjustedScore']")).hasCount(2);
             assertThat(page.locator("body")).containsText(statement(1));
-            assertNoStudentIsNamed(first, second);
+            assertNoStudentIsNamed(first.user, second.user);
 
-            assertInstructorGrade(title, first, "10");
-            assertInstructorGrade(title, second, "20");
+            openGradebook(siteUrl);
+            assertInstructorGrade(title, first.user, "10");
+            assertInstructorGrade(title, second.user, "20");
         }
     }
 
     @Test
     void changesToAPublishedQuizReachTheGradebook() {
+        openCourse();
         String title = "Quiz-A " + sakai.randomId();
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         samigo.createAssessment(title);
         trueFalse(1, statement(1), "50");
         samigo.openSettings();
@@ -375,7 +391,7 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         assertThat(itemDialog.locator("button.gb-create-or-save")).isVisible();
         assertThat(itemDialog.locator("sakai-rubric-association")).hasCount(0);
 
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         samigo.assessmentAction(title, "Edit");
         assertThat(page.locator("body")).containsText("This assessment has already been published.");
         samigo.clickSubmit("Edit");
@@ -390,7 +406,7 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         assertGradebookPoints(title, "60");
 
         String renamed = "Quiz-Mod " + sakai.randomId();
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         samigo.openPublishedSettings(title);
         page.locator("[id='assessmentSettingsAction:assessment_title']").fill(renamed);
         samigo.savePublishedSettings();
@@ -469,12 +485,11 @@ class SamigoGradebookTest extends SakaiUiTestBase {
 
     /** Creates a draft with {@code count} true false questions; returns its title. */
     private String quiz(String name, int count) {
+        openCourse();
         String title = name + " " + sakai.randomId();
-        samigo.open(siteUrl);
-        samigo.createAssessment(title);
-        for (int number = 1; number <= count; number++) {
-            trueFalse(1, statement(number), "10");
-        }
+        samigo.openTool(toolUrl);
+        samigo.importAssessment(SamigoQuiz.statements(title, count));
+        samigo.editDraft(title);
         return title;
     }
 
@@ -507,18 +522,27 @@ class SamigoGradebookTest extends SakaiUiTestBase {
 
     private void unlimitedSubmissions() {
         samigo.settingsRadio("unlimitedSubmissions", "1");
+        if (averageAvailable == null) {
+            // Only probe once the scoring controls have loaded. The server setting is common to all quizzes.
+            assertThat(scoringOption(HIGHEST)).isAttached();
+            averageAvailable = scoringOption(AVERAGE).count() > 0;
+        }
     }
 
-    /**
-     * The field is named differently when averages cannot be recorded. The average is only offered with
-     * {@code samigo.canRecordAverage=true}, so the test is skipped without it.
-     */
-    private void recordedSubmission(String scoring) {
-        Locator option = page.locator("input[name^='assessmentSettingsAction:scoringType'][value='" + scoring + "']");
+    private Locator scoringOption(String scoring) {
+        return page.locator("input[name^='assessmentSettingsAction:scoringType'][value='" + scoring + "']");
+    }
+
+    /** Only tests dedicated to Average should be skipped when the server disables it. */
+    private void requireScoringIfKnown(String scoring) {
         if (AVERAGE.equals(scoring)) {
-            assumeTrue(option.count() > 0, "The server does not offer to record the average (samigo.canRecordAverage)");
+            assumeTrue(!Boolean.FALSE.equals(averageAvailable), "Average scoring is disabled (samigo.canRecordAverage)");
         }
-        option.check();
+    }
+
+    private void recordedSubmission(String scoring) {
+        requireScoringIfKnown(scoring);
+        scoringOption(scoring).check();
     }
 
     /** Students only see their recorded score when the feedback includes it. */
@@ -546,22 +570,20 @@ class SamigoGradebookTest extends SakaiUiTestBase {
     }
 
     private void openPublishedSettings(String title) {
-        sakai.login(instructor.username());
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         samigo.openPublishedSettings(title);
     }
 
     private void changeRecordedSubmission(String title, String scoring) {
         openPublishedSettings(title);
-        recordedSubmission(scoring);
+        scoringOption(scoring).check();
         samigo.savePublishedSettings();
     }
 
     // ---- Scores --------------------------------------------------------------------------------
 
     private void openScores(String title) {
-        sakai.login(instructor.username());
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
         samigo.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
         assertThat(page.locator("[id='editTotalResults:totalScoreTable']")).isVisible();
     }
@@ -661,11 +683,9 @@ class SamigoGradebookTest extends SakaiUiTestBase {
 
     /** The grade the instructor sees in the Gradebook. */
     private void assertInstructorGrade(String title, TestUser student, String score) {
-        sakai.login(instructor.username());
-        openGradebook(siteUrl);
-        Locator filter = page.locator("#studentFilterInput");
-        filter.fill(student.username());
-        filter.press("Enter");
+        GradebookUi gradebook = new GradebookUi(page, sakai);
+        gradebook.filterStudents(student.username());
+        assertThat(gradebook.studentRows()).containsText(new String[] {student.username()});
         Locator column = gradebookColumn(title);
         assertThat(column).hasCount(1);
         String assignmentId = column.getAttribute("data-assignment-id");
@@ -673,15 +693,6 @@ class SamigoGradebookTest extends SakaiUiTestBase {
         Locator cell = page.locator(".tabulator-cell[data-assignment-id='" + assignmentId + "']");
         assertThat(cell).hasCount(1);
         assertThat(cell.locator(".gb-value")).hasText(score);
-    }
-
-    /** The grade the student logged in sees in the Gradebook, then back to their assessments. */
-    private void assertStudentGrade(String title, String score) {
-        page.navigate(siteUrl);
-        sakai.toolClick("Gradebook");
-        Locator row = page.locator("tr.gb-summary-grade-row").filter(new Locator.FilterOptions().setHasText(title));
-        assertThat(row.locator(".gb-summary-grade-score-raw")).hasText(score);
-        samigo.open(siteUrl);
     }
 
     /** Adds a keep highest category with one item worth 3 points to the Gradebook. */
@@ -718,48 +729,52 @@ class SamigoGradebookTest extends SakaiUiTestBase {
 
     // ---- Student -----------------------------------------------------------------------------
 
-    private TestUser newStudent() {
-        return samigo.newMember(siteUrl, "samigo-gradebook", "Student");
-    }
+    private final class Student extends SamigoStudent {
+        Student() {
+            super(samigo.newMember(siteUrl, "samigo-gradebook", "Student"),
+                SamigoGradebookTest.this::newBrowserContext, toolUrl);
+        }
 
-    private void studentList(TestUser student) {
-        sakai.login(student.username());
-        samigo.open(siteUrl);
-    }
+        private void answer(int number, boolean value) {
+            ui.question(statement(number)).locator("input[type='radio']").nth(value ? 0 : 1).check();
+        }
 
-    private void answer(int number, boolean value) {
-        samigo.question(statement(number)).locator("input[type='radio']").nth(value ? 0 : 1).check();
-    }
+        private void next(int number) {
+            page.locator("[id='takeAssessmentForm:next']").click();
+            assertThat(ui.question(statement(number))).isVisible();
+        }
 
-    private void next(int number) {
-        page.locator("[id='takeAssessmentForm:next']").click();
-        assertThat(samigo.question(statement(number))).isVisible();
-    }
+        /** Takes a quiz of one page from the list and returns to the list. */
+        private void take(String title, boolean first, boolean second) {
+            ui.begin(title);
+            submit(first, second);
+        }
 
-    /** Takes a quiz of one page from the list and returns to the list. */
-    private void take(String title, boolean first, boolean second) {
-        samigo.begin(title);
-        answer(1, first);
-        answer(2, second);
-        samigo.submitForGrading();
-        samigo.open(siteUrl);
-    }
+        private void submit(boolean first, boolean second) {
+            answer(1, first);
+            answer(2, second);
+            ui.submitForGrading();
+            list();
+        }
 
-    /** As {@link #take(String, boolean, boolean)}, with each question in a part of its own. */
-    private void takeByParts(String title, boolean first, boolean second) {
-        samigo.begin(title);
-        assertThat(page.locator(".samigo-question-callout")).hasCount(1);
-        answer(1, first);
-        next(2);
-        assertThat(page.locator(".samigo-question-callout")).hasCount(1);
-        answer(2, second);
-        samigo.submitForGrading();
-        samigo.open(siteUrl);
-    }
+        /** As {@link #take(String, boolean, boolean)}, with each question in a part of its own. */
+        private void takeByParts(String title, boolean first, boolean second) {
+            ui.begin(title);
+            assertThat(page.locator(".samigo-question-callout")).hasCount(1);
+            answer(1, first);
+            next(2);
+            assertThat(page.locator(".samigo-question-callout")).hasCount(1);
+            answer(2, second);
+            ui.submitForGrading();
+            list();
+        }
 
-    /** The recorded score of the student's submissions, the third column of their list. */
-    private Locator recordedScore(String title) {
-        return page.locator("[id='selectIndexForm:reviewTable'] tr").filter(new Locator.FilterOptions().setHasText(title)).first()
-            .locator("td").nth(2);
+        /** The grade the student logged in sees in the Gradebook. */
+        private void assertStudentGrade(String title, String score) {
+            page.navigate(siteUrl);
+            sakai.toolClick("Gradebook");
+            Locator row = page.locator("tr.gb-summary-grade-row").filter(new Locator.FilterOptions().setHasText(title));
+            assertThat(row.locator(".gb-summary-grade-score-raw")).hasText(score);
+        }
     }
 }

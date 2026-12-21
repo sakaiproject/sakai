@@ -17,7 +17,6 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import java.time.LocalDateTime;
@@ -26,8 +25,6 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.sakaiproject.e2e.support.SakaiEnvironment;
-import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -68,6 +65,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     private static final List<String> DRAFT_COMPONENTS = List.of("1", "3", "9", "2", "4", "6", "7", "5", "8");
 
     private static String siteUrl;
+    private static String toolUrl;
 
     private SamigoUi samigo;
     private TestUser instructor;
@@ -78,8 +76,8 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         if (siteUrl == null) {
             sakai.login(COURSE_OWNER);
             siteUrl = sakai.createFreshCourse(COURSE_OWNER, List.of(SamigoUi.TOOL_ID));
+            toolUrl = samigo.toolUrl(siteUrl);
         }
-        // These tests switch accounts many times, so the instructor stays out of the course roster too.
         instructor = samigo.newMember(siteUrl, "samigo-feedback", "Instructor");
         sakai.login(instructor.username());
     }
@@ -95,11 +93,11 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     void totalScoreOnlyShowsTheScoreWithoutAFeedbackLink() {
         String title = quiz("Quiz Settings 1");
         publish(title, ON_SUBMISSION, false);
-        try (TestUser student = newStudent()) {
+        try (SamigoStudent student = newStudent()) {
             takeQuiz(student, title, false, true);
-            Locator row = reviewRow(title);
+            Locator row = reviewRow(student.page, title);
             assertThat(row).containsText("10 (Highest)");
-            assertThat(feedbackLink()).hasCount(0);
+            assertThat(feedbackLink(student.page)).hasCount(0);
         }
     }
 
@@ -107,25 +105,21 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     void feedbackShowsEachComponentTheInstructorTurnsOn() {
         String title = quiz("Quiz Settings 2");
         publish(title, ON_SUBMISSION, false);
-        try (TestUser student = newStudent(); BrowserContext studentContext = newBrowserContext()) {
-            Page studentPage = studentContext.newPage();
-            SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
-            SamigoUi studentSamigo = new SamigoUi(studentPage, studentSakai);
-            studentSakai.login(student.username());
-            takeQuiz(studentSamigo, title, false, true);
-            String studentListUrl = studentPage.url();
+        try (SamigoStudent student = newStudent()) {
+            takeQuiz(student, title, false, true);
+            Page studentPage = student.page;
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS);
-            Locator feedback = openFeedback(studentPage, studentListUrl);
+            Locator feedback = openFeedback(student);
             assertThat(feedback).containsText(MC_TEXT);
             assertThat(feedback).not().containsText("Answer Key");
             assertThat(feedback).not().containsText(QUESTION_FEEDBACK);
             assertThat(feedback.locator(".si-check-lg, .si-remove")).hasCount(0);
-            studentPage.navigate(studentListUrl);
+            student.list();
             assertScoreIsHidden(reviewRow(studentPage, title));
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER);
-            feedback = openFeedback(studentPage, studentListUrl);
+            feedback = openFeedback(student);
             assertThat(feedback).containsText("Answer Key");
             // The wrong multiple choice answer gets a cross and the right true false answer a check.
             assertThat(feedback.locator(".si-remove")).hasCount(1);
@@ -133,17 +127,17 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             assertThat(feedback).not().containsText(QUESTION_FEEDBACK);
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL);
-            feedback = openFeedback(studentPage, studentListUrl);
+            feedback = openFeedback(student);
             assertThat(feedback).containsText(QUESTION_FEEDBACK);
             assertThat(feedback).not().containsText(SELECTION_FEEDBACK);
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL);
-            feedback = openFeedback(studentPage, studentListUrl);
+            feedback = openFeedback(student);
             assertThat(feedback).containsText(SELECTION_FEEDBACK);
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS);
-            commentOnSubmission(title, student);
-            feedback = openFeedback(studentPage, studentListUrl);
+            commentOnSubmission(title, student.user);
+            feedback = openFeedback(student);
             assertThat(feedback).containsText(GRADER_COMMENT);
             assertThat(feedback).not().containsText("10.0 / 20.0");
             // Without question scores their boxes are empty.
@@ -154,29 +148,29 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS,
                 QUESTION_SCORES);
-            feedback = openFeedback(studentPage, studentListUrl);
+            feedback = openFeedback(student);
             assertThat(feedback).containsText("10.0 / 20.0");
             // The wrong multiple choice answer and the right true false answer.
             Locator questionScores = feedback.locator("input.adjustedScore");
             assertThat(questionScores).hasCount(2);
             assertThat(questionScores.nth(0)).hasValue(Pattern.compile("^0(\\.0+)?$"));
             assertThat(questionScores.nth(1)).hasValue(Pattern.compile("^10(\\.0+)?$"));
-            studentPage.navigate(studentListUrl);
+            student.list();
             assertScoreIsHidden(reviewRow(studentPage, title));
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS,
                 QUESTION_SCORES, TOTAL_SCORE);
-            studentPage.navigate(studentListUrl);
+            student.list();
             assertThat(reviewRow(studentPage, title)).containsText("10 (Highest)");
             assertThat(statisticsLink(studentPage)).hasCount(0);
 
             changeFeedback(title, ON_SUBMISSION, STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS,
                 QUESTION_SCORES, TOTAL_SCORE, STATISTICS);
-            studentPage.navigate(studentListUrl);
+            student.list();
             assertThat(statisticsLink(studentPage)).hasCount(1);
 
             changeFeedback(title, NO_FEEDBACK);
-            studentPage.navigate(studentListUrl);
+            student.list();
             assertThat(feedbackLink(studentPage)).hasCount(0);
             assertThat(statisticsLink(studentPage)).hasCount(0);
             assertScoreIsHidden(reviewRow(studentPage, title));
@@ -206,29 +200,29 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         samigo.saveSettingsAndPublish();
         samigo.confirmPublish(title);
 
-        try (TestUser student = newStudent()) {
+        try (SamigoStudent student = newStudent()) {
             takeQuiz(student, title, false, true);
-            assertThat(reviewRow(title)).isVisible();
-            assertThat(feedbackLink()).hasCount(0);
-            assertThat(reviewRow(title)).not().containsText("10 (Highest)");
+            assertThat(reviewRow(student.page, title)).isVisible();
+            assertThat(feedbackLink(student.page)).hasCount(0);
+            assertThat(reviewRow(student.page, title)).not().containsText("10 (Highest)");
 
             closeWithFeedbackDates(title, LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1));
-            studentList(student);
-            assertThat(feedbackLink()).hasCount(1);
-            assertThat(statisticsLink()).hasCount(1);
-            assertThat(reviewRow(title)).containsText("10 (Highest)");
+            student.list();
+            assertThat(feedbackLink(student.page)).hasCount(1);
+            assertThat(statisticsLink(student.page)).hasCount(1);
+            assertThat(reviewRow(student.page, title)).containsText("10 (Highest)");
 
             // The due date has passed, but the feedback does not start until tomorrow.
             closeWithFeedbackDates(title, LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(2));
-            studentList(student);
-            assertThat(reviewRow(title)).isVisible();
-            assertThat(feedbackLink()).hasCount(0);
+            student.list();
+            assertThat(reviewRow(student.page, title)).isVisible();
+            assertThat(feedbackLink(student.page)).hasCount(0);
 
             closeWithFeedbackDates(title, LocalDateTime.now().minusDays(2), LocalDateTime.now().minusDays(1));
-            studentList(student);
-            assertThat(reviewRow(title)).isVisible();
-            assertThat(feedbackLink()).hasCount(0);
-            assertThat(reviewRow(title)).not().containsText("10 (Highest)");
+            student.list();
+            assertThat(reviewRow(student.page, title)).isVisible();
+            assertThat(feedbackLink(student.page)).hasCount(0);
+            assertThat(reviewRow(student.page, title)).not().containsText("10 (Highest)");
         }
     }
 
@@ -246,25 +240,25 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         samigo.saveSettingsAndPublish();
         samigo.confirmPublish(title);
 
-        try (TestUser low = newStudent(); TestUser half = newStudent(); TestUser high = newStudent()) {
+        try (SamigoStudent low = newStudent(); SamigoStudent half = newStudent(); SamigoStudent high = newStudent()) {
             takeQuiz(low, title, false, false);
             takeQuiz(half, title, true, false);
             takeQuiz(high, title, true, true);
             closeWithFeedbackDates(title, LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1));
 
-            studentList(low);
-            assertThat(feedbackLink()).hasCount(1);
-            assertThat(reviewRow(title).locator("td").nth(2)).hasText("0 (Highest)");
+            low.list();
+            assertThat(feedbackLink(low.page)).hasCount(1);
+            assertThat(reviewRow(low.page, title).locator("td").nth(2)).hasText("0 (Highest)");
 
             // Exactly at the threshold is not below it.
-            studentList(half);
-            assertThat(reviewRow(title)).isVisible();
-            assertThat(feedbackLink()).hasCount(0);
+            half.list();
+            assertThat(reviewRow(half.page, title)).isVisible();
+            assertThat(feedbackLink(half.page)).hasCount(0);
 
-            studentList(high);
-            assertThat(reviewRow(title)).isVisible();
-            assertThat(feedbackLink()).hasCount(0);
-            assertThat(reviewRow(title)).not().containsText("20 (Highest)");
+            high.list();
+            assertThat(reviewRow(high.page, title)).isVisible();
+            assertThat(feedbackLink(high.page)).hasCount(0);
+            assertThat(reviewRow(high.page, title)).not().containsText("20 (Highest)");
         }
     }
 
@@ -272,20 +266,19 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     void immediateFeedbackIsShownWhileTakingTheAssessment() {
         String title = quiz("Quiz Settings 5");
         publish(title, IMMEDIATE, true);
-        try (TestUser student = newStudent()) {
-            sakai.login(student.username());
-            samigo.open(siteUrl);
-            samigo.begin(title);
-            Locator showFeedback = page.locator("[id='takeAssessmentForm:assessmentDeliveryHeading:showFeedback']");
+        try (SamigoStudent student = newStudent()) {
+            student.list();
+            student.ui.begin(title);
+            Locator showFeedback = student.page.locator("[id='takeAssessmentForm:assessmentDeliveryHeading:showFeedback']");
             showFeedback.click();
-            assertThat(page.locator("body")).containsText("Answer Key");
-            assertThat(page.locator("body")).containsText(QUESTION_FEEDBACK);
+            assertThat(student.page.locator("body")).containsText("Answer Key");
+            assertThat(student.page.locator("body")).containsText(QUESTION_FEEDBACK);
 
-            samigo.question(MC_TEXT).locator("input[type='radio']").nth(0).check();
-            samigo.clickSubmit("Save");
-            assertThat(page.locator("body")).not().containsText("Answer Key");
+            student.ui.question(MC_TEXT).locator("input[type='radio']").nth(0).check();
+            student.ui.clickSubmit("Save");
+            assertThat(student.page.locator("body")).not().containsText("Answer Key");
             showFeedback.click();
-            assertThat(page.locator("body")).containsText("Correct answer feedback for Mercury.");
+            assertThat(student.page.locator("body")).containsText("Correct answer feedback for Mercury.");
         }
     }
 
@@ -294,25 +287,9 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     /** Creates a draft with both kinds of feedback boxes and its two questions; returns its title. */
     private String quiz(String name) {
         String title = name + " " + sakai.randomId();
-        samigo.open(siteUrl);
-        samigo.createAssessment(title);
-        samigo.openSettings();
-        page.locator("[id='assessmentSettingsAction:feedbackAuthoring:2']").check();
-        samigo.saveSettings();
-
-        samigo.startQuestion(1, "Multiple Choice");
-        samigo.points("10");
-        samigo.multipleChoice("Single Correct", MC_TEXT, List.of("Mercury", "Venus", "Earth"), List.of(0));
-        page.locator("textarea[id^='itemForm:mcchoices:1:'][id$='_textinput']").nth(1).fill(SELECTION_FEEDBACK);
-        samigo.correctFeedback("Correct answer feedback for Mercury.");
-        samigo.incorrectFeedback(QUESTION_FEEDBACK);
-        samigo.saveQuestion();
-
-        samigo.startQuestion(1, "True False");
-        samigo.points("10");
-        samigo.questionText(TF_TEXT);
-        page.locator("[id='itemForm:TF:0']").check();
-        samigo.saveQuestion();
+        samigo.openTool(toolUrl);
+        samigo.importAssessment(SamigoQuiz.feedback(title));
+        samigo.editDraft(title);
         return title;
     }
 
@@ -341,7 +318,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
 
     /** Moves the open window of a published assessment to the past, so that its feedback dates can be too. */
     private void closeWithFeedbackDates(String title, LocalDateTime show, LocalDateTime hide) {
-        openPublishedSettings(title);
+        samigo.openPublishedSettings(title);
         samigo.settingsDate("startDate", LocalDateTime.now().minusDays(5));
         samigo.settingsDate("endDate", LocalDateTime.now().minusDays(4));
         feedbackDates(show, hide);
@@ -355,12 +332,6 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         samigo.settingsDate("feedbackEndDate", hide);
     }
 
-    private void openPublishedSettings(String title) {
-        sakai.login(instructor.username());
-        samigo.open(siteUrl);
-        samigo.openPublishedSettings(title);
-    }
-
     /** Sets the feedback of a published assessment to {@code delivery} with exactly the given components. */
     private void changeFeedback(String title, String delivery, String... components) {
         samigo.openPublishedSettings(title);
@@ -369,6 +340,10 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             page.locator("input[name$=':feedbackComponentOption'][value='2']").check();
             for (String box : List.of(STUDENT_ANSWERS, ANSWER_KEY, CORRECT_ANSWER, QUESTION_LEVEL, SELECTION_LEVEL, GRADER_COMMENTS,
                     QUESTION_SCORES, TOTAL_SCORE, STATISTICS)) {
+                // The correct-answer control is hidden when the answer key is off.
+                if (CORRECT_ANSWER.equals(box) && !List.of(components).contains(ANSWER_KEY)) {
+                    continue;
+                }
                 page.locator("[id='assessmentSettingsAction:feedbackCheckbox" + box + "']")
                     .setChecked(List.of(components).contains(box));
             }
@@ -383,37 +358,22 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         row.locator("textarea").first().fill(GRADER_COMMENT);
         sakai.submitForm(() -> samigo.clickSubmit("Update"));
         assertThat(row.locator("textarea").first()).hasValue(GRADER_COMMENT);
-        samigo.open(siteUrl);
+        samigo.openTool(toolUrl);
     }
 
     // ---- Student -----------------------------------------------------------------------------
 
-    private TestUser newStudent() {
-        return samigo.newMember(siteUrl, "samigo-feedback", "Student");
+    private SamigoStudent newStudent() {
+        return new SamigoStudent(samigo.newMember(siteUrl, "samigo-feedback", "Student"), this::newBrowserContext, toolUrl);
     }
 
-    private void studentList(TestUser student) {
-        sakai.login(student.username());
-        samigo.open(siteUrl);
-    }
-
-    /** Takes the quiz, answering each question right or wrong, submits it and returns to the list. */
-    private void takeQuiz(TestUser student, String title, boolean mcRight, boolean tfRight) {
-        sakai.login(student.username());
-        takeQuiz(samigo, title, mcRight, tfRight);
-    }
-
-    private void takeQuiz(SamigoUi attempt, String title, boolean mcRight, boolean tfRight) {
-        attempt.open(siteUrl);
-        attempt.begin(title);
-        attempt.question(MC_TEXT).locator("input[type='radio']").nth(mcRight ? 0 : 1).check();
-        attempt.question(TF_TEXT).locator("input[type='radio']").nth(tfRight ? 0 : 1).check();
-        attempt.submitForGrading();
-        attempt.open(siteUrl);
-    }
-
-    private Locator reviewRow(String title) {
-        return reviewRow(page, title);
+    private void takeQuiz(SamigoStudent student, String title, boolean mcRight, boolean tfRight) {
+        student.list();
+        student.ui.begin(title);
+        student.ui.question(MC_TEXT).locator("input[type='radio']").nth(mcRight ? 0 : 1).check();
+        student.ui.question(TF_TEXT).locator("input[type='radio']").nth(tfRight ? 0 : 1).check();
+        student.ui.submitForGrading();
+        student.list();
     }
 
     private static Locator reviewRow(Page target, String title) {
@@ -421,16 +381,8 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             .filter(new Locator.FilterOptions().setHasText(title)).first();
     }
 
-    private Locator feedbackLink() {
-        return feedbackLink(page);
-    }
-
     private static Locator feedbackLink(Page target) {
         return target.locator("[id='selectIndexForm:reviewTable'] a[title='Review Assessment']");
-    }
-
-    private Locator statisticsLink() {
-        return statisticsLink(page);
     }
 
     private static Locator statisticsLink(Page target) {
@@ -438,8 +390,9 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             .filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Statistics\\s*$")));
     }
 
-    private static Locator openFeedback(Page target, String listUrl) {
-        target.navigate(listUrl);
+    private static Locator openFeedback(SamigoStudent student) {
+        student.list();
+        Page target = student.page;
         feedbackLink(target).first().click();
         Locator content = target.locator(".portletBody");
         assertThat(content).containsText(MC_TEXT);

@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.zip.ZipFile;
 
@@ -73,8 +74,22 @@ final class SamigoQuiz {
                 </item>
                 """.formatted(n, type, prompt.formatted(n), response, correct, incorrect, points));
         }
-        xml.append("</section></assessment></questestinterop>");
-        return new FilePayload("quiz.xml", "application/xml", xml.toString().getBytes(StandardCharsets.UTF_8));
+        return assessment(xml.append("</section>").toString());
+    }
+
+    static FilePayload feedback(String title) {
+        try {
+            String section = Files.readString(PARTS_QUIZ.resolveSibling("samigo-feedback.xml"));
+            String header = header(title);
+            return assessment(header.substring(0, header.indexOf("<section ")) + section);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static FilePayload assessment(String content) {
+        String xml = content + "</assessment></questestinterop>";
+        return new FilePayload("quiz.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Keep the exported assessment settings, including the option to enable automatic submission. */

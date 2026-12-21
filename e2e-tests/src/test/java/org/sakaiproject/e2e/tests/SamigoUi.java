@@ -67,13 +67,21 @@ final class SamigoUi {
 
     /** Opens the tool on its landing page, which is the assessment list for staff and the student index otherwise. */
     void open(String siteUrl) {
+        openTool(toolUrl(siteUrl));
+    }
+
+    String toolUrl(String siteUrl) {
         page.navigate(siteUrl);
         assertThat(page.locator("li.site-list-item.is-current-site").first())
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
         // Found by its icon, since its title follows the site language ("Exámenes" in Spanish).
         Locator tool = page.locator("li.site-list-item.is-current-site a:has(.si-sakai-samigo)").first();
         assertThat(tool).isAttached();
-        page.navigate(tool.getAttribute("href"));
+        return tool.getAttribute("href");
+    }
+
+    void openTool(String url) {
+        page.navigate(url);
         assertThat(page.locator("#authorIndexForm, #selectIndexForm").first())
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
     }
@@ -316,7 +324,11 @@ final class SamigoUi {
 
     /** Opens the question pool list from the tool landing page. */
     void openPools(String siteUrl) {
-        open(siteUrl);
+        openPoolsFromTool(toolUrl(siteUrl));
+    }
+
+    void openPoolsFromTool(String url) {
+        openTool(url);
         page.locator("[id='authorIndexForm:questionPoolsLink']").click();
         assertThat(page.locator("[id='questionpool:add']")).isVisible();
     }
