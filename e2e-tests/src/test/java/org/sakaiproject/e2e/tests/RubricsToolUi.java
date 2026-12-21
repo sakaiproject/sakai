@@ -275,6 +275,41 @@ final class RubricsToolUi {
         assertTrue(new String(content, 0, 5, StandardCharsets.US_ASCII).startsWith("%PDF"), filename + " is not a PDF");
     }
 
+    /** The weight field of a criterion in a weighted rubric. */
+    static Locator weight(Locator criterion) {
+        return criterion.locator(".weight-field input");
+    }
+
+    /** The total weight a weighted rubric shows. */
+    static Locator total(Locator rubric) {
+        return rubric.locator(".action-buttons .card .d-flex").first().locator("span").last();
+    }
+
+    /**
+     * Types the weight of a criterion. The rubric takes it half a second later, so a weight that changes the total
+     * is waited for there before going on.
+     */
+    static void setWeight(Locator rubric, Locator criterion, String value) {
+        Locator input = weight(criterion);
+        String current = input.inputValue();
+        String before = total(rubric).textContent();
+        input.fill(value);
+        if (!value.equals(current)) {
+            assertThat(total(rubric)).not().hasText(before);
+        }
+    }
+
+    /** Sets the weights of the criteria of a weighted rubric in order, and saves them. */
+    void saveWeights(Locator rubric, String... weights) {
+        for (int i = 0; i < weights.length; i++) {
+            setWeight(rubric, criteria(rubric).nth(i), weights[i]);
+        }
+        Locator save = rubric.locator("button.save-weights");
+        assertThat(save).isEnabled();
+        saved(save::click);
+        assertThat(rubric.locator(".sak-banner-success")).isVisible();
+    }
+
     /** Sets the language of a site from Site Info, as its instructor. */
     void siteLanguage(String siteUrl, String locale) {
         sakai.gotoPath(siteUrl);

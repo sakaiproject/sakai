@@ -168,19 +168,15 @@ class RubricsCriterionGroupsTest extends SakaiUiTestBase {
             assertThat(groups(weighted).locator(".weight-field")).hasCount(0);
             Locator criteria = RubricsToolUi.criteria(weighted).filter(new Locator.FilterOptions().setHas(page.locator(".weight-field")));
             assertThat(criteria).hasCount(5);
-            assertThat(weight(criteria.nth(0))).hasValue("100");
+            assertThat(RubricsToolUi.weight(criteria.nth(0))).hasValue("100");
             for (int i = 1; i < 5; i++) {
-                assertThat(weight(criteria.nth(i))).hasValue("");
+                assertThat(RubricsToolUi.weight(criteria.nth(i))).hasValue("");
             }
             List<String> weights = List.of("10", "50", "10", "5", "25");
-            Locator total = weighted.locator(".action-buttons .card .d-flex").first().locator("span").last();
-            int sum = 100;
             for (int i = 0; i < weights.size(); i++) {
-                // The rubric takes a typed weight half a second later, so each one is waited for in the total.
-                sum += Integer.parseInt(weights.get(i)) - (i == 0 ? 100 : 0);
-                weight(criteria.nth(i)).fill(weights.get(i));
-                assertThat(total).hasText(sum + "%");
+                RubricsToolUi.setWeight(weighted, criteria.nth(i), weights.get(i));
             }
+            assertThat(RubricsToolUi.total(weighted)).hasText("100%");
             Locator save = weighted.locator("button.save-weights");
             assertThat(save).isEnabled();
             rubrics.saved(save::click);
@@ -224,9 +220,5 @@ class RubricsCriterionGroupsTest extends SakaiUiTestBase {
         Locator scratch = page.locator("body");
         return (String) scratch.evaluate("(body, html) => { const div = document.createElement('div'); div.innerHTML = html;"
                 + " div.style.position = 'absolute'; body.append(div); const text = div.innerText; div.remove(); return text; }", html);
-    }
-
-    private static Locator weight(Locator criterion) {
-        return criterion.locator(".weight-field input");
     }
 }
