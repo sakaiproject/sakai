@@ -45,6 +45,8 @@ class SamigoRubricsBasicTest extends SakaiUiTestBase {
         "Hot Spot", "Matching", "Multiple Choice", "Numeric Response", "Survey", "Survey - Matrix of Choices", "True False");
     /** The question type hidden by default, shown only when samigo.question.show.extendedmatchingitems is true. */
     private static final String HIDDEN_BY_DEFAULT_TYPE = "Extended Matching Items";
+    /** The option value of that type, TypeIfc.EXTENDED_MATCHING_ITEMS, which does not change with its label. */
+    private static final String HIDDEN_BY_DEFAULT_VALUE = "14";
 
     /** Every feedback component, by its checkbox id on the settings of a draft. */
     private static final List<String> DRAFT_COMPONENTS = List.of("1", "3", "9", "2", "4", "6", "7", "5", "8");
@@ -80,11 +82,11 @@ class SamigoRubricsBasicTest extends SakaiUiTestBase {
             samigo.clickSubmit("Cancel");
             assertThat(page.locator("[id='assessmentForm:parts']")).isVisible();
         }
-        Locator types = page.locator("[id='assessmentForm:parts:0:changeQType'] option");
+        Locator hiddenByDefault = page.locator("[id='assessmentForm:parts:0:changeQType'] option[value='" + HIDDEN_BY_DEFAULT_VALUE + "']");
         for (String type : OTHER_TYPES) {
-            // Only the type hidden by default may be missing; any other missing type fails in startQuestion.
-            if (type.equals(HIDDEN_BY_DEFAULT_TYPE)
-                    && types.filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + Pattern.quote(type) + "\\s*$"))).count() == 0) {
+            // Only the type hidden by default may be missing, told by its value so a renamed label still fails
+            // in startQuestion, as any other missing type does.
+            if (type.equals(HIDDEN_BY_DEFAULT_TYPE) && hiddenByDefault.count() == 0) {
                 continue;
             }
             samigo.startQuestion(1, type);
