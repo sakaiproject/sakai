@@ -436,11 +436,20 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
         Student() {
             user = newStudent();
-            session = newBrowserContext();
-            page = session.newPage();
-            sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), session.request());
-            ui = new SamigoUi(page, sakai);
-            sakai.login(user.username());
+            BrowserContext opened = null;
+            try {
+                opened = newBrowserContext();
+                session = opened;
+                page = session.newPage();
+                sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), session.request());
+                ui = new SamigoUi(page, sakai);
+                sakai.login(user.username());
+            } catch (RuntimeException | Error failure) {
+                // The caller cannot close a partially constructed student.
+                try (user; BrowserContext failedSession = opened) {
+                    throw failure;
+                }
+            }
         }
 
         void list() {
@@ -496,8 +505,9 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
         @Override
         public void close() {
-            session.close();
-            user.close();
+            try (user) {
+                session.close();
+            }
         }
     }
 }
