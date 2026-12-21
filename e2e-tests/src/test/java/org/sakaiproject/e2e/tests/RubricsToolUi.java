@@ -17,9 +17,17 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.BoundingBox;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.sakaiproject.e2e.support.SakaiHelper;
@@ -208,6 +216,63 @@ final class RubricsToolUi {
         Locator editor = openRatingEditor(rating);
         fillRating(editor, title, points, description);
         saveRating(editor);
+    }
+
+    /**
+     * Adds a criterion, or a criterion group, to the bottom of a rubric and returns it. A new one opens its
+     * editor, which is left open for the caller.
+     */
+    Locator addCriterion(Locator rubric, boolean group) {
+        int before = criteria(rubric).count();
+        saved(() -> rubric.locator(group ? "button.add-empty-criterion" : "button.add-criterion").click());
+        assertThat(criteria(rubric)).hasCount(before + 1);
+        Locator added = criteria(rubric).last();
+        assertThat(added.locator("h4.criterion-title > div.ms-1")).hasText(group ? "New Criterion Group" : "New Criterion");
+        waitForCriterionEditor(criterionEditor(added));
+        return added;
+    }
+
+    /** Closes an open criterion editor with its Cancel button. */
+    static void cancel(Locator editor) {
+        editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
+        assertThat(editor).isHidden();
+    }
+
+    /** The drag handle of a criterion or criterion group. */
+    static Locator handle(Locator criterion) {
+        return criterion.locator("h4.criterion-title .drag-handle");
+    }
+
+    /**
+     * The title column of a criterion, where another one is dropped: its ratings are a list of their own,
+     * which doesn't take criteria.
+     */
+    static Locator titleColumn(Locator criterion) {
+        return criterion.locator(".criterion-detail");
+    }
+
+    /** Drags an item by its handle to the lower half of another one, and waits for the new order to be saved. */
+    void dragBelow(Locator handle, Locator target) {
+        drag(handle, target, 0.9);
+    }
+
+    /** Drags an item by its handle to the upper or left half of another one, and waits for the new order to be saved. */
+    void dragAbove(Locator handle, Locator target) {
+        drag(handle, target, 0.1);
+    }
+
+    private void drag(Locator handle, Locator target, double fraction) {
+        BoundingBox box = target.boundingBox();
+        saved(() -> handle.dragTo(target, new Locator.DragToOptions().setTargetPosition(
+                box.width * fraction, box.height * fraction)));
+    }
+
+    /** Exports a rubric and checks that the download is a PDF with the expected name. */
+    void assertExportsPdf(Locator rubric, String filename) throws IOException {
+        Download pdf = page.waitForDownload(() -> rubric.locator("sakai-rubric-pdf a").first().click());
+        assertEquals(filename, pdf.suggestedFilename());
+        byte[] content = Files.readAllBytes(pdf.path());
+        assertTrue(new String(content, 0, 5, StandardCharsets.US_ASCII).startsWith("%PDF"), filename + " is not a PDF");
     }
 
     /** Sets the language of a site from Site Info, as its instructor. */

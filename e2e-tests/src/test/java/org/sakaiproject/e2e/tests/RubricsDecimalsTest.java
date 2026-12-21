@@ -16,14 +16,9 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -69,10 +64,7 @@ class RubricsDecimalsTest extends SakaiUiTestBase {
                 List.of("-1,5", "0,25", "0,98", "15", "123.456,79"));
 
         // 3.01 - 3.02: the PDF export.
-        Download pdf = page.waitForDownload(() -> rubric.locator("sakai-rubric-pdf a").click());
-        assertEquals("Decimal 2.pdf", pdf.suggestedFilename());
-        byte[] content = Files.readAllBytes(pdf.path());
-        assertTrue(new String(content, 0, 5, StandardCharsets.US_ASCII).startsWith("%PDF"), "Decimal 2.pdf is not a PDF");
+        rubrics.assertExportsPdf(rubric, "Decimal 2.pdf");
     }
 
     /**

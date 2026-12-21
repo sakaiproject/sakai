@@ -17,16 +17,11 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
-import com.microsoft.playwright.options.BoundingBox;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -84,7 +79,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertEquals(List.of("Criterion A", "Criterion 2", "Criterion B"), RubricsToolUi.criterionTitles(rubric));
 
         // 1.10 - 1.13: a new criterion with three ratings opens its editor; Cancel keeps its title.
-        Locator added = addCriterion(rubric);
+        Locator added = rubrics.addCriterion(rubric, false);
         assertThat(added.locator(".rating-item")).hasCount(3);
         editor = RubricsToolUi.criterionEditor(added);
         editor.locator("input[type='text']").fill("Not saved");
@@ -107,7 +102,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertThat(unwanted).hasCount(0);
 
         // 1.18 - 1.19: since SAK-46890 a criterion needs a title, so the editor reports the error and keeps it.
-        added = addCriterion(rubric);
+        added = rubrics.addCriterion(rubric, false);
         editor = RubricsToolUi.criterionEditor(added);
         editor.locator("input[type='text']").fill("");
         editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save").setExact(true)).click();
@@ -128,7 +123,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
 
         // 1.22: many criteria.
         for (int i = 0; i < 30; i++) {
-            cancel(RubricsToolUi.criterionEditor(addCriterion(reloaded)));
+            RubricsToolUi.cancel(RubricsToolUi.criterionEditor(rubrics.addCriterion(reloaded, false)));
         }
         assertThat(RubricsToolUi.criteria(reloaded)).hasCount(34);
         page.reload();
@@ -228,13 +223,14 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertEquals(List.of("Criterion 1", "Criterion 2", "Criterion 3"), RubricsToolUi.criterionTitles(rubric));
 
         // 3.05: dragging Criterion 1 to the bottom.
-        dragBelow(criterionHandle(rubric, "Criterion 1"), titleColumn(rubric, "Criterion 3"));
+        rubrics.dragBelow(RubricsToolUi.handle(rubrics.criterion(rubric, "Criterion 1")),
+                RubricsToolUi.titleColumn(rubrics.criterion(rubric, "Criterion 3")));
         assertEquals(List.of("Criterion 2", "Criterion 3", "Criterion 1"), RubricsToolUi.criterionTitles(rubric));
 
         // 3.06 - 3.09: the E and D keys move the focused criterion up and down.
-        rubrics.saved(() -> criterionHandle(rubric, "Criterion 3").press("e"));
+        rubrics.saved(() -> RubricsToolUi.handle(rubrics.criterion(rubric, "Criterion 3")).press("e"));
         assertEquals(List.of("Criterion 3", "Criterion 2", "Criterion 1"), RubricsToolUi.criterionTitles(rubric));
-        rubrics.saved(() -> criterionHandle(rubric, "Criterion 3").press("d"));
+        rubrics.saved(() -> RubricsToolUi.handle(rubrics.criterion(rubric, "Criterion 3")).press("d"));
         assertEquals(List.of("Criterion 2", "Criterion 3", "Criterion 1"), RubricsToolUi.criterionTitles(rubric));
 
         // 3.10
@@ -244,9 +240,10 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertEquals(List.of("Criterion 2", "Criterion 3", "Criterion 1"), RubricsToolUi.criterionTitles(reloaded));
 
         // 3.11 - 3.13: a new criterion, dragged to the top and removed.
-        cancel(RubricsToolUi.criterionEditor(addCriterion(reloaded)));
+        RubricsToolUi.cancel(RubricsToolUi.criterionEditor(rubrics.addCriterion(reloaded, false)));
         assertEquals(List.of("Criterion 2", "Criterion 3", "Criterion 1", "New Criterion"), RubricsToolUi.criterionTitles(reloaded));
-        dragAbove(criterionHandle(reloaded, "New Criterion"), titleColumn(reloaded, "Criterion 2"));
+        rubrics.dragAbove(RubricsToolUi.handle(rubrics.criterion(reloaded, "New Criterion")),
+                RubricsToolUi.titleColumn(rubrics.criterion(reloaded, "Criterion 2")));
         assertEquals(List.of("New Criterion", "Criterion 2", "Criterion 3", "Criterion 1"), RubricsToolUi.criterionTitles(reloaded));
         Locator remove = rubrics.criterion(reloaded, "New Criterion").locator(".criterion-actions sakai-item-delete");
         remove.locator("button").first().click();
@@ -256,7 +253,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         // 3.14 - 3.16: the ratings of Criterion 3 from the highest to the lowest, dragging and with the keyboard.
         Locator criterion = rubrics.criterion(reloaded, "Criterion 3");
         assertEquals(List.of("Inadequate", "Poor", "Fair", "Good", "Exceptional"), RubricsToolUi.ratingTitles(criterion));
-        dragAbove(ratingHandle(criterion, "Exceptional"), RubricsToolUi.rating(criterion, "Inadequate"));
+        rubrics.dragAbove(ratingHandle(criterion, "Exceptional"), RubricsToolUi.rating(criterion, "Inadequate"));
         assertEquals(List.of("Exceptional", "Inadequate", "Poor", "Fair", "Good"), RubricsToolUi.ratingTitles(criterion));
         for (int i = 0; i < 3; i++) {
             rubrics.saved(() -> ratingHandle(criterion, "Inadequate").press("d"));
@@ -274,7 +271,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertEquals(highestFirst, RubricsToolUi.ratingTitles(rubrics.criterion(sorted, "Criterion 3")));
 
         // 5.01 - 5.02: the PDF export of Rubric 3.
-        assertExportsPdf(sorted, "Rubric 3.pdf");
+        rubrics.assertExportsPdf(sorted, "Rubric 3.pdf");
     }
 
     @Test
@@ -332,7 +329,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertFormatted(description(rubric, "Criterion 2"));
 
         // 4.10: formatting with the keyboard shortcuts, in a new criterion.
-        Locator added = addCriterion(rubric);
+        Locator added = rubrics.addCriterion(rubric, false);
         editor = RubricsToolUi.criterionEditor(added);
         RubricsToolUi.waitForEditor(editor);
         editor.locator("input[type='text']").fill("Criterion 3");
@@ -347,7 +344,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertFormatted(description(rubric, "Criterion 3"));
 
         // 4.11 - 4.15: formatted text pasted into the description of a new criterion keeps its formatting.
-        added = addCriterion(rubric);
+        added = rubrics.addCriterion(rubric, false);
         editor = RubricsToolUi.criterionEditor(added);
         RubricsToolUi.waitForEditor(editor);
         editor.locator("input[type='text']").fill("Criterion 4");
@@ -393,7 +390,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertThat(one.locator(".div-description strong, .div-description em, .div-description b")).hasCount(0);
 
         // 5.03 - 5.04: the PDF export of Rubric 4.
-        assertExportsPdf(rubric, "Rubric 4.pdf");
+        rubrics.assertExportsPdf(rubric, "Rubric 4.pdf");
     }
 
     @Test
@@ -420,23 +417,6 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertThat(page.locator("#site_rubrics sakai-rubric")).hasCount(1);
     }
 
-    /** Adds a criterion with the Add Criterion button and returns it, with its editor open as step 1.18 expects. */
-    private Locator addCriterion(Locator rubric) {
-        int before = RubricsToolUi.criteria(rubric).count();
-        rubrics.saved(() -> rubric.locator("button.add-criterion").click());
-        assertThat(RubricsToolUi.criteria(rubric)).hasCount(before + 1);
-        Locator added = RubricsToolUi.criteria(rubric).last();
-        assertThat(added.locator("h4.criterion-title > div.ms-1")).hasText("New Criterion");
-        RubricsToolUi.waitForCriterionEditor(RubricsToolUi.criterionEditor(added));
-        return added;
-    }
-
-    /** Closes an open criterion editor with its Cancel button. */
-    private static void cancel(Locator editor) {
-        editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
-        assertThat(editor).isHidden();
-    }
-
     /** Removes the rating of an open rating editor. */
     private void removeRating(Locator editor) {
         rubrics.saved(() -> editor.locator("button.delete").click());
@@ -444,38 +424,8 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertThat(page.locator(".modal.show")).hasCount(0);
     }
 
-    private static Locator criterionHandle(Locator rubric, String title) {
-        return rubric.locator(".criterion-row").filter(new Locator.FilterOptions().setHas(
-                rubric.page().locator("h4.criterion-title > div.ms-1", new Page.LocatorOptions()
-                        .setHasText(RubricsToolUi.exactly(title))))).locator("h4.criterion-title .drag-handle");
-    }
-
-    /**
-     * The title column of a criterion, where another one is dropped: its ratings are a list of their own,
-     * which doesn't take criteria.
-     */
-    private Locator titleColumn(Locator rubric, String title) {
-        return rubrics.criterion(rubric, title).locator(".criterion-detail");
-    }
-
     private static Locator ratingHandle(Locator criterion, String title) {
         return RubricsToolUi.rating(criterion, title).locator(".drag-handle");
-    }
-
-    /** Drags an item by its handle to the lower half of another one, and waits for the new order to be saved. */
-    private void dragBelow(Locator handle, Locator target) {
-        drag(handle, target, 0.9);
-    }
-
-    /** Drags an item by its handle to the upper or left half of another one, and waits for the new order to be saved. */
-    private void dragAbove(Locator handle, Locator target) {
-        drag(handle, target, 0.1);
-    }
-
-    private void drag(Locator handle, Locator target, double fraction) {
-        BoundingBox box = target.boundingBox();
-        rubrics.saved(() -> handle.dragTo(target, new Locator.DragToOptions().setTargetPosition(
-                box.width * fraction, box.height * fraction)));
     }
 
     /** The description of a criterion, as the rubric shows it. */
@@ -505,12 +455,5 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
     /** The text of formatted text, without its formatting. */
     private String plainText(String html) {
         return (String) page.evaluate("html => new DOMParser().parseFromString(html, 'text/html').body.textContent", html);
-    }
-
-    private void assertExportsPdf(Locator rubric, String filename) throws IOException {
-        Download pdf = page.waitForDownload(() -> rubric.locator("sakai-rubric-pdf a").click());
-        assertEquals(filename, pdf.suggestedFilename());
-        byte[] content = Files.readAllBytes(pdf.path());
-        assertTrue(new String(content, 0, 5, StandardCharsets.US_ASCII).startsWith("%PDF"), filename + " is not a PDF");
     }
 }

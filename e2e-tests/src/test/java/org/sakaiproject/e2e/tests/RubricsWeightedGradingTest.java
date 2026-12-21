@@ -16,14 +16,9 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -142,10 +137,7 @@ class RubricsWeightedGradingTest extends SakaiUiTestBase {
         assertThat(weight(rubrics.criterion(weighted2, "Criterion 2"))).hasValue("40");
 
         // 6.01 - 6.02: the PDF export.
-        Download pdf = page.waitForDownload(() -> weighted2.locator("sakai-rubric-pdf a").click());
-        assertEquals("Weighted 2.pdf", pdf.suggestedFilename());
-        byte[] content = Files.readAllBytes(pdf.path());
-        assertTrue(new String(content, 0, 5, StandardCharsets.US_ASCII).startsWith("%PDF"), "Weighted 2.pdf is not a PDF");
+        rubrics.assertExportsPdf(weighted2, "Weighted 2.pdf");
 
         // 5.01 - 5.03: in Spanish the points of the ratings show a decimal comma.
         rubrics.siteLanguage(siteUrl, "es_ES");
