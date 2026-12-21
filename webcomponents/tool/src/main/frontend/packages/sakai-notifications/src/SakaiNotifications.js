@@ -378,7 +378,8 @@ export class SakaiNotifications extends SakaiElement {
     this._state = permission === "denied" ? PUSH_DENIED_INFO : NOTIFICATIONS;
     if (permission === "granted") {
       this._highlightTestButton = true;
-      this.loadNotifications();
+      this._registerForNotifications();
+      this._loadInitialNotifications(false);
     }
   }
 
