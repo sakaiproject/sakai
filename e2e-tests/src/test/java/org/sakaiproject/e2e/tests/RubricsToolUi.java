@@ -310,6 +310,14 @@ final class RubricsToolUi {
         assertThat(rubric.locator(".sak-banner-success")).isVisible();
     }
 
+    /** Signs in as a new account to turn off the Sakai tutorial, which would come up over the rubrics. */
+    void skipTutorial(SakaiHelper.TestUser user) {
+        sakai.login(user.username());
+        String userId = (String) page.evaluate("portal.user.id");
+        assertTrue(page.request().put("/direct/userPrefs/updateKey/" + userId
+                + "/sakai:portal:tutorialFlag?tutorialFlag=1").ok(), "The tutorial of " + user.username() + " is still on");
+    }
+
     /** Sets the language of a site from Site Info, as its instructor. */
     void siteLanguage(String siteUrl, String locale) {
         sakai.gotoPath(siteUrl);

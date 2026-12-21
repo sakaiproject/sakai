@@ -16,7 +16,6 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
 import java.util.ArrayList;
@@ -70,11 +69,7 @@ class RubricsSortSearchTest extends SakaiUiTestBase {
             List<TestUser> instructors = List.of(first, second, third);
             for (TestUser instructor : instructors) {
                 sakai.addMember(site1, instructor.username(), "Instructor");
-                // New accounts get the Sakai tutorial, which would come up over the rubrics.
-                sakai.login(instructor.username());
-                String userId = (String) page.evaluate("portal.user.id");
-                assertTrue(page.request().put("/direct/userPrefs/updateKey/" + userId
-                        + "/sakai:portal:tutorialFlag?tutorialFlag=1").ok(), "The tutorial of " + instructor.username() + " is still on");
+                rubrics.skipTutorial(instructor);
             }
 
             // 1.01 - 1.15: the modified times of rubrics are kept to the second, and signing in as the next
