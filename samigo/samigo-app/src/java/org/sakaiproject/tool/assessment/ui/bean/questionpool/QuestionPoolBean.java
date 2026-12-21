@@ -2795,6 +2795,7 @@ String poolId = ContextUtil.lookupParam("qpid");
 				}
 				
 				// Feedback
+				contentBuffer.setLength(0);
 				if (!TypeIfc.MULTIPLE_CHOICE_SURVEY.equals(item.getData().getTypeId()) &&
 					!TypeIfc.MATRIX_CHOICES_SURVEY.equals(item.getData().getTypeId())) {
 					if (StringUtils.isNotEmpty(item.getData().getCorrectItemFeedback())) {
