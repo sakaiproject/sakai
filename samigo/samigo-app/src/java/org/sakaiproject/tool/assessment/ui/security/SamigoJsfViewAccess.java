@@ -68,7 +68,8 @@ public final class SamigoJsfViewAccess {
         if (viewId.startsWith("/jsf/widget/") && viewId.endsWith(".js")) {
             return true;
         }
-        if (view.equals("/jsf/author/markForReviewPopUp") || view.equals("/jsf/qti/exportDenied")) {
+        if (view.equals("/jsf/author/markForReviewPopUp") || view.equals("/jsf/qti/exportDenied")
+                || view.equals("/jsf/questionpool/accesstype_whatsThis")) {
             return true;
         }
         if (view.equals("/jsf/author/permissions") || view.equals("/jsf/author/permissionsHeadings")
