@@ -3564,6 +3564,9 @@ function checkQuestionGradedForm() {
 
 // Prepares the question dialog to be submitted
 function prepareQuestionDialog() {
+  // Save runs before CKEditor updates the textarea on form submission.
+  CKEDITOR.instances["question-text-area-evolved::input"].updateElement();
+
   if ($("#question-graded").prop("checked") && !isFinite(safeParseInt($("#question-max").val()))) {
       $('#question-error').text(intError(safeParseInt($("#question-max").val())));
       $('#question-error-container').show();
@@ -3580,6 +3583,7 @@ function prepareQuestionDialog() {
   } else if ($("#question-text-area-evolved\\:\\:input").val() === '') {
       $('#question-error').text(msg("simplepage.missing-question-text"));
       $('#question-error-container').show();
+      return false;
   } else if ($("#multipleChoiceSelect").prop("checked") &&
        $(".question-multiplechoice-answer").filter(function (index){return $(this).val() !== '';}).length < 2) {
       $('#question-error').text(msg("simplepage.question-need-2"));
