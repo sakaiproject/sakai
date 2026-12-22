@@ -127,6 +127,8 @@ class GradebookViewTest extends SakaiUiTestBase {
             .locator(".category-drag-handle"), -1);
         GradebookUi.moveInOrder(dialog.locator("li").filter(new Locator.FilterOptions().setHasText("A2 " + id))
             .locator(".category-item-drag-handle"), -1);
+        assertThat(dialog.locator(".category-item-drag-handle")).hasText(
+            new String[] {"B1 " + id, "A2 " + id, "A1 " + id});
         gradebook.saveItemOrder(dialog, "Categorized Sort Order Updated");
         assertThat(gradebook.itemTitles()).hasText(new String[] {"B1 " + id, "A2 " + id, "A1 " + id});
         assertEquals(List.of("assignment", "category", "assignment", "assignment", "category"), gradebook.columnTypes());

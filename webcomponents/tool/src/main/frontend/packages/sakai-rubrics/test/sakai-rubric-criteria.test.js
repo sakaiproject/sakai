@@ -123,6 +123,7 @@ describe("sakai-rubric-criteria tests", () => {
       if (draft && weights.reduce((total, weight) => total + weight, 0) !== 100) {
         const publish = el.renderRoot.querySelector("button.draft");
         expect(publish.classList.contains("disabled")).to.be.false;
+        expect(publish.getAttribute("aria-disabled")).to.equal("true");
         publish.click();
         await el.updateComplete;
         expect(el._renderCriteria).to.be.true;

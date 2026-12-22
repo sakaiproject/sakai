@@ -65,6 +65,15 @@
 <%@ include file="/js/delivery.js" %>
 
 <script>
+document.addEventListener("change", event => {
+  const input = event.target;
+  if (!input.matches(".samigo-file-upload input[type=file]")) return;
+
+  const oversized = input.files[0]?.size > Number(input.dataset.maxBytes);
+  input.closest(".samigo-file-upload").querySelector("[role=alert]").hidden = !oversized;
+  if (oversized) input.value = "";
+});
+
 function checkRadio()
 {
   for (i=0; i<document.forms[0].elements.length; i++)
@@ -273,6 +282,12 @@ document.links[newindex].onclick();
 
     <!-- FORM ... note, move these hiddens to whereever they are needed as fparams-->
     <h:messages styleClass="sak-banner-error" rendered="#{! empty facesContext.maximumSeverity}" layout="table"/>
+    <h:panelGroup layout="block" styleClass="sak-banner-error"
+                  rendered="#{not empty requestScope['upload.exception']}">
+      <h:outputText value="#{deliveryMessages.file_upload_error}" />
+      <h:outputText value=" #{deliveryMessages.max_file_size} #{requestScope['upload.limit']}#{deliveryMessages.unit}"
+                    rendered="#{requestScope['upload.status'] eq 'size_limit_exceeded'}" />
+    </h:panelGroup>
     <h:inputHidden id="assessmentID" value="#{delivery.assessmentId}"/>
     <h:inputHidden id="assessTitle" value="#{delivery.assessmentTitle}" />
 

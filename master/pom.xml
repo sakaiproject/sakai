@@ -29,7 +29,7 @@
     <sakai.hibernate.version>6.6.56.Final</sakai.hibernate.version>
     <sakai.hikaricp.version>7.1.0</sakai.hikaricp.version>
     <sakai.httpcore.version>4.4.16</sakai.httpcore.version>
-    <sakai.httpclient5.version>5.6.6</sakai.httpclient5.version>
+    <sakai.httpclient5.version>5.7</sakai.httpclient5.version>
     <sakai.httpmime.version>4.5.14</sakai.httpmime.version>
     <sakai.httpcore5.version>5.5.1</sakai.httpcore5.version>
     <sakai.ignite.version>2.18.0</sakai.ignite.version>
@@ -46,7 +46,7 @@
     <sakai.lucene.version>9.12.3</sakai.lucene.version>
     <sakai.netty.version>4.1.137.Final</sakai.netty.version>
     <sakai.node.version>v24.24.0</sakai.node.version>
-    <sakai.org.json.version>20210307</sakai.org.json.version>
+    <sakai.org.json.version>20261213</sakai.org.json.version>
     <sakai.pluto.version>${sakai.version}</sakai.pluto.version>
     <sakai.quartz.version>2.5.2</sakai.quartz.version>
     <sakai.opencsv.version>5.12.0</sakai.opencsv.version>
@@ -58,7 +58,7 @@
     <sakai.opensaml.version>5.2.3</sakai.opensaml.version>
     <sakai.spring.hateoas.version>3.1.1</sakai.spring.hateoas.version>
     <sakai.spring.plugin.version>3.0.0</sakai.spring.plugin.version>
-    <sakai.tika.version>3.3.3</sakai.tika.version>
+    <sakai.tika.version>3.4.0</sakai.tika.version>
     <sakai.tomcat.version>10.1.63</sakai.tomcat.version>
     <sakai.thymeleaf.version>3.1.5.RELEASE</sakai.thymeleaf.version>
     <sakai.velocity.version>2.4.1</sakai.velocity.version>

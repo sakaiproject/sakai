@@ -47,22 +47,12 @@ class AssignmentUploadAllTest extends SakaiUiTestBase {
         String siteUrl = sakai.createCourse("instructor1", List.of("sakai\\.assignment\\.grades"));
         String title = "Full archive feedback " + sakai.randomId();
         String feedback = "Please explain your conclusion.";
-        sakai.gotoPath(siteUrl);
-        sakai.toolClick("Assignments");
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Add").setExact(true)).click();
-        page.locator("#new_assignment_title").fill(title);
-        page.locator("#gradeAssignment").check();
-        page.locator("#new_assignment_grade_points").fill("100");
-        page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions()
-            .setName("Send notification email to student when the grade is released").setExact(true)).check();
-        sakai.typeCkEditor("new_assignment_instructions", "<p>Submit an answer.</p>");
-        page.locator("input[name=post]").click();
-        assertThat(page.locator("#assignments-list")).containsText(title);
-
-        try (TestUser grader = sakai.createUser("upload-all-grader")) {
-            sakai.addMember(siteUrl, grader.username(), "Instructor");
-            for (String student : List.of("student0011", "student0012")) {
-                sakai.addMember(siteUrl, student, "Student");
+        AssignmentsUi assignments = new AssignmentsUi(page, sakai);
+        try (TestUser grader = assignments.newMember(siteUrl, "upload-all-grader", "Instructor");
+             TestUser graded = assignments.newMember(siteUrl, "upload-graded", "Student", "Graded");
+             TestUser ungraded = assignments.newMember(siteUrl, "upload-ungraded", "Student", "Ungraded")) {
+            createAssignment(assignments, siteUrl, title);
+            for (String student : List.of(graded.username(), ungraded.username())) {
                 sakai.login(student);
                 openAssignment(siteUrl, title);
                 sakai.typeCkEditor("Assignment.view_submission_text", "<p>Original answer by " + student + ".</p>");
@@ -74,13 +64,13 @@ class AssignmentUploadAllTest extends SakaiUiTestBase {
             sakai.login(grader.username());
             sakai.setAssignmentGrader(false);
             openSubmissionList(siteUrl, title);
-            studentRow("student0011").getByRole(AriaRole.LINK).first().click();
+            studentRow(graded.username()).getByRole(AriaRole.LINK).first().click();
             page.locator("#grade").fill("86");
             page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions()
                 .setName("Save and Release to Student").setExact(true)).click();
             openSubmissionList(siteUrl, title);
-            assertThat(studentRow("student0011")).containsText("Returned");
-            String submissionDate = studentRow("student0011").locator("td[headers=submitted]").innerText();
+            assertThat(studentRow(graded.username())).containsText("Returned");
+            String submissionDate = studentRow(graded.username()).locator("td[headers=submitted]").innerText();
 
             page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Download All").setExact(true)).click();
             page.locator("#selectall").check();
@@ -88,7 +78,7 @@ class AssignmentUploadAllTest extends SakaiUiTestBase {
             Path originalArchive = temporaryDirectory.resolve("download.zip");
             download.saveAs(originalArchive);
             Path feedbackArchive = temporaryDirectory.resolve("feedback.zip");
-            addFeedback(originalArchive, feedbackArchive, sakai.resolveUsername("student0012"), feedback);
+            addFeedback(originalArchive, feedbackArchive, ungraded.username(), feedback);
 
             for (int upload = 0; upload < 2; upload++) {
                 openSubmissionList(siteUrl, title);
@@ -97,28 +87,43 @@ class AssignmentUploadAllTest extends SakaiUiTestBase {
                 page.locator("#selectall").check();
                 assertThat(page.locator("#release_false")).isChecked();
                 page.locator("#uploadButton").click();
-                assertThat(studentRow("student0011").locator("td[headers=gradereleased] .si-check")).hasCount(0);
-                assertThat(studentRow("student0012").locator("td[headers=gradereleased] .si-check")).hasCount(0);
-                assertThat(studentRow("student0011").locator("td[headers=submitted]")).hasText(submissionDate);
+                assertThat(studentRow(graded.username()).locator("td[headers=gradereleased] .si-check")).hasCount(0);
+                assertThat(studentRow(ungraded.username()).locator("td[headers=gradereleased] .si-check")).hasCount(0);
+                assertThat(studentRow(graded.username()).locator("td[headers=submitted]")).hasText(submissionDate);
             }
 
-            studentRow("student0011").getByRole(AriaRole.LINK).first().click();
+            studentRow(graded.username()).getByRole(AriaRole.LINK).first().click();
             assertThat(page.locator("#grade")).hasValue(Pattern.compile("86(?:\\.0+)?"));
             assertThat(page.frameLocator("iframe[title='Editor, grade_submission_feedback_text']").locator("body"))
-                .containsText("Original answer by student0011");
+                .containsText("Original answer by " + graded.username());
 
-            sakai.login("student0012");
+            sakai.login(ungraded.username());
             openAssignment(siteUrl, title);
             assertThat(page.locator("body")).not().containsText(feedback);
             sakai.login(grader.username());
             openSubmissionList(siteUrl, title);
-            new AssignmentsUi(page, sakai).releaseGrades();
-            assertThat(studentRow("student0011")).containsText("Returned");
-            assertThat(studentRow("student0012")).containsText("Returned");
-            sakai.login("student0012");
+            assignments.releaseGrades();
+            assertThat(studentRow(graded.username())).containsText("Returned");
+            assertThat(studentRow(ungraded.username())).containsText("Returned");
+            sakai.login(ungraded.username());
             openAssignment(siteUrl, title);
             assertThat(page.locator("body")).containsText(feedback);
         }
+    }
+
+    private void createAssignment(AssignmentsUi assignments, String siteUrl, String title) {
+        sakai.gotoPath(siteUrl);
+        sakai.toolClick("Assignments");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Add").setExact(true)).click();
+        page.locator("#new_assignment_title").fill(title);
+        page.locator("#gradeAssignment").check();
+        page.locator("#new_assignment_grade_points").fill("100");
+        page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions()
+            .setName("Send notification email to student when the grade is released").setExact(true)).check();
+        sakai.typeCkEditor("new_assignment_instructions", "<p>Submit an answer.</p>");
+        assignments.assignToSite();
+        assignments.post();
+        assertThat(page.locator("#assignments-list")).containsText(title);
     }
 
     private void addFeedback(Path original, Path updated, String student, String feedback) throws IOException {

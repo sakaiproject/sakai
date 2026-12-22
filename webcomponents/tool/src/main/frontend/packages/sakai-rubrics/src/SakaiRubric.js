@@ -156,8 +156,8 @@ export class SakaiRubric extends RubricsElement {
           ${!this.rubric.locked ? html`
             <div class="action-container">
               <button type="button"
-                  class="btn btn-sm ${!this.rubric.draft && this.rubric.associated ? "text-muted" : ""} draft"
-                  aria-disabled="${!this.rubric.draft && this.rubric.associated ? "true" : "false"}"
+                  class="btn btn-sm ${this._draftToggleDisabled ? "text-muted" : ""} draft"
+                  aria-disabled="${this._draftToggleDisabled}"
                   title="${this.draftLabel}"
                   aria-label="${this.draftLabel}"
                   @click=${this.draftChange}>
@@ -417,8 +417,14 @@ export class SakaiRubric extends RubricsElement {
     this._minPoints = this.getMinPoints(this.rubric.criteria);
   }
 
+  get _draftToggleDisabled() {
+
+    return this.rubric.draft ? this.rubric.weighted && !this._validWeight : Boolean(this.rubric.associated);
+  }
+
   draftChange() {
 
+    // Validate drafts after reading the current inputs so invalid weights can show the warning.
     if (!this.rubric.draft && this.rubric.associated) {
       return;
     }

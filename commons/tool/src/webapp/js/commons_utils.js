@@ -8,7 +8,17 @@ commons.utils = {
     toHtml: function (text) {
         return text.replace(/\r\n|\n|\r/g, '<br>');
     },
+    renderLikeCount: function ({ id, numberOfLikes = 0 }) {
+        const count = document.getElementById(`commons-likes-count-number-${id}`);
+        if (!count) return;
+
+        count.textContent = numberOfLikes;
+        count.dataset.count = numberOfLikes;
+        document.getElementById(`commons-likes-person-${id}`).style.display = numberOfLikes === 1 ? "" : "none";
+        document.getElementById(`commons-likes-people-${id}`).style.display = numberOfLikes === 1 ? "none" : "";
+    },
     addHandlersToComment: function (comment) {
+        commons.utils.renderLikeCount(comment);
         $(`#commons-comment-edit-link-${comment.id}`).click(commons.utils.editCommentHandler);
         $(`#commons-comment-delete-link-${comment.id}`).click(commons.utils.deleteCommentHandler);
         $(`#commons-like-link-${comment.id}`).click(commons.utils.likePostHandler);
@@ -87,7 +97,7 @@ commons.utils = {
                     commons.utils.addPermissionsToComment(savedComment);
                     commons.utils.renderTemplate('comment', savedComment, `commons-comment-${savedComment.id}`);
                     commons.utils.addHandlersToComment(savedComment);
-                    commons.utils.addLikeCount(document.getElementById(`commons-likes-count-${commentId}`));   //re-render likesNumber after edit
+                    commons.utils.getPostLikerNames(commentId);
                     commons.utils.getUserLikes();   //re-render Like styling for the page
                 });
             });
@@ -408,23 +418,8 @@ commons.utils = {
         $('#commons-post-delete-link-' + post.id).click(self.deletePostHandler);
         $('#commons-like-link-' + post.id).click(self.likePostHandler);
         
-        // Use the numberOfLikes property from the post object
-        const likesCountElement = $('#commons-likes-count-number-' + post.id);
-        if (likesCountElement.length > 0) {
-            const count = post.numberOfLikes || 0;
-            likesCountElement.text(count.toString());
-            likesCountElement.attr('data-count', count.toString());
-            
-            // Show singular or plural text based on count
-            if (count === 1) {
-                $('#commons-likes-person-' + post.id).show();
-                $('#commons-likes-people-' + post.id).hide();
-            } else {
-                $('#commons-likes-person-' + post.id).hide();
-                $('#commons-likes-people-' + post.id).show();
-            }
-        }
-        
+        self.renderLikeCount(post);
+
         bootstrap.Popover.getOrCreateInstance(document.body); // Initializes all popovers
         
         const textarea = $('#commons-comment-textarea-' + post.id);
@@ -669,27 +664,6 @@ commons.utils = {
             textRange.collapse(false);
             textRange.select();
         }
-    },
-    addLikeCount: function(likesLink){
-        var postId = likesLink.getAttribute('id').substring(20);
-        var url = "/direct/commons/countLikes.json?&postId=" + postId;
-        $.ajax({
-            url: url,
-            type: 'GET',
-            data: postId,
-            cache: false,
-            timeout: commons.AJAX_TIMEOUT,
-            success: function(result){
-                var count = parseInt(result.data);
-                if(count === 1){
-                    document.getElementById('commons-likes-person-' + postId).removeAttribute('style');
-                    document.getElementById('commons-likes-people-' + postId).setAttribute('style','display:none;');
-                }
-                document.getElementById('commons-likes-count-number-' + postId).textContent = count.toString();
-                document.getElementById('commons-likes-count-number-' + postId).setAttribute('data-count', count.toString());
-                commons.utils.getPostLikerNames(postId);
-            }
-        });
     },
     getUserLikes: function(callback){
         const postIds = [...new Set([...document.querySelectorAll('.commons-like-link')]

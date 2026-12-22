@@ -16,7 +16,7 @@
     </parent>
 
     <properties>
-        <cxf.version>4.2.2</cxf.version>
+        <cxf.version>4.2.5</cxf.version>
     </properties>
 
     <dependencies>

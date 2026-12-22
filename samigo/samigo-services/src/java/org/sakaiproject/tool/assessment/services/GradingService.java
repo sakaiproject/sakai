@@ -816,6 +816,10 @@ public class GradingService
     }
   }
 
+  public Set<ItemGradingData> findItemGradings(Long assessmentGradingId) {
+    return PersistenceService.getInstance().getAssessmentGradingFacadeQueries().findItemGradings(assessmentGradingId);
+  }
+
   public Map<Long, Set<ItemGradingData>> getItemGradingSets(Collection<Long> assessmentGradingIds) {
     try {
       return PersistenceService.getInstance().getAssessmentGradingFacadeQueries()

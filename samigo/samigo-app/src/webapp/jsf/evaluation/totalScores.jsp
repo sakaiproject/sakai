@@ -702,7 +702,7 @@ function showLoadingMessage() {
       <f:facet name="header">
         <h:outputText value="#{evaluationMessages.answers_title}" escape="false"/>
       </f:facet>
-      <h:panelGroup rendered="#{description.attemptDate != null}">
+      <h:panelGroup rendered="#{description.attemptDate != null and not empty totalScores.results[description.assessmentGradingId]}">
         <div>
           <h:outputText value="#{totalScores.results[description.assessmentGradingId][0]}"/>&nbsp;/&nbsp;
           <h:outputText value="#{totalScores.results[description.assessmentGradingId][1]}"/>&nbsp;/&nbsp;

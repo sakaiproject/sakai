@@ -397,6 +397,10 @@ class SamigoTest extends SakaiUiTestBase {
         page.locator("input[name='itemForm:TF']").first().check();
         saveQuestionAndWaitForPoolEditor();
 
+        page.locator("[name='editform:questionpool-questions:0:removeCheckbox']").check();
+        page.locator("[id='editform:moveSubmit']").click();
+        assertThat(page.locator("#movePool h3")).hasText("Move Question");
+
         page.navigate(courseUrl);
         sakai.toolClick("Tests");
         openNewAssessmentForm();
@@ -748,11 +752,17 @@ class SamigoTest extends SakaiUiTestBase {
         sakai.toolClick("Tests");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
         new SamigoUi(page, sakai).beginOpenAssessment();
-        page.locator("#takeAssessmentForm input[type='file']")
-            .setInputFiles(new FilePayload("answer.txt", "text/plain", new byte[20 * 1024 * 1024]));
+        Locator file = page.locator("#takeAssessmentForm input[type='file']");
+        file.setInputFiles(new FilePayload("oversized.txt", "text/plain", new byte[21 * 1024 * 1024]));
+        assertThat(file).hasValue("");
+        Locator uploadError = page.getByText("File Upload Error");
+        assertThat(uploadError).isVisible();
+
+        file.setInputFiles(new FilePayload("answer.txt", "text/plain", new byte[20 * 1024 * 1024]));
         clickSubmit("Upload");
         assertThat(page.locator("#takeAssessmentForm").getByRole(AriaRole.LINK,
             new Locator.GetByRoleOptions().setName("answer.txt").setExact(true))).isVisible();
+        assertThat(uploadError).isHidden();
     }
 
     @Test

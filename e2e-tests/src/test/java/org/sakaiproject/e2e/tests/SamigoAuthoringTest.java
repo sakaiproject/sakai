@@ -268,7 +268,8 @@ class SamigoAuthoringTest extends SakaiUiTestBase {
         assertThat(parts).containsText("Roses are ____ and violets are ____.");
         assertThat(parts).containsText(Pattern.compile("Answer Key:\\s*1:A,\\s*2:B"));
         assertThat(parts).containsText(Pattern.compile("Answer Key:\\s*A,C"));
-        for (String feedback : List.of("Matching correct feedback", "Single incorrect feedback", "Essay feedback")) {
+        for (String feedback : List.of("Matching correct feedback", "Single incorrect feedback", "Essay feedback",
+                "Matrix feedback")) {
             assertThat(parts).containsText(feedback);
         }
     }

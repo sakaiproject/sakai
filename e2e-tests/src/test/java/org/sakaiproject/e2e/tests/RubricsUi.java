@@ -68,6 +68,100 @@ final class RubricsUi {
         api("PATCH", path, patch.toString(), rubric.get("version").getAsString());
     }
 
+    /**
+     * Creates Sakai's default rubric with a title and other points for its ratings: one array per criterion,
+     * with the points of each of its ratings in order (3 for the first criterion, 5 for the second).
+     */
+    void createRubric(String siteUrl, String title, double[]... points) {
+        String rubrics = "/api/sites/" + siteUrl.replaceAll(".*/site/([^/?#]+).*", "$1") + "/rubrics";
+        JsonObject rubric = json(api("POST", rubrics + "/default", null, null));
+        JsonArray patch = new JsonArray();
+        patch.add(replace("/title", title));
+        for (int c = 0; c < points.length; c++) {
+            for (int r = 0; r < points[c].length; r++) {
+                patch.add(replace("/criteria/" + c + "/ratings/" + r + "/points", points[c][r]));
+            }
+        }
+        api("PATCH", rubrics + "/" + rubric.get("id").getAsString(), patch.toString(), rubric.get("version").getAsString());
+    }
+
+    /**
+     * Creates a weighted rubric with a title, as the signed-in instructor of the site: Sakai's default rubric
+     * with as many criteria as weights, each new criterion a copy of Sakai's default one. Returns the rubric
+     * as the API gives it, with its criteria and their ratings.
+     */
+    JsonObject createWeightedRubric(String siteUrl, String title, int... weights) {
+        String rubrics = "/api/sites/" + siteUrl.replaceAll(".*/site/([^/?#]+).*", "$1") + "/rubrics";
+        JsonObject rubric = json(api("POST", rubrics + "/default", null, null));
+        String path = rubrics + "/" + rubric.get("id").getAsString();
+        for (int i = rubric.getAsJsonArray("criteria").size(); i < weights.length; i++) {
+            api("POST", path + "/criteria/default", null, rubric.get("version").getAsString());
+            rubric = json(api("GET", path, null, null));
+        }
+        JsonArray patch = new JsonArray();
+        patch.add(replace("/title", title));
+        patch.add(replace("/weighted", true));
+        for (int i = 0; i < weights.length; i++) {
+            patch.add(replace("/criteria/" + i + "/weight", weights[i]));
+        }
+        return json(api("PATCH", path, patch.toString(), rubric.get("version").getAsString()));
+    }
+
+    private static JsonObject replace(String path, Object value) {
+        JsonObject op = new JsonObject();
+        op.addProperty("op", "replace");
+        op.addProperty("path", path);
+        if (value instanceof Boolean flag) {
+            op.addProperty("value", flag);
+        } else if (value instanceof Number number) {
+            op.addProperty("value", number);
+        } else {
+            op.addProperty("value", value.toString());
+        }
+        return op;
+    }
+
+    /** A rubric of the site, by title, as the API gives it: with its criteria, ratings and lock. */
+    JsonObject findRubric(String siteUrl, String title) {
+        JsonArray rubrics = JsonParser.parseString(api("GET", rubricsPath(siteUrl), null, null).text()).getAsJsonArray();
+        for (int i = 0; i < rubrics.size(); i++) {
+            JsonObject rubric = rubrics.get(i).getAsJsonObject();
+            if (title.equals(rubric.get("title").getAsString())) {
+                return rubric;
+            }
+        }
+        throw new AssertionError("No rubric titled " + title);
+    }
+
+    /** Edits a rubric of the site through the API: replaces its value at a JSON path, e.g. "/title". */
+    void editRubric(String siteUrl, String title, String path, Object value) {
+        JsonObject rubric = findRubric(siteUrl, title);
+        JsonArray patch = new JsonArray();
+        patch.add(replace(path, value));
+        api("PATCH", rubricsPath(siteUrl) + "/" + rubric.get("id").getAsString(), patch.toString(),
+            rubric.get("version").getAsString());
+    }
+
+    /**
+     * Asks to delete a rubric of the site, like its Delete button, and says whether it was deleted: false when
+     * Sakai refuses it (HTTP 403, a rubric somebody was graded with). Any other failure fails the test.
+     */
+    boolean deleteRubric(String siteUrl, String title) {
+        JsonObject rubric = findRubric(siteUrl, title);
+        String path = rubricsPath(siteUrl) + "/" + rubric.get("id").getAsString();
+        APIResponse response = page.request().fetch(path,
+            RequestOptions.create().setMethod("DELETE").setHeader("If-Match", "\"" + rubric.get("version").getAsString() + "\""));
+        if (response.status() == 403) {
+            return false;
+        }
+        assertTrue(response.ok(), "DELETE " + path + " failed: HTTP " + response.status() + " " + response.text());
+        return true;
+    }
+
+    private static String rubricsPath(String siteUrl) {
+        return "/api/sites/" + siteUrl.replaceAll(".*/site/([^/?#]+).*", "$1") + "/rubrics";
+    }
+
     private APIResponse api(String method, String path, String jsonPatch, String version) {
         RequestOptions options = RequestOptions.create().setMethod(method);
         if (version != null) {

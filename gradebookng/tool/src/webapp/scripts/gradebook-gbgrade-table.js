@@ -331,7 +331,7 @@ GbGradeTable.courseGradeFormatter = function(cell, formatterParams, onRendered) 
     td.classList.add("gb-just-synced");
 
     setTimeout(function() {
-      GbGradeTable.clearCellState(rowIndex, colIndex);
+      GbGradeTable.clearCellState(student, colIndex);
       td.classList.remove("gb-just-synced");
     }, 2000);
   }
@@ -466,13 +466,13 @@ GbGradeTable.cellFormatter = function(cell, formatterParams, onRendered) {
   if (scoreState === "saved") {
     td.classList.add("gb-save-success");
     td.saveSuccessTimeout = setTimeout(() => {
-      GbGradeTable.clearCellState(rowIndex, colIndex);
+      GbGradeTable.clearCellState(studentData, colIndex);
       td.classList.remove("gb-save-success");
     }, 2000);
   } else if (scoreState === "synced") {
     td.classList.add("gb-just-synced");
     td.saveSuccessTimeout = setTimeout(() => {
-      GbGradeTable.clearCellState(rowIndex, colIndex);
+      GbGradeTable.clearCellState(studentData, colIndex);
       td.classList.remove("gb-just-synced");
     }, 2000);
   } else {
@@ -1711,7 +1711,7 @@ GbGradeTable.editExcuse = function(studentId, assignmentId) {
         } else if (status == "invalid") {
             GbGradeTable.setCellState('invalid', row, col);
         } else if (status == "nochange") {
-            GbGradeTable.clearCellState(row, col);
+            GbGradeTable.clearCellState(student, col);
         } else {
             console.warn("Unhandled saveValue response: " + status);
         }
@@ -2383,11 +2383,7 @@ GbGradeTable.setCellState = function(state, rowIndex, colIndex) {
   student.cellStatus['col' + colIndex] = state;
 };
 
-GbGradeTable.clearCellState = function(row, col) {
-  var rowData = GbGradeTable.instance.getData()[row];
-  var studentId = rowData[GbGradeTable.STUDENT_COLUMN_INDEX].userId;
-  var student = GbGradeTable.modelForStudent(studentId);
-
+GbGradeTable.clearCellState = function(student, col) {
   if (student.hasOwnProperty('cellStatus')) {
     delete student.cellStatus['col' + col];
   }
@@ -3186,7 +3182,7 @@ GbGradeTable.setScore = function(studentId, assignmentId, oldScore, newScore) {
           }
           reject("Invalid score data.");
       } else if (status === "nochange") {
-          GbGradeTable.clearCellState(row, col);
+          GbGradeTable.clearCellState(GbGradeTable.modelForStudent(studentId), col);
           resolve();
       } else {
           console.warn("Unhandled saveValue response: " + status);

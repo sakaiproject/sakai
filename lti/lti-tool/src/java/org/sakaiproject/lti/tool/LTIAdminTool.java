@@ -1440,9 +1440,6 @@ public class LTIAdminTool extends VelocityPortletPaneledAction {
 		context.put("previousPost", previousPost);
 
 		context.put("isAdmin", ltiService.isAdmin(getSiteId(state)));
-		if (!ltiService.isAdmin(getSiteId(state))) {
-			context.put("siteId", getSiteId(state));
-		}
 
 		// Remove previous form inputs
 		state.removeAttribute(STATE_POST);
@@ -1457,21 +1454,11 @@ public class LTIAdminTool extends VelocityPortletPaneledAction {
 		// Retrieve input data
 		Properties reqProps = data.getParameters().getProperties();
 		String toolTitle = reqProps.getProperty("title");
-		String inputSiteId = reqProps.getProperty("siteId").trim();
 
 		// Check input data
 		List<String> inputErrors = new ArrayList<>();
 		if (toolTitle.isEmpty()) {
 			inputErrors.add(rb.getString("tool.new.insert.start.title.required"));
-		}
-
-		if (!inputSiteId.isEmpty() && !SiteService.siteExists(inputSiteId)) {
-			inputErrors.add("Invalid Site Id=" + inputSiteId);
-		}
-
-		if (!ltiService.isAdmin(getSiteId(state)) && !getSiteId(state).equals(inputSiteId)) {
-			inputErrors.add(rb.getString("tool.new.insert.start.siteId.cannot.edit"));
-			reqProps.setProperty("siteId", getSiteId(state));
 		}
 
 		if (!inputErrors.isEmpty()) {
@@ -1484,11 +1471,6 @@ public class LTIAdminTool extends VelocityPortletPaneledAction {
 		// Build a minimal tool
 		Map<String, Object> tool = new HashMap<>();
 		tool.put(LTIService.LTI_TITLE, toolTitle);
-		if (!inputSiteId.isEmpty()) {
-			tool.put(LTIService.LTI_SITE_ID, inputSiteId);
-			// If siteId is valid and not empty, then the tool is always be visible in the site.
-			tool.put(LTIService.LTI_VISIBLE, 0);
-		}
 		tool.put(LTIService.LTI_LAUNCH, "https://example.com/draft-tool-in-progress");
 
 		Object retval = ltiService.insertTool(tool, getSiteId(state));

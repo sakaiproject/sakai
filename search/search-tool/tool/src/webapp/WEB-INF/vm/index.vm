@@ -5,6 +5,9 @@
 
       jQuery('#search').autocomplete({
           source: function(request, response) {
+              // a site picked from the menu is searched on its own, like This Site
+              const scope = jQuery('#searchScope').val();
+              const allSites = scope === 'MINE';
               jQuery.ajax({
                   url: "/sakai-search-tool/xmlsearch/suggestion",
                   dataType: "json",
@@ -12,9 +15,9 @@
                       term : request.term,
                       s : 0,
                       e : 10,
-                      ctx : '${currentSiteId}',
+                      ctx : allSites || scope === 'SITE' ? '${currentSiteId}' : scope,
                       q : jQuery('#search').val(),
-                      scope : jQuery('input:radio[name=scope]:checked').val()
+                      scope : allSites ? 'MINE' : 'SITE'
                   },
                   success: function(data) { response(data); }
               });
@@ -44,12 +47,12 @@
 #if (${searchModel.enabled} )
 	<div class="navPanel">
 		<div class="searchBox">
-			<form action="?#" method="get" class="inlineForm"  >  
+			<form action="?#" method="get">
 
 				<input type="hidden" name="panel" value="Main" />
 				## searches on Enter; emptying the field, with the native clear button or by deleting the text, drops the search
 				<div class="sakai-table-searchFilter">
-					<label for="search" class="me-2">${rlb.jsp_search}</label>
+					<label for="search">${rlb.jsp_search}</label>
 					<input type="search" id="search" name="search" maxlength="1024" value="${searchModel.search}" class="form-control"/>
 				</div>
 				<script>
@@ -60,13 +63,35 @@
 						field.addEventListener("input", () => applied && !field.value && field.form.submit());
 					})();
 				</script>
-				<input id="searchSite" type="radio" name="scope" value="SITE" #if($searchModel.isScope('SITE')) checked="true" #end />
-				<label for="searchSite">${rlb.jsp_current_site}</label>
-				<input id="searchMine" type="radio" name="scope" value="MINE" #if($searchModel.isScope('MINE')) checked="true" #end />
-				<label for="searchMine">${rlb.jsp_all_my_sites}</label>
+				<div class="searchFilters">
+					<label for="searchScope" class="visually-hidden">${rlb.jsp_filter_sites}</label>
+					<select id="searchScope" name="scope" class="form-select">
+						<option value="SITE" #if($searchModel.isScope('SITE')) selected #end>${rlb.jsp_current_site}</option>
+						<option value="MINE" #if($searchModel.isScope('MINE')) selected #end>${rlb.jsp_all_my_sites}</option>
+	#if (!${searchModel.siteFilterOptions.isEmpty()})
+						<optgroup label="${rlb.jsp_other_sites}">
+		#foreach ( $option in ${searchModel.siteFilterOptions} )
+							<option value="${option.value}" #if($option.selected) selected #end>${option.label}</option>
+		#end
+						</optgroup>
+	#end
+					</select>
+					<label for="searchTool" class="visually-hidden">${rlb.jsp_filter_tools}</label>
+					<select id="searchTool" name="tool" class="form-select">
+						<option value="">${rlb.jsp_all_tools}</option>
+	#foreach ( $option in ${searchModel.toolFilterOptions} )
+						<option value="${option.value}" #if($option.selected) selected #end>${option.label}</option>
+	#end
+					</select>
+				</div>
+				<script>
+					document.querySelectorAll(".searchFilters select").forEach(select => {
+						select.addEventListener("change", () => select.form.submit());
+					});
+				</script>
 			</form>
 			#if (${searchModel.hasSuggestion()})
-				<div>${rlb.jsp_did_u_mean}:  <a href="${searchModel.getSuggestionUrl()}">${searchModel.getSuggestion()}</a></div>
+				<div class="searchSuggestion">${rlb.jsp_did_u_mean}:  <a href="${searchModel.getSuggestionUrl()}">${searchModel.getSuggestion()}</a></div>
 			#end
 		</div>
 	</div>
@@ -123,7 +148,7 @@
             #else
                   <a href="${result.url}" target="searchresult" class="searchBottonLink" >${result.url}</a>
             #end
-			 #if($searchModel.isScope('MINE'))
+			 #if(!$searchModel.isScope('SITE'))
 	    			<br/><span class="searchSite">${rlb.jsp_site}: <a href="$result.siteURL" target="_top">${result.siteTitle}</a><span>
 	    		#end
 	    	 #else

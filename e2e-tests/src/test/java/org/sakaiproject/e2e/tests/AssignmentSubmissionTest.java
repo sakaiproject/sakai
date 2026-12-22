@@ -63,6 +63,7 @@ class AssignmentSubmissionTest extends SakaiUiTestBase {
 
             assignments.add();
             assignments.title(draft);
+            assignments.assignToSite();
             assignments.instructions("<p>Not ready yet.</p>");
             assignments.maxPoints("10");
             assignments.formButton("save");
@@ -73,6 +74,7 @@ class AssignmentSubmissionTest extends SakaiUiTestBase {
 
             assignments.add();
             assignments.title(future);
+            assignments.assignToSite();
             assignments.instructions("<p>Opens tomorrow.</p>");
             LocalDateTime tomorrow = assignments.now().plusDays(1);
             assignments.date("opendate", tomorrow);
@@ -174,6 +176,45 @@ class AssignmentSubmissionTest extends SakaiUiTestBase {
             assertEquals(List.of("saved draft", "submitted"), assignments.history());
             assignments.backToList();
             assertThat(assignments.cell(title, "status")).hasText(Pattern.compile("^\\s*Submitted\\s+\\S"));
+        }
+    }
+
+    @Test
+    void sortingByStatusKeepsAssignmentsGroupedByStudent() {
+        String id = sakai.randomId();
+        String title = "Submitted " + id;
+        String surname = "Grouping" + id;
+        try (SakaiHelper.TestUser first = assignments.newMember(siteUrl, "asn-first", "Student", "Ada", surname);
+             SakaiHelper.TestUser second = assignments.newMember(siteUrl, "asn-second", "Student", "Ben", surname)) {
+            assignments.open(siteUrl);
+            assignments.createAssignment(title, "Inline only");
+            assignments.createAssignment("Unsubmitted " + id, "Inline only");
+
+            sakai.login(first.username());
+            assignments.open(siteUrl);
+            assignments.openAssignment(title);
+            assignments.submissionText("<p>My answer</p>");
+            assignments.proceedAndSubmit();
+
+            sakai.login("instructor1");
+            assignments.open(siteUrl);
+            assignments.menu("Assignments by Student");
+            page.locator("#assignmentsByStudent_wrapper .dt-length select").selectOption("50");
+            page.locator("main#content input[type='search']").fill(surname);
+            Locator students = page.locator("#assignmentsByStudent .dtrg-group a");
+            assertThat(students).hasCount(2);
+            Locator status = page.locator("#assignmentsByStudent th#status");
+            status.click();
+            students.nth(1).click();
+            assertThat(students.first()).containsText(first.username());
+            assertThat(students.nth(1)).containsText(second.username());
+            students.first().click();
+            assertThat(page.locator("#assignmentsByStudent td[headers='status']")).containsText(new String[] { "Submitted" });
+            assertThat(students).hasCount(2);
+
+            status.click();
+            assertThat(students).hasCount(2);
+            assertThat(students.first()).containsText(second.username());
         }
     }
 
@@ -315,6 +356,7 @@ class AssignmentSubmissionTest extends SakaiUiTestBase {
         assignments.open(siteUrl);
         assignments.add();
         assignments.title(title);
+        assignments.assignToSite();
         assignments.instructions("<p>Work on your own.</p>");
         assignments.option("new_assignment_check_add_honor_pledge", true);
         assignments.maxPoints("10");

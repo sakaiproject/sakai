@@ -43,6 +43,7 @@ public class Comment implements Entity {
     private String creatorDisplayName;
     private String creatorUserName;
     private String postId;
+    private int numberOfLikes;
     private Post post;
     private String url;
 

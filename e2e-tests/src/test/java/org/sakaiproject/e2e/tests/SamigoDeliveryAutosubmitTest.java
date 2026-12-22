@@ -40,7 +40,7 @@ class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
 
     @Test
     void savedWorkIsSubmittedAfterTheLateDeadlineOfEachStudent() {
-        String title = autosubmitQuiz("Quiz Autosubmit Late");
+        String title = quiz("Quiz Autosubmit Late");
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(1);
@@ -100,7 +100,7 @@ class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
 
     @Test
     void stopAcceptingNowLetsSavedWorkBeSubmitted() {
-        String title = autosubmitQuiz("Quiz Autosubmit Stop");
+        String title = quiz("Quiz Autosubmit Stop");
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(1);
@@ -128,7 +128,7 @@ class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
 
     @Test
     void duplicatedQuizUsesItsOwnDates() {
-        String original = autosubmitQuiz("Quiz Autosubmit Original");
+        String original = quiz("Quiz Autosubmit Original");
         samigo.openSettings();
         samigo.singlePage();
         submissionLimit(1);
@@ -163,9 +163,9 @@ class SamigoDeliveryAutosubmitTest extends SamigoDatesTestBase {
 
     @Test
     void savedWorkOfAnotherAttemptCountsForTheRecordedScore() {
-        String highest = autosubmitQuiz("Quiz Autosubmit Highest");
-        String last = autosubmitQuiz("Quiz Autosubmit Last");
-        String average = autosubmitQuiz("Quiz Autosubmit Average");
+        String highest = quiz("Quiz Autosubmit Highest");
+        String last = quiz("Quiz Autosubmit Last");
+        String average = quiz("Quiz Autosubmit Average");
         LocalDateTime due = now().plusDays(1);
         publishWithRecordedScore(highest, "1", due);
         publishWithRecordedScore(last, "2", due);

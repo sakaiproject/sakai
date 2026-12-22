@@ -99,15 +99,19 @@ import org.sakaiproject.tool.assessment.data.ifc.grading.StudentGradingSummaryIf
 import org.sakaiproject.tool.assessment.data.ifc.shared.TypeIfc;
 import org.sakaiproject.tool.assessment.services.ItemService;
 import org.sakaiproject.tool.assessment.services.PersistenceHelper;
+import org.sakaiproject.tool.assessment.services.PersistenceService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.StatisticsService;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
 import org.sakaiproject.user.api.UserNotDefinedException;
 import org.sakaiproject.util.api.LocaleService;
 import org.sakaiproject.util.comparator.SakaiCollators;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -447,14 +451,10 @@ public class AssessmentGradingFacadeQueries implements AssessmentGradingFacadeQu
     }
 
     public Map<Long, List<ItemGradingData>> getStudentGradingData(String assessmentGradingId) {
-        return getStudentGradingData(assessmentGradingId, true);
-    }
-
-    private Map<Long, List<ItemGradingData>> getStudentGradingData(String assessmentGradingId, boolean loadGradingAttachment) {
         try {
             Map<Long, List<ItemGradingData>> map = new HashMap<>();
             Long id = Long.parseLong(assessmentGradingId);
-            AssessmentGradingData gdata = load(id, loadGradingAttachment);
+            AssessmentGradingData gdata = load(id);
             log.debug("****#6, gdata={}", gdata);
             gdata.getItemGradingSet().forEach(data ->
                     map.computeIfAbsent(data.getPublishedItemId(), k -> new ArrayList<>()).add(data)
@@ -2760,6 +2760,8 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
         Map<Long, ItemTextIfc> publishedItemTextHash = pubService.preparePublishedItemTextHash(pubService.getPublishedAssessment(publishedAssessmentId));
         Map<Long, ItemDataIfc> publishedItemHash = pubService.preparePublishedItemHash(pubService.getPublishedAssessment(publishedAssessmentId));
 
+        StatisticsService statisticsService = isOneSelectionType ? new StatisticsService() : null;
+
         //Get this sorted to add the blank gradings for the questions not answered later.
         Set<ItemDataIfc> publishItemSet = new TreeSet<>(new ItemComparator());
         publishItemSet.addAll(publishedItemHash.values());
@@ -2774,6 +2776,10 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
 
         boolean canBeExported;
         boolean fistItemGradingData = true;
+        // A failed detail query must not mark the surrounding export transaction for rollback.
+        TransactionTemplate itemGradingRead = new TransactionTemplate(PersistenceService.getInstance().getTransactionManager());
+        itemGradingRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        itemGradingRead.setReadOnly(true);
         List<AssessmentGradingData> list = getAllOrderedSubmissions(publishedAssessmentId);
         for (AssessmentGradingData gradingData : list) {
             List<CellValue<?>> responseList = new ArrayList<>();
@@ -2871,12 +2877,28 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     log.debug("finalScore is {}", finalScore);
                     responseList.add(finalScore == null ? CellValue.EMPTY() : CellValue.DOUBLE(finalScore));
                 }
-                int emptyIndex = 0;
+                Long assessmentGradingId = gradingData.getAssessmentGradingId();
+                Set<ItemGradingData> itemGradings;
+                try {
+                    itemGradings = itemGradingRead.execute(status -> findItemGradings(assessmentGradingId));
+                } catch (RuntimeException e) {
+                    log.warn("Unable to read export response details for submission {}", assessmentGradingId, e);
+                    itemGradings = null;
+                }
+
+                boolean gradingDetailsAvailable = itemGradings != null;
+                Map<Long, List<ItemGradingData>> studentGradingMap = gradingDetailsAvailable
+                        ? itemGradings.stream().collect(Collectors.groupingBy(ItemGradingData::getPublishedItemId))
+                        : Map.of();
                 if (isOneSelectionType) {
-                    responseList.add(CellValue.INTEGER(0));
-                    responseList.add(CellValue.INTEGER(0));
-                    responseList.add(CellValue.INTEGER(0));
-                    emptyIndex = responseList.size() - 1;
+                    if (!gradingDetailsAvailable) {
+                        responseList.addAll(Collections.nCopies(3, CellValue.EMPTY()));
+                    } else {
+                        List<Integer> counts = gradingData.getForGrade()
+                                ? statisticsService.tallySubmission(publishedItemHash.values(), studentGradingMap, publishedAnswerHash)
+                                : List.of(0, 0, 0);
+                        counts.forEach(count -> responseList.add(CellValue.INTEGER(count)));
+                    }
                 }
 
                 String assessmentGradingComments = "";
@@ -2885,13 +2907,10 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                 }
                 responseList.add(CellValue.STRING(assessmentGradingComments));
 
-                Long assessmentGradingId = gradingData.getAssessmentGradingId();
-
-                Map<Long, List<ItemGradingData>> studentGradingMap = getStudentGradingData(assessmentGradingId.toString(), false);
                 List<List<ItemGradingData>> grades = new ArrayList<>(studentGradingMap.values());
                 grades.sort(new QuestionComparator(publishedItemHash));
 
-                //Add the blank gradings for the questions not answered in random pools.
+                // Preserve the question layout for undrawn items and unavailable grading details.
                 if (grades.size() < publishItemSet.size()) {
                     int index = -1;
                     for (Object pido : publishItemSet) {
@@ -3146,27 +3165,12 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                             if (answerid != null) {
                                 AnswerIfc answer = publishedAnswerHash.get(answerid);
                                 if (answer != null) {
-                                    if (isOneSelectionType) {
-                                        Boolean answerCorrectness = resolveOneSelectionCorrectness(answer, grade);
-                                        if (Boolean.TRUE.equals(answerCorrectness)) {
-                                            // For correct answers cases
-                                            incrementIntegerCounter(responseList, emptyIndex - 2);
-                                        } else if (Boolean.FALSE.equals(answerCorrectness)) {
-                                            // For incorrect answers cases
-                                            incrementIntegerCounter(responseList, emptyIndex - 1);
-                                        } else {
-                                            log.debug("Skipping one-selection tally for answer {} due to unknown correctness", answerid);
-                                        }
-                                    }
                                     String temptext = answer.getText();
                                     if (temptext != null)
                                         thistext = temptext;
                                 } else {
                                     log.warn("Published answer for " + answerid + " is null");
                                 }
-                            } else if (isOneSelectionType) {
-                                // For empty answers cases
-                                incrementIntegerCounter(responseList, emptyIndex);
                             }
 
                             if (count == 0)
@@ -3220,7 +3224,7 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     if (questionNotPresented) {
                         sectionSequenceNumber = EmptyItemGrading.class.cast(grade).getSectionSequence();
                         questionNumber = EmptyItemGrading.class.cast(grade).getItemSequence();
-                        responseList.add(CellValue.STRING("-")); // question text
+                        responseList.add(gradingDetailsAvailable ? CellValue.STRING("-") : CellValue.EMPTY()); // question text
                         if (isMatrixItem) {
                             for (int i = 0; i < matrixResponseCount; i++) {
                                 responseList.add(CellValue.EMPTY());
@@ -3234,7 +3238,7 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                             responseList.add(CellValue.EMPTY()); // grader comments
                         } else {
                             responseList.add(CellValue.EMPTY()); // response
-                            responseList.add(CellValue.DOUBLE(0.0d)); // points
+                            responseList.add(gradingDetailsAvailable ? CellValue.DOUBLE(0.0d) : CellValue.EMPTY()); // points
                             if (itemHasRationale) {
                                 responseList.add(CellValue.EMPTY());
                             }
@@ -3396,7 +3400,7 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
                     if (sectionScores.size() > 1) {
                         for (Integer integer : sectionScores.keySet()) {
                             Double partScore = sectionScores.get(integer);
-                            responseList.add(sectionScoreColumnStart++, CellValue.DOUBLE(partScore));
+                            responseList.add(sectionScoreColumnStart++, gradingDetailsAvailable ? CellValue.DOUBLE(partScore) : CellValue.EMPTY());
                         }
                     }
                 }
@@ -3438,36 +3442,6 @@ public AssessmentGradingData load(Long id, boolean loadGradingAttachment) {
         result.put(ExportSection.ROWS, dataList);
         return result;
     }
-
-    /**
-     * Resolve correctness for one-selection export counters without null unboxing.
-     * Order of precedence:
-     * 1) Published answer correctness flag
-     * 2) Item grading correctness flag
-     * 3) Item grading auto score sign
-     */
-    Boolean resolveOneSelectionCorrectness(AnswerIfc answer, ItemGradingData grade) {
-        if (answer != null && answer.getIsCorrect() != null) {
-            return answer.getIsCorrect();
-        }
-
-        if (grade != null && grade.getIsCorrect() != null) {
-            return grade.getIsCorrect();
-        }
-
-        if (grade != null && grade.getAutoScore() != null) {
-            return grade.getAutoScore() > 0;
-        }
-
-        return null;
-    }
-
-    private static void incrementIntegerCounter(List<CellValue<?>> responseList, int index) {
-        if (responseList.get(index) instanceof CellValue.IntegerValue current) {
-            responseList.set(index, CellValue.INTEGER(current.value() + 1));
-        }
-    }
-
 
     /**
      * Updates section scores and items map based on the provided published item and its score.

@@ -60,8 +60,16 @@ class LessonsImportReplaceTest extends SakaiUiTestBase {
 
         replaceLessonsFromSite(destinationSite, sourceSite);
 
-        page.navigate(destinationSite);
-        sakai.toolClick("Lessons");
+        // Replace runs in the background and can recreate the Lessons placement.
+        Locator lessons = page.locator("li.site-list-item.is-current-site a:has(.si-sakai-lessonbuildertool)").first();
+        page.waitForCondition(() -> {
+            page.navigate(destinationSite);
+            if (lessons.count() == 0) {
+                return false;
+            }
+            page.navigate(lessons.getAttribute("href"));
+            return page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(IMPORTED_PAGE).setExact(true)).isVisible();
+        });
         assertThat(page.locator("body")).containsText(IMPORTED_PAGE);
 
         page.locator("#show-pages:visible").click(new Locator.ClickOptions().setForce(true));

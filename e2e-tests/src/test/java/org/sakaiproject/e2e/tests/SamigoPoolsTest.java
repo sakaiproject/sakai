@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.SelectOption;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,8 +33,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.StreamSupport;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -41,6 +49,7 @@ import org.sakaiproject.e2e.support.SakaiUiTestBase;
  * Regression checks for question pools. Pools belong to their owner, not to the site, so each
  * test works with disposable instructors that only see their own pools.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SamigoPoolsTest extends SakaiUiTestBase {
 
     private static final String INSTRUCTOR = "instructor1";
@@ -52,16 +61,19 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     private static final int IMPORTED_QUESTIONS = 54;
     private static final int SMALL_POOL_QUESTIONS = 7;
 
-    private static String siteUrl;
+    private String siteUrl;
+    private String toolUrl;
 
     private SamigoUi samigo;
 
     @BeforeEach
     void openCourse() {
         samigo = new SamigoUi(page, sakai);
-        sakai.login(INSTRUCTOR);
-        if (siteUrl == null) {
-            siteUrl = sakai.createFreshCourse(INSTRUCTOR, List.of(SamigoUi.TOOL_ID));
+        if (toolUrl == null) {
+            sakai.login(INSTRUCTOR);
+            String courseUrl = sakai.createEmptyCourse(INSTRUCTOR, "sakai.samigo");
+            toolUrl = samigo.toolUrl(courseUrl);
+            siteUrl = courseUrl;
         }
     }
 
@@ -85,10 +97,16 @@ class SamigoPoolsTest extends SakaiUiTestBase {
         page.locator("[id='transferPool:TreeTable']").getByLabel(pool, new Locator.GetByLabelOptions().setExact(true)).check();
     }
 
+    private void loginAtPoolList(TestUser instructor) {
+        // Enter through Samigo so it initializes the question editor for this instructor.
+        sakai.login(instructor.username(), toolUrl);
+        samigo.openPoolsFromLandingPage();
+    }
+
     private void importPool(TestUser owner, Path fixture) {
-        sakai.login(owner.username());
-        samigo.openPools(siteUrl);
-        samigo.importPool(fixture);
+        String importUrl = toolUrl.replace("/tool-reset/", "/tool/") + "/jsf/qti/importPool";
+        sakai.login(owner.username(), importUrl);
+        samigo.uploadPool(fixture);
     }
 
     /** Clicks the header of a column of the question table of the open pool. */
@@ -143,7 +161,9 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void importedPoolKeepsItsQuestionsAndCanBeRenamed() {
         try (TestUser owner = newInstructor()) {
-            importPool(owner, PARTS_QUIZ);
+            // Cover the full import path here. Other tests open the upload form directly.
+            loginAtPoolList(owner);
+            samigo.importPool(PARTS_QUIZ);
             Locator row = poolList().locator("tr").filter(new Locator.FilterOptions().setHasText(IMPORTED_POOL)).first();
             assertThat(row).containsText("E2E Test");
             assertThat(row).containsText(Integer.toString(IMPORTED_QUESTIONS));
@@ -297,16 +317,14 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             page.locator("[id='questionpoolshare:Submit']").click();
             assertThat(page.locator("[id='questionpool:add']")).isVisible();
 
-            sakai.login(colleague.username());
-            samigo.openPools(siteUrl);
+            loginAtPoolList(colleague);
             samigo.openPool(IMPORTED_POOL);
             page.locator("[id='editform:questionpool-questions:0:modify']").click();
             page.locator("[id='itemForm:questionItemText_textinput']").fill("MC1: Single Correct, edited by a colleague");
             samigo.clickSubmit("Save");
             assertThat(page.locator("[id='editform:questionpool-questions']")).containsText("edited by a colleague");
 
-            sakai.login(owner.username());
-            samigo.openPools(siteUrl);
+            loginAtPoolList(owner);
             samigo.openPool(IMPORTED_POOL);
             assertThat(page.locator("[id='editform:questionpool-questions']")).containsText("edited by a colleague");
         }
@@ -356,18 +374,40 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     }
 
     @Test
-    void previewShowsTheFeedbackAndExportsThePool() {
+    void previewShowsTheFeedbackAndExportsThePool() throws IOException {
         try (TestUser owner = newInstructor()) {
             importPool(owner, SMALL_POOL);
             samigo.openPool(IMPORTED_POOL);
+            page.locator("[id='editform:addQlink']").click();
+            page.locator("#selectQuestionType select").selectOption(new SelectOption().setLabel("Survey - Matrix of Choices"));
+            samigo.clickSubmit("Save");
+            samigo.questionText("Rate each topic.");
+            page.locator("[id='itemForm:rowData']").fill("Algebra");
+            page.locator("[id='itemForm:columnData']").fill("Easy\nHard");
+            samigo.generalFeedback("Choose the rating that best fits.");
+            samigo.clickSubmit("Save");
+
             page.locator("[id='editform:previewlink']").click();
             Locator preview = page.locator(".portletBody");
+            assertThat(page.locator("#parts")).containsText("Choose the rating that best fits.");
             assertThat(preview).containsText("MC1: Single Correct");
             assertThat(preview).containsText("Selection-level feedback for correct answer");
             assertThat(preview).containsText("This is correct answer feedback");
 
             Download excel = page.waitForDownload(() -> page.locator("[id='previewPool:exportlink']").click());
             assertTrue(excel.suggestedFilename().matches("(?i).*\\.xlsx?"), excel.suggestedFilename());
+
+            try (Workbook workbook = WorkbookFactory.create(excel.path().toFile())) {
+                Sheet responses = workbook.getSheetAt(0);
+                List<String> headers = StreamSupport.stream(responses.getRow(0).spliterator(), false)
+                    .map(Cell::getStringCellValue).toList();
+                int questionText = headers.indexOf("Question Text");
+                int correctFeedback = headers.indexOf("Correct feedback");
+                Row question = StreamSupport.stream(responses.spliterator(), false).skip(1)
+                    .filter(row -> row.getCell(questionText).getStringCellValue().startsWith("MC1: Single Correct"))
+                    .findFirst().orElseThrow();
+                assertEquals("This is correct answer feedback", question.getCell(correctFeedback).getStringCellValue());
+            }
 
             page.locator("[id='previewPool_cancel:cancel']").click();
             assertThat(page.locator("[id='editform:namefield']")).hasValue(IMPORTED_POOL);
@@ -378,7 +418,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     void everyQuestionOfAPoolIsCopiedIntoAnAssessment() {
         try (TestUser owner = newInstructor()) {
             importPool(owner, PARTS_QUIZ);
-            samigo.open(siteUrl);
+            samigo.openTool(toolUrl);
             String title = "Pool Quiz " + sakai.randomId();
             samigo.createAssessment(title);
             Locator select = page.locator("[id='assessmentForm:parts:0:changeQType']");
@@ -395,8 +435,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void questionsAddedByHandAreCountedAndCancelledOnesAreNot() {
         try (TestUser owner = newInstructor()) {
-            sakai.login(owner.username());
-            samigo.openPools(siteUrl);
+            loginAtPoolList(owner);
             samigo.addPool("Manual Questions");
             samigo.openPool("Manual Questions");
 
@@ -431,8 +470,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
     @Test
     void transferredPoolMovesToTheNewOwnerUnlessCancelled() {
         try (TestUser owner = newInstructor(); TestUser colleague = newColleague()) {
-            sakai.login(owner.username());
-            samigo.openPools(siteUrl);
+            loginAtPoolList(owner);
             samigo.addPool("Manual Questions");
             page.locator("[id='questionpool:transfer']").click();
             chooseTransferPool("Manual Questions");
@@ -445,8 +483,7 @@ class SamigoPoolsTest extends SakaiUiTestBase {
             assertThat(page.locator("[id='questionpool:add']")).isVisible();
             assertThat(page.locator("#questionpool")).not().containsText("Manual Questions");
 
-            sakai.login(colleague.username());
-            samigo.openPools(siteUrl);
+            loginAtPoolList(colleague);
             Locator row = poolList().locator("tr").filter(new Locator.FilterOptions().setHasText("Manual Questions")).first();
             assertThat(row).containsText("Colleague Test");
 
