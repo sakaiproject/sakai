@@ -45,8 +45,9 @@ export class ImageEditorLauncher extends SakaiElement {
             <div class="modal-footer justify-content-between">
               <button type="button"
                   class="btn btn-link px-2"
+                  data-bs-dismiss="modal"
                   @click=${this._resetImage}>
-                ${this._i18n.reset_image || "Reset to default image"}
+                ${this._i18n.reset_image}
               </button>
               <button type="button"
                   class="btn btn-secondary"

@@ -60,7 +60,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -418,11 +420,12 @@ public class DashboardController extends AbstractSakaiApiController implements E
     }
 
     @PutMapping(value = "/sites/{siteId}/dashboard")
-    public void saveSiteDashboard(@PathVariable("siteId") String siteId, @RequestBody DashboardRestBean bean) throws UserNotDefinedException {
+    public ResponseEntity<Void> saveSiteDashboard(@PathVariable("siteId") String siteId, @RequestBody DashboardRestBean bean) throws UserNotDefinedException {
 
         Session session = checkSakaiSession();
         String userId = session.getUserId();
 
+        boolean siteSaved = false;
         try {
             Site site = siteService.getSite(siteId);
             String siteRef = site.getReference();
@@ -431,6 +434,10 @@ public class DashboardController extends AbstractSakaiApiController implements E
             boolean canVisitSite = securityService.isSuperUser()
                     || securityService.unlock(SiteService.SITE_VISIT, siteRef)
                     || securityService.unlock(SiteService.SITE_VISIT_UNPUBLISHED, siteRef);
+
+            if (bean.isResetImage() && !siteEditable) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
 
             if (siteEditable) {
                 try {
@@ -451,9 +458,13 @@ public class DashboardController extends AbstractSakaiApiController implements E
                     config.remove("imageH");
                     site.getProperties().addProperty(DASHBOARD_CONFIG,
                             new ObjectMapper().writeValueAsString(config));
+                    if (bean.isResetImage()) {
+                        site.getProperties().removeProperty(Site.PROP_COURSE_IMAGE_URL);
+                    }
                     siteService.save(site);
+                    siteSaved = true;
                 } catch (Exception e) {
-                    log.warn("Failed to save editable site dashboard properties for site {}: {}", siteId, e.toString());
+                    log.warn("Failed to save editable site dashboard properties for site {}", siteId, e);
                 }
             }
 
@@ -464,8 +475,12 @@ public class DashboardController extends AbstractSakaiApiController implements E
                 log.warn("Denied course layout save for user [{}] without SITE_VISIT on site [{}]", userId, siteId);
             }
         } catch (Exception e) {
-            log.warn("Failed to save dashboard for site {}: {}", siteId, e.toString());
+            log.warn("Failed to save dashboard for site {}", siteId, e);
         }
+        if (bean.isResetImage() && !siteSaved) {
+            return ResponseEntity.internalServerError().build();
+        }
+        return ResponseEntity.ok().build();
     }
 
     private Map<String, Object> readSiteDashboardConfig(Site site) {

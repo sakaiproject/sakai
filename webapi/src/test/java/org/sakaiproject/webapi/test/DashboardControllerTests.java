@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -310,7 +311,50 @@ public class DashboardControllerTests {
 
         dashboardController.saveSiteDashboard(siteId, bean);
 
+        verify(properties, never()).removeProperty(Site.PROP_COURSE_IMAGE_URL);
         verify(site).setDescription(clean);
+        verify(siteService).save(site);
+    }
+
+    @Test
+    public void resetCourseImageRequiresSiteUpdateAndSavesWithDashboard() throws Exception {
+
+        Session session = mock(Session.class);
+        when(session.getUserId()).thenReturn("instructor");
+        when(sessionManager.getCurrentSession()).thenReturn(session);
+        Site site = mock(Site.class);
+        ResourceProperties properties = mock(ResourceProperties.class);
+        when(siteService.getSite("site1")).thenReturn(site);
+        when(site.getReference()).thenReturn("/site/site1");
+        when(site.getProperties()).thenReturn(properties);
+
+        DashboardRestBean bean = new DashboardRestBean();
+        bean.setResetImage(true);
+        assertEquals(403, dashboardController.saveSiteDashboard("site1", bean).getStatusCode().value());
+        verify(properties, never()).removeProperty(Site.PROP_COURSE_IMAGE_URL);
+        verify(siteService, never()).save(site);
+
+        when(securityService.unlock(SiteService.SECURE_UPDATE_SITE, "/site/site1")).thenReturn(true);
+        assertEquals(200, dashboardController.saveSiteDashboard("site1", bean).getStatusCode().value());
+        verify(properties).removeProperty(Site.PROP_COURSE_IMAGE_URL);
+        verify(siteService).save(site);
+    }
+
+    @Test
+    public void resetCourseImageReportsSiteSaveFailure() throws Exception {
+
+        Session session = mock(Session.class);
+        when(session.getUserId()).thenReturn("admin");
+        when(sessionManager.getCurrentSession()).thenReturn(session);
+        when(securityService.isSuperUser()).thenReturn(true);
+        Site site = mock(Site.class);
+        when(siteService.getSite("site1")).thenReturn(site);
+        when(site.getProperties()).thenReturn(mock(ResourceProperties.class));
+        doThrow(new IllegalStateException("Save failed")).when(siteService).save(site);
+
+        DashboardRestBean bean = new DashboardRestBean();
+        bean.setResetImage(true);
+        assertEquals(500, dashboardController.saveSiteDashboard("site1", bean).getStatusCode().value());
         verify(siteService).save(site);
     }
 

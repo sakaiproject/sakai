@@ -39,7 +39,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -64,7 +63,6 @@ public class SitesController extends AbstractSakaiApiController {
 
     private static final String COURSE_IMAGE = "course_image";
     private static final String COURSE_IMAGE_FILE = COURSE_IMAGE + ".png";
-    private static final String DEFAULT_COURSE_IMAGE = "/webcomponents/images/central_park_lamp.jpg";
 
     @Autowired
     private ContentHostingService contentHostingService;
@@ -142,35 +140,6 @@ public class SitesController extends AbstractSakaiApiController {
             return fileUrl;
         } catch (Exception e) {
             log.error("Failed to update image for site {}: {}", siteId, e.toString());
-            throw e;
-        }
-    }
-
-    @DeleteMapping(value = "/sites/{siteId}/image", produces = "text/plain")
-    public String deleteImage(@PathVariable("siteId") String siteId) throws Exception {
-
-        if (!securityService.unlock(SiteService.SECURE_UPDATE_SITE, siteService.siteReference(siteId))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
-
-        try {
-            Site site = siteService.getSite(siteId);
-            site.getProperties().removeProperty(Site.PROP_COURSE_IMAGE_URL);
-
-            String collectionId = contentHostingService.getSiteCollection(site.getId());
-            if (StringUtils.isNotBlank(collectionId)) {
-                try {
-                    contentHostingService.removeResource(collectionId + COURSE_IMAGE_FILE);
-                } catch (IdUnusedException | PermissionException e) {
-                    // Resource may not exist if the site only used a custom URL or default image.
-                    log.debug("Could not remove stored course image for site {}: {}", siteId, e.toString());
-                }
-            }
-
-            siteService.save(site);
-            return DEFAULT_COURSE_IMAGE;
-        } catch (Exception e) {
-            log.error("Failed to reset image for site {}: {}", siteId, e.toString());
             throw e;
         }
     }

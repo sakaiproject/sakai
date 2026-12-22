@@ -17,18 +17,6 @@ export class SakaiCourseHeader extends SakaiElement {
     this.loadTranslations("dashboard");
   }
 
-  _imageEdited(e) {
-
-    this.dispatchEvent(new CustomEvent("image-edited", { detail: e.detail, bubbles: true }));
-    this.querySelector("image-editor-launcher")?.close();
-  }
-
-  _imageReset() {
-
-    this.dispatchEvent(new CustomEvent("image-reset", { bubbles: true }));
-    this.querySelector("image-editor-launcher")?.close();
-  }
-
   shouldUpdate() {
     return this.site;
   }
@@ -42,7 +30,7 @@ export class SakaiCourseHeader extends SakaiElement {
             class="course-dashboard-header-image" />
         ${this.editing ? html`
           <div class="course-dashboard-header-edit">
-            <image-editor-launcher image-url="${this.site.image}" @image-edited=${this._imageEdited} @image-reset=${this._imageReset}></image-editor-launcher>
+            <image-editor-launcher image-url="${this.site.image}" @image-edited=${e => e.currentTarget.close()}></image-editor-launcher>
           </div>
         ` : nothing}
       </div>
