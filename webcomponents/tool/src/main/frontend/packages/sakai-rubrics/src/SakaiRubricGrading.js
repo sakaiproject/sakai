@@ -188,7 +188,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
                         <span class="points" data-points="${r.points}">
                           ${this._rubric.weighted && r.points !== 0 ? html`
                             <b>
-                              (${parseFloat((r.points * (c.weight / 100)).toFixed(2)).toLocaleString(this.locale)})
+                              (${this.calculateCriterionScore(c, r).toLocaleString(this.locale)})
                             </b>
                           ` : nothing }
                           ${r.points.toLocaleString(this.locale)}
@@ -524,9 +524,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
       e.currentTarget.blur();
     } else {
       criterion.ratings.forEach(r => r.selected = false);
-      const auxPoints = this._rubric.weighted ?
-        parseFloat((rating.points * (criterion.weight / 100)).toFixed(2)) : rating.points;
-      criterion.selectedvalue = auxPoints;
+      criterion.selectedvalue = this.calculateCriterionScore(criterion, rating);
       criterion.selectedRatingId = rating.id;
       // Reset pointoverride to the rating value when clicking a rating
       criterion.pointoverride = "";
@@ -691,7 +689,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
   }
 
   calculateCriterionScore(criterion, rating) {
-    return this._rubric.weighted && criterion.weight ?
+    return this._rubric.weighted ?
       parseFloat((rating.points * (criterion.weight / 100)).toFixed(2)) :
       rating.points;
   }
