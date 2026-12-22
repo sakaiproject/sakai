@@ -16,6 +16,7 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
 import java.util.List;
@@ -50,6 +51,25 @@ class DashboardTest extends SakaiUiTestBase {
         com.microsoft.playwright.Locator editButton = page.locator("#course-dashboard-edit");
         assertThat(editButton).isVisible();
         editButton.click();
+
+        page.locator("button[data-bs-target='#image-editor-modal']").click();
+        Locator editor = page.locator("#image-editor-modal sakai-image-editor");
+        Locator canvas = editor.locator(".cropper-canvas");
+        assertThat(canvas).isVisible();
+        editor.locator("sakai-button[title='Zoom image in']").click();
+        double startY = canvas.boundingBox().y;
+        editor.locator("sakai-button[title='Pan image up']").click();
+        double upY = canvas.boundingBox().y;
+        assertTrue(upY < startY, "Pan up should move the image up");
+        editor.locator("sakai-button[title='Pan image down']").click();
+        assertTrue(canvas.boundingBox().y > upY, "Pan down should move the image down");
+        double startX = canvas.boundingBox().x;
+        editor.locator("sakai-button[title='Pan image left']").click();
+        double leftX = canvas.boundingBox().x;
+        assertTrue(leftX < startX, "Pan left should move the image left");
+        editor.locator("sakai-button[title='Pan image right']").click();
+        assertTrue(canvas.boundingBox().x > leftX, "Pan right should move the image right");
+        page.locator("#image-editor-modal .btn-close").click();
 
         com.microsoft.playwright.Locator saveButton = page.locator("#course-dashboard-save");
         if (saveButton.count() > 0) {
