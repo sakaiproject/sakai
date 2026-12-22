@@ -3013,9 +3013,12 @@ public abstract class BaseSiteService implements SiteService, Observer
             try {
                 AuthzGroup realm = authzGroupService.getAuthzGroup(siteReference);
                 if (realm != null) {
+                    // Allocate the ID before addUser so the advisor can match its exact user reference.
+                    String mockUserId = user == null ? idManager.createUuid() : user.getId();
+                    String mockUserReference = userDirectoryService.userReference(mockUserId);
                     SecurityAdvisor sa = (userId, function, reference) -> {
-                        if (reference.endsWith(siteReference)
-                                && (AuthzGroupService.SECURE_UPDATE_AUTHZ_GROUP.equals(function) || UserDirectoryService.SECURE_ADD_USER.equals(function))) {
+                        if ((user == null && UserDirectoryService.SECURE_ADD_USER.equals(function) && mockUserReference.equals(reference))
+                                || (AuthzGroupService.SECURE_UPDATE_AUTHZ_GROUP.equals(function) && realm.getReference().equals(reference))) {
                             return SecurityAdvisor.SecurityAdvice.ALLOWED;
                         }
                         return SecurityAdvisor.SecurityAdvice.PASS;
@@ -3024,14 +3027,12 @@ public abstract class BaseSiteService implements SiteService, Observer
                         securityService.pushAdvisor(sa);
                         if (user == null) {
                             String mockUserEmail = eid + "@" + serverConfigurationService.getServerName();
-                            newUser = userDirectoryService.addUser(null, eid, role, role, mockUserEmail, null, UserDirectoryService.ROLEVIEW_USER_TYPE, null);
+                            newUser = userDirectoryService.addUser(mockUserId, eid, role, role, mockUserEmail, null, UserDirectoryService.ROLEVIEW_USER_TYPE, null);
                         } else {
                             newUser = user;
                         }
                         realm.addMember(newUser.getId(), role, true, false);
                         authzGroupService.save(realm);
-                    } catch (Exception e) {
-                        log.warn("Can't activate roleview user [{}] in site [{}], {}", eid, siteReference, e);
                     } finally {
                         securityService.popAdvisor(sa);
                     }
