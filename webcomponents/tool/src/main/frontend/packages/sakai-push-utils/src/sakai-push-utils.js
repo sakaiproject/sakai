@@ -306,8 +306,9 @@ export const subscribeIfPermitted = reg => {
 
 const serviceWorkerMessageListener = e => {
 
-  // When the worker's EventSource receives an event it will message us (the client). This
-  // code looks up the matching callback and calls it.
+  // The worker forwards pushes to every client, including tabs for other accounts.
+  const userId = getUserId();
+  if (!userId || e.data?.to !== userId) return;
 
   const notificationsCallbacks = pushCallbacks.get("notifications");
   notificationsCallbacks?.forEach(cb => cb(e.data));

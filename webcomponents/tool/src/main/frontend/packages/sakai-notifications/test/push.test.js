@@ -12,6 +12,7 @@ describe("Notification push registration", () => {
 
   it("keeps live updates and offers retry when registration is unconfirmed and storage is blocked", async () => {
 
+    sinon.define(window, "portal", { user: { id: "current-user" } });
     const subscription = {
       endpoint: "https://example.org/push",
       toJSON: () => ({ keys: { auth: "auth", p256dh: "key" } }),
@@ -33,7 +34,7 @@ describe("Notification push registration", () => {
     });
     for (const method of [ "getItem", "setItem" ]) {
       sinon.stub(Storage.prototype, method).callThrough()
-        .withArgs(sinon.match(/^sakai-push-/)).throws(new DOMException("Blocked", "SecurityError"));
+        .withArgs(sinon.match(/^sakai-push-/).or(sinon.match("last-sakai-user"))).throws(new DOMException("Blocked", "SecurityError"));
     }
 
     fetchMock.mockGlobal()
@@ -68,7 +69,12 @@ describe("Notification push registration", () => {
 
     const reopened = await openPanel();
     await waitUntil(() => reopened.textContent.includes("Could not enable push notifications"));
-    navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: data.notifications[0] }));
+    const deliver = to => navigator.serviceWorker.dispatchEvent(
+      new MessageEvent("message", { data: { ...data.notifications[0], to } }));
+    deliver("previous-user");
+    deliver(undefined);
+    expect(reopened.notifications).to.be.empty;
+    deliver("current-user");
     expect(reopened.notifications).to.have.length(1);
 
     enable(reopened).click();
