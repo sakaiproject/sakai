@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.util.Set;
 import java.util.function.Predicate;
+import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService.StatisticsAccess;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramScoresBean;
 
 /** Site permission requirements for Samigo views, independent of the servlet mapping. */
@@ -131,7 +132,11 @@ public final class SamigoJsfViewAccess {
             return false;
         }
         HttpSession session = request.getSession(false);
-        return session != null && session.getAttribute("histogramScores") instanceof HistogramScoresBean report
-            && report.isStudentReportFor(siteId);
+        if (session == null || !(session.getAttribute("histogramScores") instanceof HistogramScoresBean report)) {
+            return false;
+        }
+        StatisticsAccess access = report.studentReportAccess(siteId);
+        request.setAttribute("showStatisticsAnswers", access == StatisticsAccess.ANSWERS);
+        return access != StatisticsAccess.NONE;
     }
 }

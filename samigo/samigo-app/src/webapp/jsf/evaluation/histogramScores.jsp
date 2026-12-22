@@ -423,7 +423,7 @@ $Id$
 
               <h:dataTable columnClasses="stats-answers,stats-correctness"
                 styleClass="table panel-body stats-bod stats-bar" value="#{item.histogramBars}" var="bar"
-                rendered="#{item.displaysAnswerStatsWithCorrectnessColumn}">
+                rendered="#{item.displaysAnswerStatsWithCorrectnessColumn and (histogramScores.hasNav ne 'false' or requestScope.showStatisticsAnswers)}">
                 <!-- MULTIPLE_CHOICE (1) -->
                 <!-- MULTIPLE_CORRECT (2) -->
                 <!-- TRUE_FALSE (4) -->
@@ -471,7 +471,7 @@ $Id$
 
               <h:dataTable columnClasses="stats-answers" styleClass="table panel-body stats-bod stats-bar"
                 value="#{item.histogramBars}" var="bar"
-                rendered="#{item.displaysFillInBlankStats}">
+                rendered="#{item.displaysFillInBlankStats and (histogramScores.hasNav ne 'false' or requestScope.showStatisticsAnswers)}">
                 <!-- FILL_IN_BLANK (8) -->
                 <h:column>
                   <f:facet name="header">
@@ -507,7 +507,7 @@ $Id$
 
               <h:dataTable columnClasses="stats-answers" styleClass="table panel-body stats-bod stats-bar"
                 value="#{item.histogramBars}" var="bar"
-                rendered="#{item.displaysAnswerStatsWithoutCorrectnessColumn}">
+                rendered="#{item.displaysAnswerStatsWithoutCorrectnessColumn and (histogramScores.hasNav ne 'false' or requestScope.showStatisticsAnswers)}">
                 <!-- MATCHING (9) -->
                 <!-- FILL_IN_NUMERIC (11) -->
                 <!-- EXTENDED_MATCHING_ITEMS (14) -->

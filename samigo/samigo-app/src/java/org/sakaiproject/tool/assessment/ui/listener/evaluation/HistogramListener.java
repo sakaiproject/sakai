@@ -75,6 +75,7 @@ import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.sakaiproject.tool.assessment.services.GradingService;
 import org.sakaiproject.tool.assessment.services.PublishedItemService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService.StatisticsAccess;
 import org.sakaiproject.tool.assessment.services.assessment.StatisticsService;
 import org.sakaiproject.tool.assessment.services.assessment.StatisticsService.SubmissionOutcome;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
@@ -210,7 +211,8 @@ public class HistogramListener extends SpringBeanAutowiringSupport
         DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
         PublishedAssessmentService pubService = new PublishedAssessmentService();
         PublishedAssessmentFacade pub = pubService.getPublishedAssessment(publishedId, false);
-        if (review != null && (!review.isStatisticsAvailable() || !pubService.isStatisticsReleased(pub))) {
+        if (review != null && (!review.isStatisticsAvailable()
+            || pubService.getStatisticsAccess(pub.getPublishedAssessmentId(), AgentFacade.getAgentString()) == StatisticsAccess.NONE)) {
             delivery.setOutcome("reviewAssessmentError");
             return true;
         }

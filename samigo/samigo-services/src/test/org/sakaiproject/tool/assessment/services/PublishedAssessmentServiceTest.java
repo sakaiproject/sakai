@@ -54,6 +54,7 @@ import org.sakaiproject.tool.assessment.data.ifc.shared.TypeIfc;
 import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.sakaiproject.tool.assessment.integration.helper.ifc.GradebookServiceHelper;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService.StatisticsAccess;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService.TotalScoreCancellationException;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
@@ -134,13 +135,40 @@ public class PublishedAssessmentServiceTest extends AbstractTransactionalJUnit4S
         access.setFeedbackDate(Date.from(now.minusSeconds(3600)));
         access.setFeedbackEndDate(Date.from(now.plusSeconds(3600)));
         Long id = assessment.getPublishedAssessmentId();
-        assertTrue(service.isStatisticsReleased(id));
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
         access.setFeedbackEndDate(Date.from(now.minusSeconds(60)));
-        assertFalse(service.isStatisticsReleased(id));
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
         access.setFeedbackEndDate(null);
-        assertTrue(service.isStatisticsReleased(id));
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
+        feedback.setShowCorrectResponse(true);
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
+        feedback.setShowCorrection(true);
+        assertEquals(StatisticsAccess.ANSWERS, service.getStatisticsAccess(id, "student"));
         feedback.setShowStatistics(false);
-        assertFalse(service.isStatisticsReleased(id));
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
+    }
+
+    @Test
+    public void statisticsRecheckTheStudentsSubmissionAndScore() {
+        Long id = assessment.getPublishedAssessmentId();
+        AssessmentFeedbackIfc feedback = data().getAssessmentFeedback();
+        feedback.setFeedbackDelivery(AssessmentFeedbackIfc.FEEDBACK_BY_DATE);
+        feedback.setFeedbackComponentOption(AssessmentFeedbackIfc.SELECT_COMPONENTS);
+        feedback.setShowStatistics(true);
+        AssessmentAccessControlIfc access = data().getAssessmentAccessControl();
+        access.setFeedbackDate(Date.from(Instant.now().minusSeconds(3600)));
+        access.setFeedbackScoreThreshold(100D);
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "other"));
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
+
+        AssessmentGradingData grade = new GradingService().getHighestSubmittedAssessmentGrading(id.toString(), "student");
+        grade.setFinalScore(3D);
+        sessionFactory.getCurrentSession().flush();
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
+        feedback.setFeedbackDelivery(AssessmentFeedbackIfc.FEEDBACK_ON_SUBMISSION);
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
+        persistenceService.getAssessmentGradingFacadeQueries().removeAssessmentGradingData(grade);
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
     }
 
     @Test

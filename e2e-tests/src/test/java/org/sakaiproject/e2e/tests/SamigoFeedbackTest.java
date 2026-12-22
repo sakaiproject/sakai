@@ -16,6 +16,7 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -111,6 +112,17 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             assertThat(report.locator("h1")).containsText(title);
             assertThat(report.locator("[id$=':histogramScoresMenuLink']")).hasCount(0);
             assertThat(report.locator("button[name='Export Button']")).hasCount(0);
+            assertThat(report.locator(".stats-correctness").first()).isVisible();
+            assertThat(report.locator(".progress-bar.bg-success")).not().hasCount(0);
+            report.locator("input[value='Return']").click();
+            assertThat(reviewRow(student.page, title)).isVisible();
+
+            changeFeedback(title, ON_SUBMISSION, STATISTICS);
+            student.list();
+            statisticsLink(student.page).click();
+            assertThat(report).containsText(TF_TEXT);
+            assertThat(report).containsText("Answered Correctly");
+            assertThat(report.locator(".stats-correctness, .answer-bar-label, .progress-bar.bg-success, .progress-bar.bg-danger")).hasCount(0);
             report.locator("input[value='Return']").click();
             assertThat(reviewRow(student.page, title)).isVisible();
         }
@@ -265,6 +277,18 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             low.list();
             assertThat(feedbackLink(low.page)).hasCount(1);
             assertThat(reviewRow(low.page, title).locator("td").nth(2)).hasText("0 (Highest)");
+
+            statisticsLink(low.page).click();
+            Locator report = low.page.locator("form#histogram");
+            assertThat(report.locator("h1")).containsText(title);
+
+            // A correction to 10/20 closes access even while the date window and report remain open.
+            samigo.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
+            Locator row = page.locator("tr").filter(new Locator.FilterOptions().setHasText(low.user.username())).first();
+            row.locator("input[id$=':adjustTotal']").fill("10");
+            sakai.submitForm(() -> samigo.clickSubmit("Update"));
+            assertEquals(403, low.page.waitForResponse(response -> response.request().isNavigationRequest()
+                && "POST".equals(response.request().method()), () -> report.locator("input[value='Return']").click()).status());
 
             // Exactly at the threshold is not below it.
             half.list();
