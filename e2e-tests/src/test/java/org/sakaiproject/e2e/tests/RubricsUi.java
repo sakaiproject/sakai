@@ -129,9 +129,10 @@ final class RubricsUi {
                 rubric = json(api("GET", path, null, null));
             }
             for (; ratings > points[c].length; ratings--) {
-                JsonArray current = rubric.getAsJsonArray("criteria").get(c).getAsJsonObject().getAsJsonArray("ratings");
-                api("DELETE", criterionPath + "/" + current.get(ratings - 1).getAsJsonObject().get("id").getAsString(),
-                    null, rubric.get("version").getAsString());
+                // A rating is removed by its own version, not the rubric's.
+                JsonObject rating = rubric.getAsJsonArray("criteria").get(c).getAsJsonObject().getAsJsonArray("ratings")
+                    .get(ratings - 1).getAsJsonObject();
+                api("DELETE", criterionPath + "/" + rating.get("id").getAsString(), null, rating.get("version").getAsString());
                 rubric = json(api("GET", path, null, null));
             }
         }
@@ -144,6 +145,18 @@ final class RubricsUi {
             }
         }
         return json(api("PATCH", path, patch.toString(), rubric.get("version").getAsString()));
+    }
+
+    /** Like {@link #createRubricWithCriteria}, then weighted, with a weight in percent for each criterion. */
+    JsonObject createWeightedRubric(String siteUrl, String title, double[] weights, double[]... points) {
+        JsonObject rubric = createRubricWithCriteria(siteUrl, title, points);
+        JsonArray patch = new JsonArray();
+        patch.add(replace("/weighted", true));
+        for (int c = 0; c < weights.length; c++) {
+            patch.add(replace("/criteria/" + c + "/weight", weights[c]));
+        }
+        return json(api("PATCH", rubricsPath(siteUrl) + "/" + rubric.get("id").getAsString(), patch.toString(),
+            rubric.get("version").getAsString()));
     }
 
     private static JsonObject replace(String path, Object value) {

@@ -17,6 +17,10 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.sakaiproject.e2e.tests.RubricAssociationUi.assertAssociated;
+import static org.sakaiproject.e2e.tests.RubricAssociationUi.assertNotAssociated;
+import static org.sakaiproject.e2e.tests.RubricAssociationUi.assertOffered;
+import static org.sakaiproject.e2e.tests.RubricAssociationUi.choose;
 
 import com.microsoft.playwright.Dialog;
 import com.microsoft.playwright.FrameLocator;
@@ -53,6 +57,7 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
     };
 
     private AssignmentsUi assignments;
+    private RubricAssociationUi form;
     private RubricsUi rubrics;
     private RubricsToolUi rubricsTool;
     private GradebookUi gradebook;
@@ -65,6 +70,7 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
     @BeforeEach
     void openCourse() {
         assignments = new AssignmentsUi(page, sakai);
+        form = new RubricAssociationUi(page, assignments);
         rubrics = new RubricsUi(page);
         rubricsTool = new RubricsToolUi(page, sakai);
         gradebook = new GradebookUi(page, sakai);
@@ -88,7 +94,7 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
             assertThat(page.locator("#site_rubrics sakai-rubric")).hasCount(0);
             String assignment1 = "Assignment 1 " + sakai.randomId();
             assignments.open(siteUrl);
-            Locator association = openForm();
+            Locator association = form.openForm();
             assignments.title(assignment1);
             assignments.instructions("<p>Instructions for " + assignment1 + ".</p>");
             assignments.maxPoints("50");
@@ -100,7 +106,7 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
             rubricsTool.open(siteUrl);
             toggleDraft(rubricsTool.rubric(alfa));
             assertThat(rubricsTool.rubric(alfa).locator("span.highlight.bold")).hasText("Draft");
-            association = editAssignment(assignment1);
+            association = form.edit(siteUrl, assignment1);
             assertThat(association.locator("input[name='rbcs-associate']")).hasCount(0);
             assignments.post();
             assertThat(listButton(assignment1)).hasCount(0);
@@ -109,7 +115,7 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
             rubricsTool.open(siteUrl);
             toggleDraft(rubricsTool.rubric(alfa));
             assertThat(rubricsTool.rubric(alfa).locator("span.highlight.bold")).hasCount(0);
-            association = editAssignment(assignment1);
+            association = form.edit(siteUrl, assignment1);
             assertNotAssociated(association);
             association.locator("#do-associate-radio").check();
             assertAssociated(association, alfa, "50");
@@ -170,7 +176,7 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
             copyRubric(alfa, bravo);
             rubrics.editRubric(siteUrl, bravo, "/draft", true);
             assignments.open(siteUrl);
-            association = openForm();
+            association = form.openForm();
             assignments.maxPoints("50");
             association.locator("#do-associate-radio").check();
             assertOffered(association, alfa);
@@ -179,7 +185,7 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
             // 2.06 - 2.08
             rubrics.editRubric(siteUrl, bravo, "/draft", false);
             String assignment2 = "Assignment 2 " + sakai.randomId();
-            association = openForm();
+            association = form.openForm();
             assignments.title(assignment2);
             assignments.instructions("<p>Instructions for " + assignment2 + ".</p>");
             association = attach(AssignmentsUi.textFile("brief.txt", "Read me first."));
@@ -213,8 +219,8 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
             // 3.01 - 3.04: adjusted scores for one, the rubric hidden from students for the other.
             String assignment3 = "Assignment 3 " + sakai.randomId();
             String assignment4 = "Assignment 4 " + sakai.randomId();
-            createWithRubric(assignment3, bravo, true, false);
-            createWithRubric(assignment4, alfa, false, true);
+            form.create(siteUrl, assignment3, "50", bravo, true, false);
+            form.create(siteUrl, assignment4, "50", alfa, false, true);
             assertThat(listButton(assignment3)).isVisible();
             assertThat(listButton(assignment4)).isVisible();
 
@@ -242,18 +248,18 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
 
             // 4.01 - 4.04
             sakai.login(INSTRUCTOR);
-            association = editAssignment(assignment1);
+            association = form.edit(siteUrl, assignment1);
             choose(association, bravo);
             assignments.post();
             assertPreview(listButton(assignment1), bravo);
 
             // 4.05
-            association = editAssignment(assignment2);
+            association = form.edit(siteUrl, assignment2);
             association.locator("input[name='rbcs-config-hideStudentPreview']").check();
             assignments.post();
 
             // 4.06 - 4.09: dropping adjusted scores asks first.
-            association = editAssignment(assignment3);
+            association = form.edit(siteUrl, assignment3);
             Locator adjust = association.locator("input[name='rbcs-config-fineTunePoints']");
             assertThat(adjust).isChecked();
             List<String> warnings = new ArrayList<>();
@@ -270,7 +276,7 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
             assertThat(listButton(assignment3)).hasCount(0);
 
             // 4.10
-            association = editAssignment(assignment4);
+            association = form.edit(siteUrl, assignment4);
             association.locator("input[name='rbcs-config-hideStudentPreview']").uncheck();
             assignments.post();
 
@@ -300,7 +306,7 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
         String alpha = alfa.replace("Alfa", "Alpha");
         try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "rba-edit", "Student")) {
             rubrics.createRubricWithCriteria(siteUrl, alfa, ALFA);
-            createWithRubric(assignment4, alfa, false, false);
+            form.create(siteUrl, assignment4, "50", alfa, false, false);
 
             // 5.01: linking doesn't lock it.
             rubricsTool.open(siteUrl);
@@ -368,8 +374,8 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
         try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "rba-lock", "Student")) {
             rubrics.createRubricWithCriteria(siteUrl, alfa, ALFA);
             rubrics.createRubricWithCriteria(siteUrl, bravo, ALFA);
-            createWithRubric(assignment1, bravo, false, false);
-            createWithRubric(assignment4, alfa, false, false);
+            form.create(siteUrl, assignment1, "50", bravo, false, false);
+            form.create(siteUrl, assignment4, "50", alfa, false, false);
 
             // 6.01
             rubricsTool.open(siteUrl);
@@ -512,41 +518,10 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
 
     // ---- Assignment form --------------------------------------------------------------------
 
-    /**
-     * Opens the Add form with points and returns its rubric options, once they have asked for the site's rubrics.
-     * Without rubrics to offer, the options show nothing at all.
-     */
-    private Locator openForm() {
-        page.waitForResponse(response -> response.url().contains("/rubrics?withshared=true"), assignments::add);
-        return page.locator("sakai-rubric-association");
-    }
-
-    /** Opens the form of an assignment of the list and returns its rubric options, once they have loaded. */
-    private Locator editAssignment(String title) {
-        assignments.open(siteUrl);
-        page.waitForResponse(response -> response.url().contains("/rubrics?withshared=true"),
-                () -> assignments.assignmentAction(title, "Edit"));
-        return page.locator("sakai-rubric-association");
-    }
-
-    /** Adds and posts an assignment of 50 points graded with a rubric, with its options. */
-    private void createWithRubric(String title, String rubric, boolean adjust, boolean hide) {
-        assignments.open(siteUrl);
-        Locator association = openForm();
-        assignments.title(title);
-        assignments.instructions("<p>Instructions for " + title + ".</p>");
-        assignments.maxPoints("50");
-        association.locator("#do-associate-radio").check();
-        choose(association, rubric);
-        association.locator("input[name='rbcs-config-fineTunePoints']").setChecked(adjust);
-        association.locator("input[name='rbcs-config-hideStudentPreview']").setChecked(hide);
-        assignments.post();
-    }
-
     /** Adds and posts an assignment of 50 points with a submission type, by its value, graded with a rubric. */
     private void createWithRubric(String title, String rubric, String submissionType) {
         assignments.open(siteUrl);
-        Locator association = openForm();
+        Locator association = form.openForm();
         assignments.title(title);
         assignments.instructions("<p>Instructions for " + title + ".</p>");
         page.locator("#subType").selectOption(submissionType);
@@ -593,46 +568,8 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
         page.locator("input[type='button'][name='attach']").first().click();
         page.locator("input#upload").setInputFiles(file);
         assertThat(page.locator("body")).containsText(file.name);
-        page.waitForResponse(response -> response.url().contains("/rubrics?withshared=true"),
-                () -> sakai.submitForm(() -> page.locator("#attachButton, input[type='button'][value='Continue']").first().click()));
-        return page.locator("sakai-rubric-association");
-    }
-
-    /** Checks that no rubric is used: the rubric list, its preview and options wait for the rubric to be chosen. */
-    private static void assertNotAssociated(Locator association) {
-        assertThat(association.locator("#dont-associate-radio")).isChecked();
-        assertThat(association.locator("#do-associate-radio")).not().isChecked();
-        assertThat(association.locator("select[name='rbcs-rubricslist']")).isDisabled();
-        assertThat(association.locator(".rubrics-selections button")).isDisabled();
-        assertThat(association.locator("input[name='rbcs-config-fineTunePoints']")).isDisabled();
-        assertThat(association.locator("input[name='rbcs-config-hideStudentPreview']")).isDisabled();
-    }
-
-    /** Checks the rubric chosen, with its points, and that its preview and options can be used. */
-    private static void assertAssociated(Locator association, String title, String points) {
-        Locator list = association.locator("select[name='rbcs-rubricslist']");
-        assertThat(list).isEnabled();
-        assertThat(list.locator("option:checked")).hasText(Pattern.compile("^\\s*" + AssignmentsUi.literal(title)
-                + "\\s*\\(" + points + " Points\\)\\s*$"));
-        assertThat(association.locator(".rubrics-selections button")).isEnabled();
-        assertThat(association.locator("input[name='rbcs-config-fineTunePoints']")).isEnabled();
-        assertThat(association.locator("input[name='rbcs-config-hideStudentPreview']")).isEnabled();
-    }
-
-    /** Checks the titles of the rubrics offered, in any order. */
-    private static void assertOffered(Locator association, String... titles) {
-        Locator options = association.locator("select[name='rbcs-rubricslist'] option");
-        assertThat(options).hasCount(titles.length);
-        List<String> offered = options.allTextContents().stream()
-                .map(option -> option.replaceFirst("\\s*\\([^)]*\\)\\s*$", "").trim()).sorted().toList();
-        assertEquals(java.util.Arrays.stream(titles).sorted().toList(), offered);
-    }
-
-    /** Chooses a rubric of the list. */
-    private static void choose(Locator association, String title) {
-        Locator list = association.locator("select[name='rbcs-rubricslist']");
-        list.selectOption(list.locator("option").filter(new Locator.FilterOptions().setHasText(title)).first()
-                .getAttribute("value"));
+        return form.loaded(() -> sakai.submitForm(
+                () -> page.locator("#attachButton, input[type='button'][value='Continue']").first().click()));
     }
 
     // ---- Rubrics ----------------------------------------------------------------------------
