@@ -145,7 +145,7 @@ export class RubricsElement extends SakaiElement {
       return 0;
     }
     const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
-    const numeric = parseFloat(String(value).trim().replace(decimalSeparator, "."));
+    const numeric = parseFloat(String(value).trim().replace(decimalSeparator, ".").replace(",", "."));
     return Number.isNaN(numeric) ? 0 : numeric;
   }
 

@@ -149,6 +149,41 @@ describe("sakai-rubric-criteria tests", () => {
     });
   }
 
+  for (const { action, draft, publish } of [
+    { action: "saving a draft", draft: true },
+    { action: "saving published weights", draft: false },
+    { action: "publishing after the input debounce", draft: true, publish: true },
+  ]) {
+    it (`preserves decimal commas in en-US when ${action}`, async () => {
+      const rubric = structuredClone(data.rubric4);
+      rubric.version = 0;
+      rubric.draft = draft;
+      rubric.weighted = true;
+      rubric.criteria.forEach(criterion => criterion.weight = 50);
+      const el = await fixture(html`
+        <sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>
+      `);
+      await waitUntil(() => el.renderRoot.querySelector(".rubric-toggle"));
+      el.renderRoot.querySelector(".rubric-toggle").click();
+      await waitUntil(() => el.renderRoot.querySelector(".save-weights"));
+
+      const criteria = el.renderRoot.querySelector("sakai-rubric-criteria");
+      criteria.locale = "en-US";
+      criteria.renderRoot.querySelectorAll("input[data-criterion-id]").forEach((input, index) => {
+        input.value = [ "60,125", "39,875" ][index];
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      if (publish) {
+        await waitUntil(() => rubric.criteria.every(criterion => criterion.weight !== 50));
+        expect(rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 60.125, 39.875 ]);
+      }
+      el.renderRoot.querySelector(publish ? "button.draft" : ".save-weights").click();
+      await waitUntil(() => rubric.version === 1);
+      const patch = JSON.parse(fetchMock.callHistory.lastCall("saveRubric").options.body);
+      expect(patch.filter(op => op.path.endsWith("/weight")).map(op => op.value)).to.deep.equal([ 60.125, 39.875 ]);
+    });
+  }
+
   it ("keeps normalized weights when saving before the input debounce fires", async () => {
 
     // Keep the response pending past the 500 ms input debounce.
