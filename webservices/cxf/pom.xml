@@ -160,7 +160,6 @@
         <dependency>
             <groupId>org.json</groupId>
             <artifactId>json</artifactId>
-            <version>${sakai.org.json.version}</version>
         </dependency>
         <dependency>
             <groupId>com.opencsv</groupId>
