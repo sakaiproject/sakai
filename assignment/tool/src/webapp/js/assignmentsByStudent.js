@@ -15,6 +15,11 @@ window.assignments.byStudent.datatablesConfig = {
   stateSave: true,
   columnDefs: [
     {
+      // RowGroup needs each student's rows together when sorting by status.
+      targets: 3,
+      orderData: [0, 3],
+    },
+    {
       orderable: false,
       targets: "no-sort",
     },

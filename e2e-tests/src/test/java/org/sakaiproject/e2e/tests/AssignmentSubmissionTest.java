@@ -179,6 +179,45 @@ class AssignmentSubmissionTest extends SakaiUiTestBase {
         }
     }
 
+    @Test
+    void sortingByStatusKeepsAssignmentsGroupedByStudent() {
+        String id = sakai.randomId();
+        String title = "Submitted " + id;
+        String surname = "Grouping" + id;
+        try (SakaiHelper.TestUser first = assignments.newMember(siteUrl, "asn-first", "Student", "Ada", surname);
+             SakaiHelper.TestUser second = assignments.newMember(siteUrl, "asn-second", "Student", "Ben", surname)) {
+            assignments.open(siteUrl);
+            assignments.createAssignment(title, "Inline only");
+            assignments.createAssignment("Unsubmitted " + id, "Inline only");
+
+            sakai.login(first.username());
+            assignments.open(siteUrl);
+            assignments.openAssignment(title);
+            assignments.submissionText("<p>My answer</p>");
+            assignments.proceedAndSubmit();
+
+            sakai.login("instructor1");
+            assignments.open(siteUrl);
+            assignments.menu("Assignments by Student");
+            page.locator("#assignmentsByStudent_wrapper .dt-length select").selectOption("50");
+            page.locator("main#content input[type='search']").fill(surname);
+            Locator students = page.locator("#assignmentsByStudent .dtrg-group a");
+            assertThat(students).hasCount(2);
+            Locator status = page.locator("#assignmentsByStudent th#status");
+            status.click();
+            students.nth(1).click();
+            assertThat(students.first()).containsText(first.username());
+            assertThat(students.nth(1)).containsText(second.username());
+            students.first().click();
+            assertThat(page.locator("#assignmentsByStudent td[headers='status']")).containsText(new String[] { "Submitted" });
+            assertThat(students).hasCount(2);
+
+            status.click();
+            assertThat(students).hasCount(2);
+            assertThat(students.first()).containsText(second.username());
+        }
+    }
+
     /** Basic Functional Testing 3.22-3.26: an instructor submits on behalf of a student from Assignments by Student. */
     @Test
     void instructorSubmitsOnBehalfOfAStudent() {
