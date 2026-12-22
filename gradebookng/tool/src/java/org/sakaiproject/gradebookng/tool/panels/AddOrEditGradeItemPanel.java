@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.wicket.Component;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.markup.html.basic.Label;
@@ -244,14 +245,17 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 			boolean success = true;
 
 			try {
+				Map<String, String> rubricParams = getRubricParameters("");
 				if (AddOrEditGradeItemPanel.this.mode == UiMode.EDIT) {
 					assignmentId = assignment.getId();
+					if (NumberUtils.toLong(rubricParams.get(RubricsConstants.RBCS_LIST)) > 0) {
+						businessService.checkGradebookRubricAttachment(assignmentId);
+					}
 					AddOrEditGradeItemPanel.this.businessService.updateAssignment(currentGradebookUid, currentSiteId, assignment);
 				} 
 				else {
 					assignmentId = AddOrEditGradeItemPanel.this.businessService.addAssignment(currentGradebookUid, currentSiteId, assignment);
 				}
-				Map<String, String> rubricParams = getRubricParameters("");
 				if (!rubricParams.isEmpty()) {
 					rubricsService.saveRubricAssociation(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, assignmentId.toString(), rubricParams);
 				}
