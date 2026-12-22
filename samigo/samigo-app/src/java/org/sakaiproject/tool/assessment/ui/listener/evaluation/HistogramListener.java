@@ -219,14 +219,7 @@ public class HistogramListener extends SpringBeanAutowiringSupport
             delivery.setOutcome("reviewAssessmentError");
             return true;
         }
-        String actionString = review != null ? "reviewAssessment" : ContextUtil.lookupParam("actionString");
-        // See if this can fix SAK-16437
-        if (actionString != null && !actionString.equals("reviewAssessment")){
-        	// Shouldn't come to here. The action should either be null or reviewAssessment.
-        	// If we can confirm this is where causes SAK-16437, ask UX for a new screen with warning message.  
-        	log.error("SAK-16437 happens!! publishedId = " + publishedId + ", agentId = " + AgentFacade.getAgentString());
-        }
-        
+        String actionString = review == null ? null : "reviewAssessment";
         String assessmentName = "";
 
 		  String which = histogramScores.getAllSubmissions();
@@ -295,7 +288,7 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 		  //int percent27 = ((numSubmissions*10*27/100)+5)/10; // rounded
 		  int percent27 = numSubmissions*27/100; // rounded down
 		  if (percent27 == 0) percent27 = 1;
-			if (actionString != null && actionString.equals("reviewAssessment")){
+			if (review != null) {
 				   if (AssessmentIfc.RETRACT_FOR_EDIT_STATUS.equals(pub.getStatus())) {
 				   // Bug 1547: If this is during review and the assessment is retracted for edit now, 
 				   // set the outcome to isRetractedForEdit2 error page.

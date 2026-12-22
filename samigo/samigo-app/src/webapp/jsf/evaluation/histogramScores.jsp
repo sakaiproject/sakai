@@ -421,9 +421,10 @@ $Id$
                   <h:outputText value="#{item.questionText}" escape="false" /></strong>
               </div>
 
+              <h:panelGroup rendered="#{histogramScores.hasNav ne 'false' or requestScope.showStatisticsAnswers}">
               <h:dataTable columnClasses="stats-answers,stats-correctness"
                 styleClass="table panel-body stats-bod stats-bar" value="#{item.histogramBars}" var="bar"
-                rendered="#{item.displaysAnswerStatsWithCorrectnessColumn and (histogramScores.hasNav ne 'false' or requestScope.showStatisticsAnswers)}">
+                rendered="#{item.displaysAnswerStatsWithCorrectnessColumn}">
                 <!-- MULTIPLE_CHOICE (1) -->
                 <!-- MULTIPLE_CORRECT (2) -->
                 <!-- TRUE_FALSE (4) -->
@@ -471,7 +472,7 @@ $Id$
 
               <h:dataTable columnClasses="stats-answers" styleClass="table panel-body stats-bod stats-bar"
                 value="#{item.histogramBars}" var="bar"
-                rendered="#{item.displaysFillInBlankStats and (histogramScores.hasNav ne 'false' or requestScope.showStatisticsAnswers)}">
+                rendered="#{item.displaysFillInBlankStats}">
                 <!-- FILL_IN_BLANK (8) -->
                 <h:column>
                   <f:facet name="header">
@@ -507,7 +508,7 @@ $Id$
 
               <h:dataTable columnClasses="stats-answers" styleClass="table panel-body stats-bod stats-bar"
                 value="#{item.histogramBars}" var="bar"
-                rendered="#{item.displaysAnswerStatsWithoutCorrectnessColumn and (histogramScores.hasNav ne 'false' or requestScope.showStatisticsAnswers)}">
+                rendered="#{item.displaysAnswerStatsWithoutCorrectnessColumn}">
                 <!-- MATCHING (9) -->
                 <!-- FILL_IN_NUMERIC (11) -->
                 <!-- EXTENDED_MATCHING_ITEMS (14) -->
@@ -543,6 +544,7 @@ $Id$
                   </h:panelGroup>
                 </h:column>
               </h:dataTable>
+              </h:panelGroup>
 
               <h:dataTable columnClasses="stats-answers" styleClass="table panel-body stats-bod stats-bar"
                 value="#{item.histogramBars}" var="bar"
