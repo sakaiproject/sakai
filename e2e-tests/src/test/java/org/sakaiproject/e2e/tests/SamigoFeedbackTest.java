@@ -64,8 +64,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     /** Every feedback component, by its checkbox id on the settings of a draft. */
     private static final List<String> DRAFT_COMPONENTS = List.of("1", "3", "9", "2", "4", "6", "7", "5", "8");
 
-    private static String siteUrl;
-    private static String toolUrl;
+    private static SamigoUi.Course course;
 
     private SamigoUi samigo;
     private TestUser instructor;
@@ -73,14 +72,11 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     @BeforeEach
     void openCourse() {
         samigo = new SamigoUi(page, sakai);
-        if (toolUrl == null) {
-            sakai.login(COURSE_OWNER);
-            String courseUrl = sakai.createFreshCourse(COURSE_OWNER, List.of(SamigoUi.TOOL_ID));
-            toolUrl = samigo.toolUrl(courseUrl);
-            siteUrl = courseUrl;
+        if (course == null) {
+            course = samigo.createCourse(COURSE_OWNER);
         }
-        instructor = samigo.newMember(siteUrl, "samigo-feedback", "Instructor");
-        sakai.login(instructor.username());
+        instructor = samigo.newMember(course.siteUrl(), "samigo-feedback", "Instructor");
+        sakai.login(instructor.username(), course.toolUrl());
     }
 
     @AfterEach
@@ -96,6 +92,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         publish(title, ON_SUBMISSION, false);
         try (SamigoStudent student = newStudent()) {
             takeQuiz(student, title, false, true);
+            student.list();
             Locator row = reviewRow(student.page, title);
             assertThat(row).containsText("10 (Highest)");
             assertThat(feedbackLink(student.page)).hasCount(0);
@@ -203,6 +200,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
 
         try (SamigoStudent student = newStudent()) {
             takeQuiz(student, title, false, true);
+            student.list();
             assertThat(reviewRow(student.page, title)).isVisible();
             assertThat(feedbackLink(student.page)).hasCount(0);
             assertThat(reviewRow(student.page, title)).not().containsText("10 (Highest)");
@@ -268,7 +266,6 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         String title = quiz("Quiz Settings 5");
         publish(title, IMMEDIATE, true);
         try (SamigoStudent student = newStudent()) {
-            student.list();
             student.ui.begin(title);
             Locator showFeedback = student.page.locator("[id='takeAssessmentForm:assessmentDeliveryHeading:showFeedback']");
             showFeedback.click();
@@ -288,7 +285,6 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     /** Creates a draft with both kinds of feedback boxes and its two questions; returns its title. */
     private String quiz(String name) {
         String title = name + " " + sakai.randomId();
-        samigo.openTool(toolUrl);
         samigo.importAssessment(SamigoQuiz.feedback(title));
         samigo.editDraft(title);
         return title;
@@ -359,22 +355,20 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         row.locator("textarea").first().fill(GRADER_COMMENT);
         sakai.submitForm(() -> samigo.clickSubmit("Update"));
         assertThat(row.locator("textarea").first()).hasValue(GRADER_COMMENT);
-        samigo.openTool(toolUrl);
+        samigo.openTool(course.toolUrl());
     }
 
     // ---- Student -----------------------------------------------------------------------------
 
     private SamigoStudent newStudent() {
-        return new SamigoStudent(samigo.newMember(siteUrl, "samigo-feedback", "Student"), this::newBrowserContext, toolUrl);
+        return new SamigoStudent(samigo.newMember(course.siteUrl(), "samigo-feedback", "Student"), this::newBrowserContext, course.toolUrl(), true);
     }
 
     private void takeQuiz(SamigoStudent student, String title, boolean mcRight, boolean tfRight) {
-        student.list();
         student.ui.begin(title);
         student.ui.question(MC_TEXT).locator("input[type='radio']").nth(mcRight ? 0 : 1).check();
         student.ui.question(TF_TEXT).locator("input[type='radio']").nth(tfRight ? 0 : 1).check();
         student.ui.submitForGrading();
-        student.list();
     }
 
     private static Locator reviewRow(Page target, String title) {

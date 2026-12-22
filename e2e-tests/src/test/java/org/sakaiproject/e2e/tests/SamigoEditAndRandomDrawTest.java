@@ -40,16 +40,15 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
     /** The pool created by importing {@link #PARTS_QUIZ}: 54 questions of every type. */
     private static final String PARTS_POOL = "Parts Quiz";
 
-    private static String siteUrl;
+    private static SamigoUi.Course course;
 
     private SamigoUi samigo;
 
     @BeforeEach
     void openCourse() {
         samigo = new SamigoUi(page, sakai);
-        sakai.login(INSTRUCTOR);
-        if (siteUrl == null) {
-            siteUrl = sakai.createFreshCourse(INSTRUCTOR, List.of(SamigoUi.TOOL_ID));
+        if (course == null) {
+            course = samigo.createCourse(INSTRUCTOR);
         }
     }
 
@@ -58,7 +57,7 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
     @Test
     void pointsAndOrderUpdatedOnTheQuestionsPageReachTheStudent() {
         String title = "Edit1 " + sakai.randomId();
-        samigo.open(siteUrl);
+        sakai.login(INSTRUCTOR, course.toolUrl());
         samigo.createAssessment(title);
         trueFalse(1, "First statement", "1");
         trueFalse(1, "Second statement", "2");
@@ -77,9 +76,9 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
         assertThat(page.locator("[id='assessmentForm:parts:0:parts:0:answerptr']")).hasValue("6.0");
 
         publish(title, true);
-        try (TestUser student = samigo.newMember(siteUrl, "samigo-edit", "Student")) {
-            sakai.login(student.username());
-            begin(title);
+        try (TestUser student = samigo.newMember(course.siteUrl(), "samigo-edit", "Student")) {
+            sakai.login(student.username(), course.toolUrl());
+            samigo.begin(title);
             assertEquals(List.of("Third statement", "First statement", "Second statement"), questionTexts());
             assertEquals(List.of("6 Points", "4 Points", "5 Points"), pointLabels());
         }
@@ -88,7 +87,7 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
     @Test
     void editedQuestionKeepsItsNewPointsAndType() {
         String title = "Edit2 " + sakai.randomId();
-        samigo.open(siteUrl);
+        sakai.login(INSTRUCTOR, course.toolUrl());
         samigo.createAssessment(title);
         trueFalse(1, "Will become a multiple choice question", "1");
 
@@ -107,9 +106,9 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
         assertThat(samigo.questionSummary()).containsText("1 Existing Question - 7 total points");
 
         publish(title, true);
-        try (TestUser student = samigo.newMember(siteUrl, "samigo-edit", "Student")) {
-            sakai.login(student.username());
-            begin(title);
+        try (TestUser student = samigo.newMember(course.siteUrl(), "samigo-edit", "Student")) {
+            sakai.login(student.username(), course.toolUrl());
+            samigo.begin(title);
             assertEquals(List.of("7 Points"), pointLabels());
             Locator delivered = page.locator(".samigo-question-callout").first();
             assertThat(delivered).containsText("Which planet is the largest?");
@@ -120,21 +119,17 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
     @Test
     void submittedAssessmentWarnsBeforeEditingAndKeepsTheQuestionType() {
         String title = "Edit3 " + sakai.randomId();
-        samigo.open(siteUrl);
+        sakai.login(INSTRUCTOR, course.toolUrl());
         samigo.createAssessment(title);
         trueFalse(1, "A statement students answer before the edit", "1");
         publish(title, true);
-        try (TestUser student = samigo.newMember(siteUrl, "samigo-edit", "Student")) {
-            sakai.login(student.username());
-            begin(title);
+        try (TestUser student = samigo.newMember(course.siteUrl(), "samigo-edit", "Student")) {
+            sakai.login(student.username(), course.toolUrl());
+            samigo.begin(title);
             submit();
 
-            sakai.login(INSTRUCTOR);
-            samigo.open(siteUrl);
-            Locator row = page.locator("[id='authorIndexForm:coreAssessments'] tbody > tr")
-                .filter(new Locator.FilterOptions().setHasText(title)).first();
-            row.locator("button.dropdown-toggle").click();
-            row.locator("ul li a").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Edit\\s*$"))).click();
+            sakai.login(INSTRUCTOR, course.toolUrl());
+            samigo.assessmentAction(title, "Edit");
             assertThat(page.locator("body")).containsText("This assessment has already been published.");
             samigo.clickSubmit("Edit");
             assertThat(page.locator("[id='assessmentForm:parts']")).isVisible();
@@ -148,7 +143,7 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
     @Test
     void removingQuestionsAndPartsUpdatesTheTotals() {
         String title = "Edit4 " + sakai.randomId();
-        samigo.open(siteUrl);
+        sakai.login(INSTRUCTOR, course.toolUrl());
         samigo.createAssessment(title);
         trueFalse(1, "Statement one", "1");
         trueFalse(1, "Statement two", "2");
@@ -185,16 +180,17 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
 
     @Test
     void randomDrawPartDrawsNewQuestionsForEachSubmission() {
-        try (TestUser author = samigo.newMember(siteUrl, "samigo-draw", "Instructor")) {
+        try (TestUser author = samigo.newMember(course.siteUrl(), "samigo-draw", "Instructor")) {
             String title = randomDrawQuiz(author, "Random Draw 1", 0);
-            try (TestUser first = samigo.newMember(siteUrl, "samigo-draw", "Student");
-                 TestUser second = samigo.newMember(siteUrl, "samigo-draw", "Student")) {
-                sakai.login(first.username());
+            try (TestUser first = samigo.newMember(course.siteUrl(), "samigo-draw", "Student");
+                 TestUser second = samigo.newMember(course.siteUrl(), "samigo-draw", "Student")) {
+                sakai.login(first.username(), course.toolUrl());
                 List<String> attempt1 = drawnQuestions(title);
+                samigo.openTool(course.toolUrl());
                 List<String> attempt2 = drawnQuestions(title);
                 assertNotEquals(attempt1, attempt2);
 
-                sakai.login(second.username());
+                sakai.login(second.username(), course.toolUrl());
                 assertNotEquals(attempt1, drawnQuestions(title));
             }
         }
@@ -202,15 +198,16 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
 
     @Test
     void randomDrawOnceKeepsTheSameQuestionsForEverySubmission() {
-        try (TestUser author = samigo.newMember(siteUrl, "samigo-draw", "Instructor")) {
+        try (TestUser author = samigo.newMember(course.siteUrl(), "samigo-draw", "Instructor")) {
             String title = randomDrawQuiz(author, "Random Draw 2", 1);
-            try (TestUser first = samigo.newMember(siteUrl, "samigo-draw", "Student");
-                 TestUser second = samigo.newMember(siteUrl, "samigo-draw", "Student")) {
-                sakai.login(first.username());
+            try (TestUser first = samigo.newMember(course.siteUrl(), "samigo-draw", "Student");
+                 TestUser second = samigo.newMember(course.siteUrl(), "samigo-draw", "Student")) {
+                sakai.login(first.username(), course.toolUrl());
                 List<String> attempt1 = drawnQuestions(title);
+                samigo.openTool(course.toolUrl());
                 assertEquals(attempt1, drawnQuestions(title));
 
-                sakai.login(second.username());
+                sakai.login(second.username(), course.toolUrl());
                 assertNotEquals(attempt1, drawnQuestions(title));
             }
         }
@@ -218,11 +215,11 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
 
     @Test
     void randomDrawDeductsPointsForWrongTrueFalseAnswers() {
-        try (TestUser author = samigo.newMember(siteUrl, "samigo-draw", "Instructor");
-             TestUser student = samigo.newMember(siteUrl, "samigo-draw", "Student")) {
-            sakai.login(author.username());
+        try (TestUser author = samigo.newMember(course.siteUrl(), "samigo-draw", "Instructor");
+             TestUser student = samigo.newMember(course.siteUrl(), "samigo-draw", "Student")) {
+            sakai.login(author.username(), course.toolUrl());
             String pool = "True False Pool " + sakai.randomId();
-            samigo.openPools(siteUrl);
+            samigo.openPoolsFromLandingPage();
             samigo.addPool(pool);
             samigo.openPool(pool);
             for (String statement : List.of("The sun is a star.", "Water is wet.", "Two is even.")) {
@@ -236,14 +233,14 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
             assertThat(samigo.poolQuestions()).hasCount(3);
 
             String title = "Random Draw 3 " + sakai.randomId();
-            samigo.open(siteUrl);
+            samigo.openTool(course.toolUrl());
             samigo.createAssessment(title);
             randomDrawPart(pool, 3, 0, "5", "1");
             assertThat(samigo.questionSummary()).containsText("15 total points");
             publish(title, true);
 
-            sakai.login(student.username());
-            begin(title);
+            sakai.login(student.username(), course.toolUrl());
+            samigo.begin(title);
             assertEquals(List.of("5 Points", "5 Points", "5 Points"), pointLabels().stream()
                 .map(label -> label.replaceAll("\\..*", "")).toList());
             Locator questions = page.locator(".samigo-question-callout");
@@ -252,8 +249,7 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
             }
             submit();
 
-            sakai.login(author.username());
-            samigo.open(siteUrl);
+            sakai.login(author.username(), course.toolUrl());
             page.locator("[id='authorIndexForm:coreAssessments'] tbody > tr")
                 .filter(new Locator.FilterOptions().setHasText(title)).locator("a[id$=':authorIndexToScore1']").click();
             Locator row = page.locator("tr").filter(new Locator.FilterOptions().setHasText(student.username())).first();
@@ -309,11 +305,11 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
 
     /** Imports the Parts Quiz pool for {@code author} and builds a quiz drawing 4 of its questions. */
     private String randomDrawQuiz(TestUser author, String name, int randomization) {
-        sakai.login(author.username());
-        samigo.openPools(siteUrl);
+        sakai.login(author.username(), course.toolUrl());
+        samigo.openPoolsFromLandingPage();
         samigo.importPool(PARTS_QUIZ);
         String title = name + " " + sakai.randomId();
-        samigo.open(siteUrl);
+        samigo.openTool(course.toolUrl());
         samigo.createAssessment(title);
         randomDrawPart(PARTS_POOL, 4, randomization, "5", "0");
         assertThat(samigo.questionSummary()).containsText("20 total points");
@@ -331,11 +327,6 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Settings and Publish").setExact(true)).click();
         page.locator("[id='publishAssessmentForm:publish']").click();
         assertThat(page.locator("[id='authorIndexForm:coreAssessments']")).containsText(title);
-    }
-
-    private void begin(String title) {
-        samigo.open(siteUrl);
-        samigo.begin(title);
     }
 
     private void submit() {
@@ -358,7 +349,7 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
 
     /** Takes and submits the quiz, returning the questions it was given. */
     private List<String> drawnQuestions(String title) {
-        begin(title);
+        samigo.begin(title);
         List<String> questions = questionTexts();
         assertEquals(4, questions.size());
         assertEquals(List.of("5 Points", "5 Points", "5 Points", "5 Points"), pointLabels().stream()

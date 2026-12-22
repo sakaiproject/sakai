@@ -42,7 +42,7 @@ class SamigoAccessTest extends SakaiUiTestBase {
     private static final String COURSE_OWNER = "instructor1";
     private static final String DESCRIPTION = "Read every question before answering.";
 
-    private static String siteUrl;
+    private static SamigoUi.Course course;
 
     private SamigoUi samigo;
     private TestUser instructor;
@@ -50,13 +50,11 @@ class SamigoAccessTest extends SakaiUiTestBase {
     @BeforeEach
     void openCourse() {
         samigo = new SamigoUi(page, sakai);
-        if (siteUrl == null) {
-            sakai.login(COURSE_OWNER);
-            siteUrl = sakai.createFreshCourse(COURSE_OWNER, List.of(SamigoUi.TOOL_ID));
+        if (course == null) {
+            course = samigo.createCourse(COURSE_OWNER);
         }
-        // These tests switch accounts many times, so the instructor stays out of the course roster too.
-        instructor = samigo.newMember(siteUrl, "samigo-access", "Instructor");
-        sakai.login(instructor.username());
+        instructor = samigo.newMember(course.siteUrl(), "samigo-access", "Instructor");
+        sakai.login(instructor.username(), course.toolUrl());
     }
 
     @AfterEach
@@ -132,8 +130,8 @@ class SamigoAccessTest extends SakaiUiTestBase {
     void quizForOneGroupIsOnlyAvailableToItsMembers() {
         try (TestUser member = newStudent(); TestUser other = newStudent()) {
             String group = "Group " + sakai.randomId();
-            sakai.addGroup(siteUrl, group, member.username());
-            sakai.addGroup(siteUrl, "Other " + sakai.randomId(), other.username());
+            sakai.addGroup(course.siteUrl(), group, member.username());
+            sakai.addGroup(course.siteUrl(), "Other " + sakai.randomId(), other.username());
             String title = quiz("Quiz G1", 2);
             samigo.openSettings();
             samigo.singlePage();
@@ -224,7 +222,7 @@ class SamigoAccessTest extends SakaiUiTestBase {
             assertThat(samigo.question(statement(1)).locator("input[type='radio']").first()).isChecked();
             answer(2, true);
             samigo.submitForGrading();
-            samigo.open(siteUrl);
+            samigo.openTool(course.toolUrl());
             assertThat(samigo.takeLink(title)).hasCount(1);
             take(title, false, true);
             assertThat(samigo.takeLink(title)).hasCount(0);
@@ -282,7 +280,6 @@ class SamigoAccessTest extends SakaiUiTestBase {
     /** Creates a draft with {@code count} true false questions; returns its title. */
     private String quiz(String name, int count) {
         String title = name + " " + sakai.randomId();
-        samigo.open(siteUrl);
         samigo.createAssessment(title);
         for (int number = 1; number <= count; number++) {
             samigo.startQuestion(1, "True False");
@@ -328,8 +325,7 @@ class SamigoAccessTest extends SakaiUiTestBase {
     }
 
     private void publishedSettings(String title) {
-        sakai.login(instructor.username());
-        samigo.open(siteUrl);
+        sakai.login(instructor.username(), course.toolUrl());
         samigo.openPublishedSettings(title);
     }
 
@@ -349,8 +345,7 @@ class SamigoAccessTest extends SakaiUiTestBase {
     }
 
     private void openScores(String title) {
-        sakai.login(instructor.username());
-        samigo.open(siteUrl);
+        sakai.login(instructor.username(), course.toolUrl());
         samigo.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
         assertThat(page.locator("[id='editTotalResults:totalScoreTable']")).isVisible();
     }
@@ -364,7 +359,7 @@ class SamigoAccessTest extends SakaiUiTestBase {
     // ---- Student -----------------------------------------------------------------------------
 
     private TestUser newStudent() {
-        return samigo.newMember(siteUrl, "samigo-access", "Student");
+        return samigo.newMember(course.siteUrl(), "samigo-access", "Student");
     }
 
     private void assertPledgeIsRequired() {
@@ -373,8 +368,8 @@ class SamigoAccessTest extends SakaiUiTestBase {
     }
 
     private void studentList(TestUser student) {
-        sakai.login(student.username());
-        samigo.open(siteUrl);
+        sakai.login(student.username(), course.toolUrl());
+        assertThat(page.locator("#selectIndexForm")).isAttached();
     }
 
     private void answer(int number, boolean value) {
@@ -387,7 +382,7 @@ class SamigoAccessTest extends SakaiUiTestBase {
         answer(1, first);
         answer(2, second);
         samigo.submitForGrading();
-        samigo.open(siteUrl);
+        samigo.openTool(course.toolUrl());
     }
 
     private void exit() {

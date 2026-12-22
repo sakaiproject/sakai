@@ -65,6 +65,15 @@ final class SamigoUi {
             + "}"));
     }
 
+    /** Only the site and tool links are shared across sessions. */
+    record Course(String siteUrl, String toolUrl) {}
+
+    Course createCourse(String owner) {
+        String siteUrl = sakai.createEmptyCourse(owner, "sakai.samigo");
+        sakai.login(owner, siteUrl);
+        return new Course(siteUrl, toolUrlFromSidebar());
+    }
+
     /** Opens the tool on its landing page, which is the assessment list for staff and the student index otherwise. */
     void open(String siteUrl) {
         openTool(toolUrl(siteUrl));
@@ -327,11 +336,6 @@ final class SamigoUi {
     // ---- Question pools --------------------------------------------------------------------
 
     /** Opens the question pool list from the tool landing page. */
-    void openPools(String siteUrl) {
-        open(siteUrl);
-        openPoolsFromLandingPage();
-    }
-
     void openPoolsFromLandingPage() {
         page.locator("[id='authorIndexForm:questionPoolsLink']").click();
         assertThat(page.locator("[id='questionpool:add']")).isVisible();
