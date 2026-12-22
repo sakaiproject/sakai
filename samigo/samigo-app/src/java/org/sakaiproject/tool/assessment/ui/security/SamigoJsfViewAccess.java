@@ -110,8 +110,9 @@ public final class SamigoJsfViewAccess {
             return ASSESSMENT.stream().anyMatch(hasPermission);
         }
         if (view.startsWith("/jsf/evaluation/")) {
-            return GRADE.stream().anyMatch(hasPermission)
-                || (view.equals("/jsf/evaluation/histogramScores") && canViewStudentReport(request, siteId));
+            // Student reports also set answer visibility for takers with grading permission.
+            return (view.equals("/jsf/evaluation/histogramScores") && canViewStudentReport(request, siteId))
+                || GRADE.stream().anyMatch(hasPermission);
         }
         if (view.startsWith("/jsf/questionpool/") || view.startsWith("/jsf/event/")
                 || view.startsWith("/jsf/section-activity/")) {

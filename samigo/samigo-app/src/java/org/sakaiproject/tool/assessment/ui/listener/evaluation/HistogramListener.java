@@ -211,8 +211,9 @@ public class HistogramListener extends SpringBeanAutowiringSupport
         DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
         PublishedAssessmentService pubService = new PublishedAssessmentService();
         PublishedAssessmentFacade pub = pubService.getPublishedAssessment(publishedId, false);
+        String studentId = review == null ? null : AgentFacade.getAgentString();
         if (review != null && (!review.isStatisticsAvailable()
-            || pubService.getStatisticsAccess(pub.getPublishedAssessmentId(), AgentFacade.getAgentString()) == StatisticsAccess.NONE)) {
+            || pubService.getStatisticsAccess(pub.getPublishedAssessmentId(), studentId) == StatisticsAccess.NONE)) {
             delivery.setOutcome("reviewAssessmentError");
             return true;
         }
@@ -462,6 +463,11 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 					  //if this part is a randompart , then set randompart = true
 					  questionScores.setRandomType(isRandompart);
 					  ItemDataIfc item = itemsIter.next();
+					  List<ItemGradingData> responses = (List<ItemGradingData>) itemScores.get(item.getItemId());
+					  if (review != null && isRandompart && !Boolean.TRUE.equals(item.getIsFixed())
+							  && (responses == null || responses.stream().noneMatch(response -> studentId.equals(response.getAgentId())))) {
+						  continue;
+					  }
 					  questionScores.setPoolName(item.getIsFixed() ? poolNameFixed : poolName);
 
 					  TotalScoresBean totalBean = (TotalScoresBean) ContextUtil.lookupBean("totalScores");
@@ -520,7 +526,7 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 					  }
 
 					  //for each question (item) in the published assessment's current part/section
-					  determineResults(pub, questionScores, (List) itemScores.get(item.getItemId()));
+					  determineResults(pub, questionScores, responses);
 
 					  questionScores.setItemId(item.getItemId());
 					  Set studentsWithAllCorrect = questionScores.getStudentsWithAllCorrect();

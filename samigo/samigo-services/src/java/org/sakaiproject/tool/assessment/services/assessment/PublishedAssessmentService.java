@@ -204,7 +204,8 @@ public class PublishedAssessmentService extends AssessmentService{
   public StatisticsAccess getStatisticsAccess(Long publishedId, String studentId) {
     PersistenceService persistence = PersistenceService.getInstance();
     PublishedAssessmentData assessment = persistence.getPublishedAssessmentFacadeQueries().loadPublishedAssessment(publishedId);
-    if (assessment == null || AssessmentIfc.RETRACT_FOR_EDIT_STATUS.equals(assessment.getStatus())) {
+    if (assessment == null || PublishedAssessmentIfc.DEAD_STATUS.equals(assessment.getStatus())
+        || AssessmentIfc.RETRACT_FOR_EDIT_STATUS.equals(assessment.getStatus())) {
       return StatisticsAccess.NONE;
     }
     AssessmentFeedbackIfc feedback = assessment.getAssessmentFeedback();

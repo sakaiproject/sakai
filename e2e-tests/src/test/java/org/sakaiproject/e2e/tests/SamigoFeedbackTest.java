@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -85,6 +86,39 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         if (instructor != null) {
             instructor.close();
         }
+    }
+
+    @Test
+    void gradingCapableTakerCanReviewAnswersThenGrade() {
+        String title = quiz("Mixed role");
+        publish(title, ON_SUBMISSION, true);
+        try (SamigoStudent student = newStudent()) {
+            takeQuiz(student, title, false, true);
+            student.list();
+            assertThat(statisticsLink(student.page)).isVisible();
+            try {
+                setStudentGrading(true);
+                statisticsLink(student.page).click();
+                assertThat(student.page.locator("#histogram .stats-correctness").first()).isVisible();
+                assertThat(student.page.locator("#histogram [id$=':histogramScoresMenuLink']")).hasCount(0);
+                student.list();
+                student.ui.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
+                assertThat(student.page.locator("[id$=':histogramScoresMenuLink'] a")).isVisible();
+                student.page.locator("[id$=':questionScoresMenuLink'] a").click();
+                assertThat(student.page.locator("[id$=':histogramScoresMenuLink'] a")).isVisible();
+            } finally {
+                setStudentGrading(false);
+            }
+        }
+    }
+
+    private void setStudentGrading(boolean grade) {
+        samigo.openTool(course.toolUrl());
+        page.locator("a[id$=':permissionsLink']").first().click();
+        Locator permissions = page.locator("#samigo-permissions");
+        permissions.locator("input[data-role='Student'][data-perm='assessment.gradeAssessment.any']").setChecked(grade);
+        page.waitForNavigation(() -> permissions.getByRole(AriaRole.BUTTON,
+            new Locator.GetByRoleOptions().setName("Save").setExact(true)).click());
     }
 
     @Test

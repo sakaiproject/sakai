@@ -222,7 +222,7 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
             samigo.openPoolsFromLandingPage();
             samigo.addPool(pool);
             samigo.openPool(pool);
-            for (String statement : List.of("The sun is a star.", "Water is wet.", "Two is even.")) {
+            for (String statement : List.of("The sun is a star.", "Water is wet.", "Two is even.", "Ice is cold.")) {
                 page.locator("[id='editform:addQlink']").click();
                 page.locator("#selectQuestionType select").selectOption(new SelectOption().setLabel("True False"));
                 samigo.clickSubmit("Save");
@@ -230,24 +230,38 @@ class SamigoEditAndRandomDrawTest extends SakaiUiTestBase {
                 page.locator("[id='itemForm:TF:0']").check();
                 samigo.clickSubmit("Save");
             }
-            assertThat(samigo.poolQuestions()).hasCount(3);
+            assertThat(samigo.poolQuestions()).hasCount(4);
 
             String title = "Random Draw 3 " + sakai.randomId();
             samigo.openTool(course.toolUrl());
             samigo.createAssessment(title);
             randomDrawPart(pool, 3, 0, "5", "1");
             assertThat(samigo.questionSummary()).containsText("15 total points");
-            publish(title, true);
+            samigo.openSettings();
+            samigo.singlePage();
+            samigo.settingsRadio("feedbackDelivery", "4");
+            samigo.settingsRadio("feedbackComponentOption", "2");
+            page.locator("[id='assessmentSettingsAction:feedbackCheckbox8']").check();
+            samigo.saveSettingsAndPublish();
+            samigo.confirmPublish(title);
 
             sakai.login(student.username(), course.toolUrl());
             samigo.begin(title);
             assertEquals(List.of("5 Points", "5 Points", "5 Points"), pointLabels().stream()
                 .map(label -> label.replaceAll("\\..*", "")).toList());
+            List<String> drawn = questionTexts();
             Locator questions = page.locator(".samigo-question-callout");
             for (int i = 0; i < 3; i++) {
                 questions.nth(i).locator("input[type='radio']").nth(1).check();
             }
             submit();
+
+            // Statistics must show only the three questions the student received.
+            samigo.openTool(course.toolUrl());
+            page.locator("[id$=':histogram']").click();
+            Locator reported = page.locator("#histogram .question-text");
+            assertThat(reported).hasCount(3);
+            assertEquals(drawn.stream().sorted().toList(), reported.allInnerTexts().stream().map(String::strip).sorted().toList());
 
             sakai.login(author.username(), course.toolUrl());
             page.locator("[id='authorIndexForm:coreAssessments'] tbody > tr")

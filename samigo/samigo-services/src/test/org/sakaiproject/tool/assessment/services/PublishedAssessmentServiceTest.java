@@ -146,6 +146,9 @@ public class PublishedAssessmentServiceTest extends AbstractTransactionalJUnit4S
         assertEquals(StatisticsAccess.ANSWERS, service.getStatisticsAccess(id, "student"));
         feedback.setShowStatistics(false);
         assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
+        feedback.setShowStatistics(true);
+        data().setStatus(PublishedAssessmentIfc.DEAD_STATUS);
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
     }
 
     @Test
