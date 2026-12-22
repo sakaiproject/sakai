@@ -6,6 +6,9 @@
   </div>
   <div class="offcanvas-body">
     <sakai-notifications url="/api/users/me/notifications"
+      #if ($pushNotificationsEnabled)
+      push-enabled
+      #end
       #if ("$chromeInfoUrl" != "")
       chrome-info-url="$chromeInfoUrl"
       #end
