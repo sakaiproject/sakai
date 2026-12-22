@@ -109,6 +109,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             statisticsLink(student.page).click();
             Locator report = student.page.locator("form#histogram");
             assertThat(report.locator("h1")).containsText(title);
+            assertThat(report.locator("[id$=':histogramScoresMenuLink']")).hasCount(0);
             assertThat(report.locator("button[name='Export Button']")).hasCount(0);
             report.locator("input[value='Return']").click();
             assertThat(reviewRow(student.page, title)).isVisible();

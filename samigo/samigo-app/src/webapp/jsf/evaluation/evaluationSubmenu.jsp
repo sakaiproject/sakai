@@ -53,7 +53,6 @@
         </h:commandLink>
       </h:panelGroup>
     </li>
-    </h:panelGroup>
     <li role='menuitem'>
       <h:panelGroup id="histogramScoresMenuLink">
         <h:commandLink title="#{evaluationMessages.t_histogram}" action="histogramScores" immediate="true">
@@ -62,6 +61,7 @@
         </h:commandLink>
       </h:panelGroup>
     </li>
+    </h:panelGroup>
     <h:panelGroup rendered="#{histogramScores.hasNav==null || histogramScores.hasNav=='true'}">
     <li role='menuitem'>
       <h:panelGroup id="detailedStatisticsMenuLink">
