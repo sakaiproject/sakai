@@ -18,7 +18,7 @@ describe("sakai-rubric-criteria tests", () => {
     fetchMock
       .get(data.i18nUrl, data.i18n)
       .put(data.rubric4CriteriaSortUrl, () => ({ ...data.rubric4, version: (data.rubric4.version ?? 0) + 1 }))
-      .patch(data.rubric4OwnerUrl, () => ({ ...data.rubric4, version: (data.rubric4.version ?? 0) + 1 }))
+      .patch(data.rubric4OwnerUrl, () => ({ ...data.rubric4, version: (data.rubric4.version ?? 0) + 1 }), { name: "saveRubric" })
       .patch(data.rubric4Criteria5Url, 200)
       .patch(data.rubric4Criteria6Url, 200)
       .get("*", 500);
@@ -148,6 +148,35 @@ describe("sakai-rubric-criteria tests", () => {
       }
     });
   }
+
+  it ("keeps normalized weights when saving before the input debounce fires", async () => {
+
+    // Keep the response pending past the 500 ms input debounce.
+    fetchMock.modifyRoute("saveRubric", { delay: 650 });
+    const rubric = structuredClone(data.rubric4);
+    rubric.version = 0;
+    rubric.draft = false;
+    rubric.weighted = true;
+    rubric.criteria[0].weight = 40;
+    rubric.criteria[1].weight = 60;
+    const el = await fixture(html`
+      <sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>
+    `);
+    await waitUntil(() => el.renderRoot.querySelector(".rubric-toggle"));
+    el.renderRoot.querySelector(".rubric-toggle").click();
+    await waitUntil(() => el.renderRoot.querySelector(".save-weights"));
+
+    const input = el.renderRoot.querySelectorAll("input[data-criterion-id]")[1];
+    input.value = "59.999";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    el.renderRoot.querySelector(".save-weights").click();
+    await waitUntil(() => !el.renderRoot.querySelector(".sak-banner-success").classList.contains("d-none"));
+
+    const patch = JSON.parse(fetchMock.callHistory.lastCall("saveRubric").options.body);
+    expect(patch.find(op => op.path === "/criteria/1/weight").value).to.equal(60);
+    expect(rubric.criteria[1].weight).to.equal(60);
+    expect(input.value).to.equal("60");
+  });
 
   it ("explains incomplete weights after changing a new published rubric to weighted", async () => {
     const rubric = structuredClone(data.rubric4);

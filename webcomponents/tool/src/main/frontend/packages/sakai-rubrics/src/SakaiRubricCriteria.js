@@ -28,6 +28,8 @@ export class SakaiRubricCriteria extends RubricsElement {
     _savingWeights: { state: true },
   };
 
+  _weightTimers = new Map();
+
   _criteriaReordered(e) {
 
     this.criteria = e.detail.reorderedIds.map(id => this.criteriaMap.get(parseInt(id)));
@@ -144,6 +146,16 @@ export class SakaiRubricCriteria extends RubricsElement {
     this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
   }
 
+  _queueWeightChange(e) {
+
+    const input = e.target;
+    clearTimeout(this._weightTimers.get(input));
+    this._weightTimers.set(input, setTimeout(() => {
+      this._weightTimers.delete(input);
+      this.emitWeightChanged(e);
+    }, 500));
+  }
+
   emitWeightChanged(e) {
 
     const value = this.parseWeightInput(e.target.value);
@@ -157,6 +169,10 @@ export class SakaiRubricCriteria extends RubricsElement {
   }
 
   flushWeightInputsToModel() {
+
+    // Read pending edits once so they cannot overwrite normalized weights during save.
+    this._weightTimers.forEach(timer => clearTimeout(timer));
+    this._weightTimers.clear();
 
     let changed = false;
     this.renderRoot.querySelectorAll("input[data-criterion-id]").forEach(input => {
@@ -353,17 +369,6 @@ export class SakaiRubricCriteria extends RubricsElement {
     return criterion.ratings.length > 1;
   }
 
-  debounce(fn, delay) {
-
-    let timer = null;
-    return function (...args) {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        fn.apply(this, args);
-      }, delay);
-    };
-  }
-
   updated(changedProperties) {
 
     super.updated(changedProperties);
@@ -471,7 +476,7 @@ export class SakaiRubricCriteria extends RubricsElement {
                           type="text"
                           class="form-control"
                           placeholder="0.0"
-                          @input="${this.debounce(this.emitWeightChanged, 500)}"
+                          @input="${this._queueWeightChange}"
                           value="${this.formatWeightForInput(c.weight)}"
                           title="${!this.validWeight ? tr("total_weight_wrong") : ""}"
                         >
