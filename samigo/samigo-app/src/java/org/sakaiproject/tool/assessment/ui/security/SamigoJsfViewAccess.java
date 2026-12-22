@@ -109,16 +109,9 @@ public final class SamigoJsfViewAccess {
         if (view.startsWith("/jsf/author/") || view.startsWith("/jsf/print/")) {
             return ASSESSMENT.stream().anyMatch(hasPermission);
         }
-        // Student review navigates by POST and posts back for part selection and Return.
-        if (view.equals("/jsf/evaluation/histogramScores") && request != null && "POST".equals(request.getMethod())) {
-            HttpSession session = request.getSession(false);
-            if (session != null && session.getAttribute("histogramScores") instanceof HistogramScoresBean report
-                    && report.isStudentReportFor(SessionManager.getCurrentSessionUserId(), siteId)) {
-                return true;
-            }
-        }
         if (view.startsWith("/jsf/evaluation/")) {
-            return GRADE.stream().anyMatch(hasPermission);
+            return GRADE.stream().anyMatch(hasPermission)
+                || (view.equals("/jsf/evaluation/histogramScores") && canViewStudentReport(request, siteId));
         }
         if (view.startsWith("/jsf/questionpool/") || view.startsWith("/jsf/event/")
                 || view.startsWith("/jsf/section-activity/")) {
@@ -132,5 +125,14 @@ public final class SamigoJsfViewAccess {
         return view.startsWith("/jsf/index/") || view.startsWith("/jsf/select/")
             || view.startsWith("/jsf/delivery/") || view.startsWith("/jsf/review/")
             || view.startsWith("/jsf/shared/");
+    }
+
+    private static boolean canViewStudentReport(HttpServletRequest request, String siteId) {
+        if (request == null || !"POST".equals(request.getMethod())) {
+            return false;
+        }
+        HttpSession session = request.getSession(false);
+        return session != null && session.getAttribute("histogramScores") instanceof HistogramScoresBean report
+            && report.isStudentReportFor(SessionManager.getCurrentSessionUserId(), siteId);
     }
 }

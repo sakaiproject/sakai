@@ -148,22 +148,9 @@ public class HistogramListener extends SpringBeanAutowiringSupport
     HistogramScoresBean bean = (HistogramScoresBean) ContextUtil.lookupBean(
                                "histogramScores");
     
-    // The submitted assessments table supplies the server-side row during event delivery.
+    // JSF supplies the submitted assessment row while delivering the Statistics action.
     Object row = FacesContext.getCurrentInstance().getExternalContext().getRequestMap().get("reviewable");
-    DeliveryBeanie review = row instanceof DeliveryBeanie submission ? submission : null;
-    String publishedId = review == null ? totalBean.getPublishedId() : review.getAssessmentId();
-    if ("0".equals(publishedId))
-    {
-        publishedId = ContextUtil.lookupParam("publishedAssessmentId");
-    }
-    bean.setAssessmentId(publishedId);
-
-    if (!histogramScores(bean, totalBean, publishedId, review))
-    {
-        log.error("Error getting statistics for assessment with published id = {}", publishedId);
-        // Do not display the previous assessment after a failed calculation.
-        FacesContext.getCurrentInstance().getExternalContext().getSessionMap().remove("histogramScores");
-    }
+    showHistogram(bean, totalBean, row instanceof DeliveryBeanie review ? review : null);
   }
 
   /**
@@ -198,45 +185,28 @@ public class HistogramListener extends SpringBeanAutowiringSupport
         questionBean.setAllSubmissions(selectedvalue); // changed for Question score bean
     }
 
-    if (!histogramScores(bean, totalBean))
-    {
-        String publishedId = totalBean.getPublishedId();
-        if (publishedId.equals("0"))
-        {
-                publishedId = (String) ContextUtil.lookupParam("publishedAssessmentId");
-        }
-        log.error("Error getting statistics for assessment with published id = " + publishedId);
-        FacesContext context = FacesContext.getCurrentInstance();
-        FacesContext.getCurrentInstance().getApplication().createValueBinding( "#{histogramScores}").setValue(FacesContext.getCurrentInstance(), null );
-        return ;
+    showHistogram(bean, totalBean, null);
+  }
+
+  private void showHistogram(HistogramScoresBean bean, TotalScoresBean totalBean, DeliveryBeanie review) {
+    if (!histogramScores(bean, totalBean, review)) {
+        log.error("Error getting statistics for assessment with published id = {}", bean.getAssessmentId());
+        FacesContext.getCurrentInstance().getExternalContext().getSessionMap().remove("histogramScores");
     }
   }
 
-  /**
-   * Calculate the detailed statistics
-   * 
-   * This will populate the HistogramScoresBean with the data associated with the
-   * particular versioned assessment based on the publishedId.
-   *
-   * Some of this code will change when we move this to Hibernate persistence.
-   * @param publishedId String
-   * @param histogramScores TotalScoresBean
-   * @return boolean true if successful
-   */
   public boolean histogramScores(HistogramScoresBean histogramScores, TotalScoresBean totalScores)
   {
-    	String publishedId = totalScores.getPublishedId();
-        if (publishedId.equals("0"))
-        {
-        	publishedId = (String) ContextUtil.lookupParam("publishedAssessmentId");
-        }
-
-        return histogramScores(histogramScores, totalScores, publishedId, null);
+    return histogramScores(histogramScores, totalScores, null);
   }
 
-  private boolean histogramScores(HistogramScoresBean histogramScores, TotalScoresBean totalScores,
-          String publishedId, DeliveryBeanie review)
+  private boolean histogramScores(HistogramScoresBean histogramScores, TotalScoresBean totalScores, DeliveryBeanie review)
   {
+        String publishedId = review == null ? totalScores.getPublishedId() : review.getAssessmentId();
+        if (review == null && "0".equals(publishedId)) {
+            publishedId = ContextUtil.lookupParam("publishedAssessmentId");
+        }
+        histogramScores.setAssessmentId(publishedId);
         histogramScores.setStudentViewerId(null);
         DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
         PublishedAssessmentService pubService = new PublishedAssessmentService();
