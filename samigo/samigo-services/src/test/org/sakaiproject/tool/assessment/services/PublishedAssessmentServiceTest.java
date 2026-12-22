@@ -124,6 +124,26 @@ public class PublishedAssessmentServiceTest extends AbstractTransactionalJUnit4S
     }
 
     @Test
+    public void statisticsRequireAnOpenFeedbackWindowAndEnabledComponent() {
+        AssessmentFeedbackIfc feedback = data().getAssessmentFeedback();
+        feedback.setFeedbackDelivery(AssessmentFeedbackIfc.FEEDBACK_BY_DATE);
+        feedback.setFeedbackComponentOption(AssessmentFeedbackIfc.SELECT_COMPONENTS);
+        feedback.setShowStatistics(true);
+        AssessmentAccessControlIfc access = data().getAssessmentAccessControl();
+        Instant now = Instant.now();
+        access.setFeedbackDate(Date.from(now.minusSeconds(3600)));
+        access.setFeedbackEndDate(Date.from(now.plusSeconds(3600)));
+        Long id = assessment.getPublishedAssessmentId();
+        assertTrue(service.isStatisticsReleased(id));
+        access.setFeedbackEndDate(Date.from(now.minusSeconds(60)));
+        assertFalse(service.isStatisticsReleased(id));
+        access.setFeedbackEndDate(null);
+        assertTrue(service.isStatisticsReleased(id));
+        feedback.setShowStatistics(false);
+        assertFalse(service.isStatisticsReleased(id));
+    }
+
+    @Test
     public void ordinaryReaderCannotLoadAuthorMetadata() {
         assertThrows(SecurityException.class, () -> service.getPublishedAssessmentsForAuthor(siteId));
     }

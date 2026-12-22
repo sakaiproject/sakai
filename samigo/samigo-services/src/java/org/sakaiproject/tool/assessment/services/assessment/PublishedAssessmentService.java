@@ -48,6 +48,7 @@ import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedSectionData
 import org.sakaiproject.tool.assessment.data.dao.grading.AssessmentGradingData;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AnswerIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentAccessControlIfc;
+import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentFeedbackIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentAttachmentIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentMetaDataIfc;
@@ -197,6 +198,30 @@ public class PublishedAssessmentService extends AssessmentService{
       throw new RuntimeException(e);
     }
 	}
+
+  public boolean isStatisticsReleased(Long publishedId) {
+    return isStatisticsReleased(PersistenceService.getInstance().getPublishedAssessmentFacadeQueries()
+        .loadPublishedAssessment(publishedId));
+  }
+
+  public boolean isStatisticsReleased(PublishedAssessmentIfc assessment) {
+    if (assessment == null || AssessmentIfc.RETRACT_FOR_EDIT_STATUS.equals(assessment.getStatus())) {
+      return false;
+    }
+    AssessmentFeedbackIfc feedback = assessment.getAssessmentFeedback();
+    if (feedback == null || !AssessmentFeedbackIfc.SELECT_COMPONENTS.equals(feedback.getFeedbackComponentOption())
+        || !Boolean.TRUE.equals(feedback.getShowStatistics())) {
+      return false;
+    }
+    Integer delivery = feedback.getFeedbackDelivery();
+    if (AssessmentFeedbackIfc.FEEDBACK_BY_DATE.equals(delivery)) {
+      AssessmentAccessControlIfc access = assessment.getAssessmentAccessControl();
+      Instant now = Instant.now();
+      return access != null && access.getFeedbackDate() != null && now.isAfter(access.getFeedbackDate().toInstant())
+          && (access.getFeedbackEndDate() == null || now.isBefore(access.getFeedbackEndDate().toInstant()));
+    }
+    return AssessmentFeedbackIfc.IMMEDIATE_FEEDBACK.equals(delivery) || AssessmentFeedbackIfc.FEEDBACK_ON_SUBMISSION.equals(delivery);
+  }
 
   public boolean isRetakeWindowOpen(Long publishedAssessmentId, String studentId) {
     PublishedAssessmentFacade assessment = getPublishedAssessment(publishedAssessmentId.toString());

@@ -241,14 +241,11 @@ public class HistogramListener extends SpringBeanAutowiringSupport
         DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
         PublishedAssessmentService pubService = new PublishedAssessmentService();
         PublishedAssessmentFacade pub = pubService.getPublishedAssessment(publishedId, false);
-        // Get the siteId from the assessment, as it also works in an no-site context
-        String siteId = pub.getOwnerSiteId();
-
-        if (review != null && (!review.isStatisticsAvailable() || pub.getAssessmentFeedback() == null
-                || !Boolean.TRUE.equals(pub.getAssessmentFeedback().getShowStatistics()))) {
+        if (review != null && (!review.isStatisticsAvailable() || !pubService.isStatisticsReleased(pub))) {
             delivery.setOutcome("reviewAssessmentError");
             return true;
         }
+        String siteId = pub.getOwnerSiteId();
         String actionString = review != null ? "reviewAssessment" : ContextUtil.lookupParam("actionString");
         // See if this can fix SAK-16437
         if (actionString != null && !actionString.equals("reviewAssessment")){

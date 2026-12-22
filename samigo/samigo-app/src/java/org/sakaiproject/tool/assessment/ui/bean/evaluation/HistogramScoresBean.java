@@ -40,6 +40,7 @@ import org.sakaiproject.tool.assessment.data.dao.grading.AssessmentGradingData;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.EvaluationModelIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.SectionDataIfc;
 import org.sakaiproject.tool.assessment.services.GradingService;
+import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
 import org.sakaiproject.tool.assessment.ui.bean.util.Validator;
 import org.sakaiproject.tool.assessment.ui.listener.util.ContextUtil;
 import org.sakaiproject.tool.assessment.ui.listener.util.TimeUtil;
@@ -79,7 +80,8 @@ public class HistogramScoresBean implements Serializable {
 
     public boolean isStudentReportFor(String userId, String siteId) {
         return userId != null && userId.equals(studentViewerId) && siteId.equals(assessmentSiteId)
-            && assessmentId != null && assessmentId.equals(publishedId) && "false".equals(hasNav);
+            && assessmentId != null && assessmentId.equals(publishedId) && "false".equals(hasNav)
+            && new PublishedAssessmentService().isStatisticsReleased(Long.valueOf(assessmentId));
     }
 
     @Setter
