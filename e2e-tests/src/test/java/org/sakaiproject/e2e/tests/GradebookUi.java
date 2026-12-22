@@ -591,7 +591,8 @@ final class GradebookUi {
      * the arrows move it a number of places (up when negative) and Space drops it.
      */
     static void moveInOrder(Locator handle, int places) {
-        handle.focus();
+        // The markup already has aria-pressed. The keyboard sorter adds the role description.
+        assertThat(handle).hasAttribute("aria-roledescription", "draggable");
         handle.press(" ");
         assertThat(handle).hasAttribute("aria-pressed", "true");
         for (int i = 0; i < Math.abs(places); i++) {

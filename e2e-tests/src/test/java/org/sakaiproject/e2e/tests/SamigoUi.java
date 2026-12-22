@@ -32,10 +32,12 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.sakaiproject.e2e.support.SakaiHelper;
@@ -63,15 +65,36 @@ final class SamigoUi {
             + "}"));
     }
 
+    /** Only the site and tool links are shared across sessions. */
+    record Course(String siteUrl, String toolUrl) {}
+
+    Course createCourse(String owner) {
+        String siteUrl = sakai.createEmptyCourse(owner, "sakai.samigo");
+        sakai.login(owner, siteUrl);
+        return new Course(siteUrl, toolUrlFromSidebar());
+    }
+
     /** Opens the tool on its landing page, which is the assessment list for staff and the student index otherwise. */
     void open(String siteUrl) {
+        openTool(toolUrl(siteUrl));
+    }
+
+    String toolUrl(String siteUrl) {
         page.navigate(siteUrl);
+        return toolUrlFromSidebar();
+    }
+
+    String toolUrlFromSidebar() {
         assertThat(page.locator("li.site-list-item.is-current-site").first())
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
         // Found by its icon, since its title follows the site language ("Exámenes" in Spanish).
         Locator tool = page.locator("li.site-list-item.is-current-site a:has(.si-sakai-samigo)").first();
-        assertThat(tool).isAttached();
-        page.navigate(tool.getAttribute("href"));
+        assertThat(tool).hasAttribute("href", Pattern.compile("\\S"));
+        return tool.getAttribute("href");
+    }
+
+    void openTool(String url) {
+        page.navigate(url);
         assertThat(page.locator("#authorIndexForm, #selectIndexForm").first())
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
     }
@@ -108,7 +131,11 @@ final class SamigoUi {
         page.locator("#authorIndexForm a").filter(new Locator.FilterOptions()
             .setHasText(Pattern.compile("^\\s*Add\\s*$"))).first().click();
         page.locator("[id='authorIndexForm:title']").fill(title);
-        page.locator("[id='authorIndexForm:creationMode:0']").check();
+        // Without SamLite the assessment builder is the only creation mode.
+        Locator builder = page.locator("[id='authorIndexForm:creationMode:0']");
+        if (builder.isVisible()) {
+            builder.check();
+        }
         page.locator("[id='authorIndexForm:createnew']").click();
         assertThat(page.locator("[id='assessmentForm:parts']")).isVisible();
     }
@@ -144,10 +171,18 @@ final class SamigoUi {
     }
 
     /** Imports a QTI package from the Add page; the assessment lands in the list as a draft. */
-    void importAssessment(java.nio.file.Path file) {
+    void importAssessment(Path file) {
+        importAssessment(input -> input.setInputFiles(file));
+    }
+
+    void importAssessment(FilePayload file) {
+        importAssessment(input -> input.setInputFiles(file));
+    }
+
+    private void importAssessment(Consumer<Locator> upload) {
         page.locator("a").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Add\\s*$"))).first().click();
         page.locator("a, input[type='submit'], button").filter(new Locator.FilterOptions().setHasText("Import")).first().click();
-        page.locator("#importAssessmentForm input[type='file']").setInputFiles(file);
+        upload.accept(page.locator("#importAssessmentForm input[type='file']"));
         page.locator("#importAssessmentForm input[type='submit'][value='Import']").click();
         assertThat(page.locator("[id='authorIndexForm:coreAssessments']")).isVisible();
     }
@@ -301,8 +336,7 @@ final class SamigoUi {
     // ---- Question pools --------------------------------------------------------------------
 
     /** Opens the question pool list from the tool landing page. */
-    void openPools(String siteUrl) {
-        open(siteUrl);
+    void openPoolsFromLandingPage() {
         page.locator("[id='authorIndexForm:questionPoolsLink']").click();
         assertThat(page.locator("[id='questionpool:add']")).isVisible();
     }
@@ -324,7 +358,12 @@ final class SamigoUi {
 
     /** Imports a QTI package as a new pool from the pool list. */
     void importPool(java.nio.file.Path file) {
-        page.locator("[id='questionpool:import']").click();
+        sakai.waitForPortalFocus();
+        sakai.submitForm(() -> page.locator("[id='questionpool:import']").click());
+        uploadPool(file);
+    }
+
+    void uploadPool(java.nio.file.Path file) {
         page.locator("#importPoolForm input[type='file']").setInputFiles(file);
         page.locator("[id='importPoolForm:questionPoolLink']").click();
         assertThat(page.locator("[id='questionpool:TreeTable']")).isVisible();
@@ -347,8 +386,9 @@ final class SamigoUi {
 
     /** Ticks the questions of the open pool whose text contains each of {@code texts}. */
     void selectPoolQuestions(String... texts) {
+        Locator questions = poolQuestions();
         for (String text : texts) {
-            poolQuestions().filter(new Locator.FilterOptions().setHasText(text))
+            questions.filter(new Locator.FilterOptions().setHasText(text))
                 .locator("input[id$=':removeCheckbox:0']").check();
         }
     }

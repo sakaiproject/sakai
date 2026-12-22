@@ -63,6 +63,7 @@ class AssignmentSubmissionTest extends SakaiUiTestBase {
 
             assignments.add();
             assignments.title(draft);
+            assignments.assignToSite();
             assignments.instructions("<p>Not ready yet.</p>");
             assignments.maxPoints("10");
             assignments.formButton("save");
@@ -73,6 +74,7 @@ class AssignmentSubmissionTest extends SakaiUiTestBase {
 
             assignments.add();
             assignments.title(future);
+            assignments.assignToSite();
             assignments.instructions("<p>Opens tomorrow.</p>");
             LocalDateTime tomorrow = assignments.now().plusDays(1);
             assignments.date("opendate", tomorrow);
@@ -315,6 +317,7 @@ class AssignmentSubmissionTest extends SakaiUiTestBase {
         assignments.open(siteUrl);
         assignments.add();
         assignments.title(title);
+        assignments.assignToSite();
         assignments.instructions("<p>Work on your own.</p>");
         assignments.option("new_assignment_check_add_honor_pledge", true);
         assignments.maxPoints("10");

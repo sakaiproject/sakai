@@ -64,6 +64,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
         assignments.instant(due.plusDays(1));
         assignments.add();
         assignments.title(title);
+        assignments.assignToSite();
         assignments.instructions("<p>Due in three days.</p>");
         assignments.date("duedate", due);
         assignments.date("closedate", due.plusDays(1));
@@ -293,6 +294,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
     private void createDated(String title, LocalDateTime due, LocalDateTime acceptUntil) {
         assignments.add();
         assignments.title(title);
+        assignments.assignToSite();
         assignments.instructions("<p>Watch the clock.</p>");
         assignments.date("opendate", due.minusDays(2));
         assignments.date("duedate", due);
@@ -310,6 +312,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
         assignments.open(siteUrl);
         assignments.add();
         assignments.title(title);
+        assignments.assignToSite();
         assignments.instructions("<p>Compare with the model answer.</p>");
         if (due != null) {
             assignments.date("opendate", due.minusDays(2));

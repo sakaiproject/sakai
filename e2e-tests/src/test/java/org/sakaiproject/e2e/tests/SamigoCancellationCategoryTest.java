@@ -63,8 +63,6 @@ class SamigoCancellationCategoryTest extends SakaiUiTestBase {
     @Order(1)
     void bothRestrictedDialogsExplainReductionAndDismissalPreservesGrades() {
         openGradebook(siteUrl);
-        changeCategorySettings(page, true, false);
-        openGradebook(siteUrl);
         assertThat(studentRow().locator("[role='gridcell'][aria-label*='Course Grade']")).containsText("83.33");
         assertGradebookPoints(FIRST_QUIZ, "3");
         openEvaluation(siteUrl, FIRST_QUIZ);
@@ -177,32 +175,16 @@ class SamigoCancellationCategoryTest extends SakaiUiTestBase {
 
     private void createQuiz(String title) {
         openAssessments(siteUrl);
-        page.locator("#authorIndexForm a").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^Add$"))).click();
-        page.locator("#authorIndexForm\\:title").fill(title);
-        page.locator("#authorIndexForm\\:createnew").click();
-        for (int question = 1; question <= 3; question++) {
-            Locator type = page.locator("#assessmentForm\\:parts\\:0\\:changeQType");
-            String value = type.locator("option").filter(new Locator.FilterOptions()
-                .setHasText(Pattern.compile("multiple choice", Pattern.CASE_INSENSITIVE))).first().getAttribute("value");
-            type.selectOption(value);
-            page.locator("#itemForm\\:answerptr").fill("1");
-            page.locator("#itemForm textarea").first().fill("Question " + question + ": choose Correct.");
-            page.locator("#itemForm\\:mcchoices textarea").nth(0).fill("Correct");
-            page.locator("#itemForm\\:mcchoices textarea").nth(1).fill("Incorrect");
-            page.locator("#itemForm\\:mcchoices input[type='radio']").nth(0).check();
-            page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save").setExact(true)).first().click();
-            assertThat(page.locator("#assessmentForm\\:parts .samigo-question-callout")).hasCount(question);
-        }
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Settings").setExact(true)).first().click();
-        sakai.waitForPortalFocus();
-        assertThat(page.locator("#jqueryui-accordion.ui-accordion")).isVisible();
-        page.locator("#expandLink").click();
+        SamigoUi samigo = new SamigoUi(page, sakai);
+        samigo.importAssessment(SamigoQuiz.cancellation(title));
+        samigo.editDraft(title);
+        samigo.openSettings();
         DateTimeFormatter dateTime12h = DateTimeFormatter.ofPattern("MM/dd/yyyy h:mm a", Locale.US);
         sakai.selectDate("#assessmentSettingsAction\\:startDate",
             LocalDateTime.now().minusDays(1).format(dateTime12h).toLowerCase(Locale.US));
         sakai.selectDate("#assessmentSettingsAction\\:endDate",
             LocalDateTime.now().plusYears(2).format(dateTime12h).toLowerCase(Locale.US));
-        page.locator("[id='assessmentSettingsAction:honor_pledge']").check();
+        samigo.honorPledge(true);
         page.locator("#assessmentSettingsAction\\:toDefaultGradebook input[value='1']").check();
         page.locator("#assessmentSettingsAction\\:selectCategory").selectOption(
             new com.microsoft.playwright.options.SelectOption().setLabel("Quizzes"));

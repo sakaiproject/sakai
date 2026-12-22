@@ -287,14 +287,8 @@ class SamigoDeliveryRetakeAndLinearTest extends SakaiUiTestBase {
     private String quiz(String name, int count) {
         String title = name + " " + sakai.randomId();
         samigo.open(siteUrl);
-        samigo.createAssessment(title);
-        for (int number = 1; number <= count; number++) {
-            samigo.startQuestion(1, "True False");
-            samigo.points("10");
-            samigo.questionText(statement(number));
-            page.locator("[id='itemForm:TF:0']").check();
-            samigo.saveQuestion();
-        }
+        samigo.importAssessment(SamigoQuiz.statements(title, count));
+        samigo.editDraft(title);
         return title;
     }
 

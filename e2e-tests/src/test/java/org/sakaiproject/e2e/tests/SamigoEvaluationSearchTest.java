@@ -86,26 +86,19 @@ class SamigoEvaluationSearchTest extends SakaiUiTestBase {
     private void createQuiz(String title) {
         page.navigate(siteUrl);
         sakai.toolClick("Tests");
-        page.locator("#authorIndexForm a").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^Add$"))).click();
-        page.locator("#authorIndexForm\\:title").fill(title);
-        page.locator("#authorIndexForm\\:createnew").click();
-        Locator type = page.locator("#assessmentForm\\:parts\\:0\\:changeQType");
-        type.selectOption(type.locator("option").filter(new Locator.FilterOptions()
-            .setHasText(Pattern.compile("multiple choice", Pattern.CASE_INSENSITIVE))).first().getAttribute("value"));
-        page.locator("#itemForm\\:answerptr").fill("1");
-        page.locator("#itemForm textarea").first().fill("Choose Correct.");
-        page.locator("#itemForm\\:mcchoices textarea").nth(0).fill("Correct");
-        page.locator("#itemForm\\:mcchoices textarea").nth(1).fill("Incorrect");
-        page.locator("#itemForm\\:mcchoices input[type='radio']").nth(0).check();
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save").setExact(true)).first().click();
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Settings").setExact(true)).first().click();
-        page.locator("#expandLink").click();
+        SamigoUi samigo = new SamigoUi(page, sakai);
+        samigo.createAssessment(title);
+        samigo.startQuestion(1, "Multiple Choice");
+        samigo.points("1");
+        samigo.multipleChoice("Single Correct", "Choose Correct.", List.of("Correct", "Incorrect"), List.of(0));
+        samigo.saveQuestion();
+        samigo.openSettings();
         DateTimeFormatter dateTime12h = DateTimeFormatter.ofPattern("MM/dd/yyyy h:mm a", Locale.US);
         sakai.selectDate("#assessmentSettingsAction\\:startDate",
             LocalDateTime.now().minusDays(1).format(dateTime12h).toLowerCase(Locale.US));
         sakai.selectDate("#assessmentSettingsAction\\:endDate",
             LocalDateTime.now().plusYears(2).format(dateTime12h).toLowerCase(Locale.US));
-        page.locator("[id='assessmentSettingsAction:honor_pledge']").check();
+        samigo.honorPledge(true);
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save Settings and Publish").setExact(true)).click();
         page.locator("#publishAssessmentForm\\:publish").click();
     }

@@ -83,8 +83,11 @@ class SamigoDeliveryTimedTest extends SamigoDatesTestBase {
             early.list();
             assertThat(early.ui.takeLink(title)).isVisible();
             assertThat(early.ui.takeLink(title).locator("xpath=ancestor::tr")).not().containsText("late");
-            waitUntil(due.minusSeconds(20));
-            early.begin(title, true, true);
+            // The minute-long attempt must expire after the due date. Start it early enough
+            // for the server's 30-second grace period to overlap the second attempt.
+            waitUntil(due.minusSeconds(45));
+            early.ui.begin(title);
+            early.answerAndSave(true, true);
             // Leaving the attempt stops the browser from submitting on expiry.
             early.page.navigate("about:blank");
 

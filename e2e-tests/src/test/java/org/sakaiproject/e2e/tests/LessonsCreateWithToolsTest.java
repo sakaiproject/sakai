@@ -17,6 +17,7 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.Frame;
 import com.microsoft.playwright.FrameLocator;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -100,6 +101,18 @@ class LessonsCreateWithToolsTest extends SakaiUiTestBase {
         continueAndUse("Continue with Add Assignment", title);
     }
 
+    private void saveTopic(FrameLocator discussions, String title) {
+        Locator topic = discussions.locator("[id='revise:topic_title']");
+        assertThat(topic).isVisible();
+        Frame frame = page.locator("#iframe1").elementHandle().contentFrame();
+        frame.waitForLoadState();
+        topic.fill(title);
+        Locator save = discussions.getByRole(AriaRole.BUTTON,
+            new FrameLocator.GetByRoleOptions().setName("Save").setExact(true)).first();
+        frame.waitForNavigation(save::click);
+        assertThat(discussions.getByText(title).first()).isVisible();
+    }
+
     @Test
     void forumAndTopicsCreatedFromLessonsAreOfferedInThePicker() {
         String forum = "Lessons new forum " + sakai.randomId();
@@ -113,19 +126,13 @@ class LessonsCreateWithToolsTest extends SakaiUiTestBase {
         discussions.locator("[id='revise:forum_title']").fill(forum);
         discussions.getByRole(AriaRole.BUTTON, new FrameLocator.GetByRoleOptions()
             .setName("Save Settings & Add Topic").setExact(true)).first().click();
-        discussions.locator("[id='revise:topic_title']").fill(firstTopic);
-        discussions.getByRole(AriaRole.BUTTON, new FrameLocator.GetByRoleOptions().setName("Save").setExact(true))
-            .first().click();
-        assertThat(discussions.getByText(firstTopic).first()).isVisible();
+        saveTopic(discussions, firstTopic);
 
         Locator forumBlock = discussions.locator(".forumHeader, .hierItemBlock").filter(
             new Locator.FilterOptions().setHasText(forum)).first();
         forumBlock.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions()
             .setName(Pattern.compile("^New Topic$", Pattern.CASE_INSENSITIVE))).first().click();
-        discussions.locator("[id='revise:topic_title']").fill(secondTopic);
-        discussions.getByRole(AriaRole.BUTTON, new FrameLocator.GetByRoleOptions().setName("Save").setExact(true))
-            .first().click();
-        assertThat(discussions.getByText(secondTopic).first()).isVisible();
+        saveTopic(discussions, secondTopic);
 
         page.locator("a.returnmsg").filter(new Locator.FilterOptions().setHasText("Continue with Add Forum or Topic"))
             .click();
