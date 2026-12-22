@@ -75,8 +75,9 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         samigo = new SamigoUi(page, sakai);
         if (toolUrl == null) {
             sakai.login(COURSE_OWNER);
-            siteUrl = sakai.createFreshCourse(COURSE_OWNER, List.of(SamigoUi.TOOL_ID));
-            toolUrl = samigo.toolUrl(siteUrl);
+            String courseUrl = sakai.createFreshCourse(COURSE_OWNER, List.of(SamigoUi.TOOL_ID));
+            toolUrl = samigo.toolUrl(courseUrl);
+            siteUrl = courseUrl;
         }
         instructor = samigo.newMember(siteUrl, "samigo-feedback", "Instructor");
         sakai.login(instructor.username());

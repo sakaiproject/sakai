@@ -81,8 +81,9 @@ class SamigoGradebookTest extends SakaiUiTestBase {
 
     private void openCourse() {
         if (toolUrl == null) {
-            siteUrl = newCourse();
-            toolUrl = samigo.toolUrl(siteUrl);
+            String courseUrl = newCourse();
+            toolUrl = samigo.toolUrl(courseUrl);
+            siteUrl = courseUrl;
         }
         instructor = newInstructor(siteUrl);
         sakai.login(instructor.username());

@@ -71,8 +71,9 @@ class SamigoPoolsTest extends SakaiUiTestBase {
         samigo = new SamigoUi(page, sakai);
         if (toolUrl == null) {
             sakai.login(INSTRUCTOR);
-            siteUrl = sakai.createEmptyCourse(INSTRUCTOR, "sakai.samigo");
-            toolUrl = samigo.toolUrl(siteUrl);
+            String courseUrl = sakai.createEmptyCourse(INSTRUCTOR, "sakai.samigo");
+            toolUrl = samigo.toolUrl(courseUrl);
+            siteUrl = courseUrl;
         }
     }
 

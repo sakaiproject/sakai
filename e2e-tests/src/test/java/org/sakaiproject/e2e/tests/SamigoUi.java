@@ -76,7 +76,7 @@ final class SamigoUi {
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
         // Found by its icon, since its title follows the site language ("Exámenes" in Spanish).
         Locator tool = page.locator("li.site-list-item.is-current-site a:has(.si-sakai-samigo)").first();
-        assertThat(tool).isAttached();
+        assertThat(tool).hasAttribute("href", Pattern.compile("\\S"));
         return tool.getAttribute("href");
     }
 
