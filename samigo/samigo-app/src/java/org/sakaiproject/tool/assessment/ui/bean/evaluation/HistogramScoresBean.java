@@ -75,9 +75,9 @@ public class HistogramScoresBean implements Serializable {
     @Setter
     private String assessmentSiteId;
 
-    public boolean isStudentReportFor(String userId, String siteId) {
-        return userId != null && userId.equals(agent) && siteId.equals(assessmentSiteId)
-            && assessmentId != null && assessmentId.equals(publishedId) && "false".equals(hasNav)
+    public boolean isStudentReportFor(String siteId) {
+        return siteId.equals(assessmentSiteId) && "false".equals(hasNav)
+            && assessmentId != null && assessmentId.equals(publishedId)
             && new PublishedAssessmentService().isStatisticsReleased(Long.valueOf(assessmentId));
     }
 

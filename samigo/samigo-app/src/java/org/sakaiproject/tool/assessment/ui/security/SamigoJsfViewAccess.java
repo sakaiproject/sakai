@@ -38,7 +38,6 @@ import jakarta.servlet.http.HttpSession;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramScoresBean;
-import org.sakaiproject.tool.cover.SessionManager;
 
 /** Site permission requirements for Samigo views, independent of the servlet mapping. */
 public final class SamigoJsfViewAccess {
@@ -133,6 +132,6 @@ public final class SamigoJsfViewAccess {
         }
         HttpSession session = request.getSession(false);
         return session != null && session.getAttribute("histogramScores") instanceof HistogramScoresBean report
-            && report.isStudentReportFor(SessionManager.getCurrentSessionUserId(), siteId);
+            && report.isStudentReportFor(siteId);
     }
 }

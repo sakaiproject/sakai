@@ -82,7 +82,6 @@ import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServ
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI.PhaseStatus;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBeanie;
-import org.sakaiproject.tool.cover.SessionManager;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.ExportResponsesBean;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramBarBean;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramQuestionScoresBean;
@@ -208,7 +207,6 @@ public class HistogramListener extends SpringBeanAutowiringSupport
         }
         histogramScores.setAssessmentId(publishedId);
         histogramScores.setHasNav("true");
-        histogramScores.setAgent(null);
         DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
         PublishedAssessmentService pubService = new PublishedAssessmentService();
         PublishedAssessmentFacade pub = pubService.getPublishedAssessment(publishedId, false);
@@ -736,7 +734,6 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 
 			  histogramScores.setAssessmentName(assessmentName);
 			  if (review != null) {
-				  histogramScores.setAgent(SessionManager.getCurrentSessionUserId());
 				  histogramScores.setHasNav("false");
 			  }
 	  return true;
