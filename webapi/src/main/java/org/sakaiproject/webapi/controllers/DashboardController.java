@@ -834,8 +834,10 @@ public class DashboardController extends AbstractSakaiApiController implements E
     @Override
     public Map<String, String> transferCopyEntities(String fromContext, String toContext, List<String> ids, List<String> options) {
 
+        boolean hasCourseImage = false;
         try {
             Site fromSite = siteService.getSite(fromContext);
+            hasCourseImage = StringUtils.isNotBlank(fromSite.getProperties().getProperty(Site.PROP_COURSE_IMAGE_URL));
             String fromConfig = fromSite.getProperties().getProperty(DASHBOARD_CONFIG);
             Site toSite = siteService.getSite(toContext);
             toSite.setDescription(sanitizeFormattedText(fromSite.getDescription()));
@@ -851,7 +853,12 @@ public class DashboardController extends AbstractSakaiApiController implements E
             log.error("Failed to copy the dashboard config: {}", e.toString());
         }
 
-        Map<String, String> map = Collections.EMPTY_MAP;
+        Map<String, String> map = Collections.emptyMap();
+
+        // Resetting the image leaves the previously uploaded file in Resources.
+        if (!hasCourseImage) {
+            return map;
+        }
 
         String fromCollectionId = contentHostingService.getSiteCollection(fromContext);
 
