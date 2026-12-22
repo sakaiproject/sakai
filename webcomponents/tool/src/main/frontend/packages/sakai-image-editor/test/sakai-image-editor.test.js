@@ -2,6 +2,7 @@ import "../sakai-image-editor.js";
 import * as data from "./data.js";
 import * as dialogContentData from "../../sakai-dialog-content/test/data.js";
 import { expect, fixture, html, waitUntil } from "@open-wc/testing";
+import { checkImagePan } from "../../../test/image-pan.js";
 import fetchMock from "fetch-mock";
 describe("sakai-image-editor tests", () => {
 
@@ -15,6 +16,12 @@ describe("sakai-image-editor tests", () => {
 
   afterEach(() => {
     fetchMock.hardReset();
+  });
+
+  it("moves the image in the direction of each pan arrow", async () => {
+
+    const editor = await fixture(html`<sakai-image-editor image-url="/packages/sakai-image-editor/test/images/orville.jpeg"></sakai-image-editor>`);
+    await checkImagePan(editor);
   });
 
   it ("renders correctly", async () => {
