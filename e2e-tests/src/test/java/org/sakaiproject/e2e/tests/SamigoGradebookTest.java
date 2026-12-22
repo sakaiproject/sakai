@@ -90,9 +90,10 @@ class SamigoGradebookTest extends SakaiUiTestBase {
 
     @AfterEach
     void removeInstructor() {
-        if (instructor != null) {
-            instructor.close();
-            instructor = null;
+        TestUser account = instructor;
+        instructor = null;
+        if (account != null) {
+            account.close();
         }
     }
 
