@@ -72,6 +72,10 @@ final class SamigoUi {
 
     String toolUrl(String siteUrl) {
         page.navigate(siteUrl);
+        return toolUrlFromSidebar();
+    }
+
+    String toolUrlFromSidebar() {
         assertThat(page.locator("li.site-list-item.is-current-site").first())
             .isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
         // Found by its icon, since its title follows the site language ("Exámenes" in Spanish).

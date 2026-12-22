@@ -221,13 +221,15 @@ public class SakaiHelper {
         return createCourse(username, toolIds);
     }
 
-    public String createEmptyCourse(String instructor, String toolId) {
+    public String createEmptyCourse(String instructor, String... toolIds) {
         String siteId = UUID.randomUUID().toString();
         String sessionId = fixtureSession();
         callSakaiScript("addNewSite", sessionId, Map.of("siteid", siteId,
             "title", "Playwright Java Testing " + siteId, "type", "course", "published", "true"));
-        callSakaiScript("addToolAndPageToSite", sessionId,
-            Map.of("siteid", siteId, "toolid", toolId, "position", "0"));
+        for (int position = 0; position < toolIds.length; position++) {
+            callSakaiScript("addToolAndPageToSite", sessionId,
+                Map.of("siteid", siteId, "toolid", toolIds[position], "position", Integer.toString(position)));
+        }
         String siteUrl = "/portal/site/" + siteId;
         addMemberToSite(siteUrl, instructor, "Instructor");
         return siteUrl;

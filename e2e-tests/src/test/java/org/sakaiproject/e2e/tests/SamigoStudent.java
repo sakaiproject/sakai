@@ -34,6 +34,10 @@ class SamigoStudent implements AutoCloseable {
     private final String assessmentListUrl;
 
     SamigoStudent(TestUser user, Supplier<BrowserContext> newContext, String assessmentListUrl) {
+        this(user, newContext, assessmentListUrl, false);
+    }
+
+    SamigoStudent(TestUser user, Supplier<BrowserContext> newContext, String assessmentListUrl, boolean startOnList) {
         this.user = user;
         this.assessmentListUrl = assessmentListUrl;
         BrowserContext opened = null;
@@ -43,7 +47,11 @@ class SamigoStudent implements AutoCloseable {
             page = session.newPage();
             sakai = new SakaiHelper(page, SakaiEnvironment.baseUrl(), session.request());
             ui = new SamigoUi(page, sakai);
-            sakai.login(user.username());
+            if (startOnList) {
+                sakai.login(user.username(), assessmentListUrl);
+            } else {
+                sakai.login(user.username());
+            }
         } catch (RuntimeException | Error failure) {
             // The caller cannot close a partially constructed student.
             try (user; BrowserContext failedSession = opened) {
