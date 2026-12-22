@@ -17,15 +17,18 @@ package org.sakaiproject.webapi.test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -43,6 +46,8 @@ import org.sakaiproject.api.common.edu.person.SakaiPersonManager;
 import org.sakaiproject.api.common.type.Type;
 import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.component.api.ServerConfigurationService;
+import org.sakaiproject.content.api.ContentHostingService;
+import org.sakaiproject.content.api.ContentResource;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.ResourceProperties;
 import org.sakaiproject.entity.api.ResourcePropertiesEdit;
@@ -56,6 +61,7 @@ import org.sakaiproject.user.api.Preferences;
 import org.sakaiproject.user.api.PreferencesEdit;
 import org.sakaiproject.user.api.PreferencesService;
 import org.sakaiproject.user.api.UserDirectoryService;
+import org.sakaiproject.util.BaseResourcePropertiesEdit;
 import org.sakaiproject.util.api.FormattedText;
 import org.sakaiproject.webapi.beans.DashboardRestBean;
 import org.sakaiproject.webapi.beans.DashboardWidgetTile;
@@ -78,6 +84,9 @@ public class DashboardControllerTests {
 
     @Mock
     private ServerConfigurationService serverConfigurationService;
+
+    @Mock
+    private ContentHostingService contentHostingService;
 
     @Mock
     private EntityManager entityManager;
@@ -115,6 +124,7 @@ public class DashboardControllerTests {
         ReflectionTestUtils.setField(dashboardController, "sakaiPersonManager", sakaiPersonManager);
         ReflectionTestUtils.setField(dashboardController, "securityService", securityService);
         ReflectionTestUtils.setField(dashboardController, "serverConfigurationService", serverConfigurationService);
+        ReflectionTestUtils.setField(dashboardController, "contentHostingService", contentHostingService);
         ReflectionTestUtils.setField(dashboardController, "entityManager", entityManager);
         ReflectionTestUtils.setField(dashboardController, "siteService", siteService);
         ReflectionTestUtils.setField(dashboardController, "userDirectoryService", userDirectoryService);
@@ -310,7 +320,87 @@ public class DashboardControllerTests {
 
         dashboardController.saveSiteDashboard(siteId, bean);
 
+        verify(properties, never()).removeProperty(Site.PROP_COURSE_IMAGE_URL);
         verify(site).setDescription(clean);
+        verify(siteService).save(site);
+    }
+
+    @Test
+    public void dashboardCopySkipsRetainedFileAfterImageReset() throws Exception {
+
+        Site source = mock(Site.class);
+        Site destination = mock(Site.class);
+        ResourcePropertiesEdit sourceProperties = new BaseResourcePropertiesEdit();
+        ResourcePropertiesEdit destinationProperties = new BaseResourcePropertiesEdit();
+        when(siteService.getSite("source")).thenReturn(source);
+        when(siteService.getSite("destination")).thenReturn(destination);
+        when(source.getProperties()).thenReturn(sourceProperties);
+        when(destination.getProperties()).thenReturn(destinationProperties);
+        when(source.getDescription()).thenReturn("Course overview");
+        when(formattedText.processFormattedText(eq("Course overview"), isNull(), eq(FormattedText.Level.HIGH)))
+                .thenReturn("Course overview");
+
+        String sourceId = "/group/source/course_image.png";
+        String targetId = "/group/destination/course_image.png";
+        when(contentHostingService.getSiteCollection("source")).thenReturn("/group/source/");
+        when(contentHostingService.getSiteCollection("destination")).thenReturn("/group/destination/");
+        when(contentHostingService.getResource(sourceId)).thenReturn(mock(ContentResource.class));
+        when(contentHostingService.copy(sourceId, targetId)).thenReturn(targetId);
+        ContentResource copied = mock(ContentResource.class);
+        when(contentHostingService.getResource(targetId)).thenReturn(copied);
+        when(copied.getUrl()).thenReturn("/access/content" + targetId);
+
+        dashboardController.transferCopyEntities("source", "destination", List.of(), List.of());
+
+        verify(destination).setDescription("Course overview");
+        assertNull(destinationProperties.getProperty(Site.PROP_COURSE_IMAGE_URL));
+        verify(siteService).save(destination);
+        verifyNoInteractions(contentHostingService);
+
+        sourceProperties.addProperty(Site.PROP_COURSE_IMAGE_URL, "/access/content" + sourceId);
+        dashboardController.transferCopyEntities("source", "destination", List.of(), List.of());
+        assertEquals("/access/content" + targetId, destinationProperties.getProperty(Site.PROP_COURSE_IMAGE_URL));
+    }
+
+    @Test
+    public void resetCourseImageRequiresSiteUpdateAndSavesWithDashboard() throws Exception {
+
+        Session session = mock(Session.class);
+        when(session.getUserId()).thenReturn("instructor");
+        when(sessionManager.getCurrentSession()).thenReturn(session);
+        Site site = mock(Site.class);
+        ResourceProperties properties = mock(ResourceProperties.class);
+        when(siteService.getSite("site1")).thenReturn(site);
+        when(site.getReference()).thenReturn("/site/site1");
+        when(site.getProperties()).thenReturn(properties);
+
+        DashboardRestBean bean = new DashboardRestBean();
+        bean.setResetImage(true);
+        assertEquals(403, dashboardController.saveSiteDashboard("site1", bean).getStatusCode().value());
+        verify(properties, never()).removeProperty(Site.PROP_COURSE_IMAGE_URL);
+        verify(siteService, never()).save(site);
+
+        when(securityService.unlock(SiteService.SECURE_UPDATE_SITE, "/site/site1")).thenReturn(true);
+        assertEquals(200, dashboardController.saveSiteDashboard("site1", bean).getStatusCode().value());
+        verify(properties).removeProperty(Site.PROP_COURSE_IMAGE_URL);
+        verify(siteService).save(site);
+    }
+
+    @Test
+    public void resetCourseImageReportsSiteSaveFailure() throws Exception {
+
+        Session session = mock(Session.class);
+        when(session.getUserId()).thenReturn("admin");
+        when(sessionManager.getCurrentSession()).thenReturn(session);
+        when(securityService.isSuperUser()).thenReturn(true);
+        Site site = mock(Site.class);
+        when(siteService.getSite("site1")).thenReturn(site);
+        when(site.getProperties()).thenReturn(mock(ResourceProperties.class));
+        doThrow(new IllegalStateException("Save failed")).when(siteService).save(site);
+
+        DashboardRestBean bean = new DashboardRestBean();
+        bean.setResetImage(true);
+        assertEquals(500, dashboardController.saveSiteDashboard("site1", bean).getStatusCode().value());
         verify(siteService).save(site);
     }
 
