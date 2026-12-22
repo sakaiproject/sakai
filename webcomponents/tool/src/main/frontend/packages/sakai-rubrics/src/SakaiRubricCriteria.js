@@ -113,7 +113,7 @@ export class SakaiRubricCriteria extends RubricsElement {
     const { criterionId, rating } = e.detail;
     const criterion = this.criteriaMap.get(Number(criterionId));
     const draft = this._newRating;
-    const path = rating.id == null ? `?position=${draft.position}` : `/${rating.id}`;
+    const path = rating.id == null ? `?position=${Math.min(draft.position, criterion.ratings.length)}` : `/${rating.id}`;
     const url = `/api/sites/${this.siteId}/rubrics/${this.rubricId}/criteria/${criterionId}/ratings${path}`;
     this.enqueueMutation(() => fetch(url, {
       credentials: "include",
