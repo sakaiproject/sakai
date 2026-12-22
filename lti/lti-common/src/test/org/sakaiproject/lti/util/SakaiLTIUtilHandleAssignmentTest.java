@@ -16,7 +16,6 @@
 package org.sakaiproject.lti.util;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -37,7 +36,6 @@ import org.junit.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.sakaiproject.assignment.api.AssignmentConstants;
-import org.sakaiproject.assignment.api.AssignmentReferenceReckoner;
 import org.sakaiproject.assignment.api.AssignmentService;
 import org.sakaiproject.assignment.api.model.Assignment;
 import org.sakaiproject.assignment.api.model.AssignmentSubmission;
@@ -45,8 +43,6 @@ import org.sakaiproject.assignment.api.model.AssignmentSubmissionSubmitter;
 import org.sakaiproject.authz.cover.SecurityService;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.component.cover.ServerConfigurationService;
-import org.sakaiproject.lti.api.LTIService;
-import org.sakaiproject.lti13.LineItemUtil;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
@@ -112,44 +108,6 @@ public class SakaiLTIUtilHandleAssignmentTest {
 		sessionManager.close();
 		securityService.close();
 		serverConfigurationService.close();
-	}
-
-	@Test
-	public void resolvesLegacyGradingOwnershipFromTheAssignmentReference() {
-		Assignment assignment = ltiAssignment(false, false);
-		assignment.setContentId(17);
-		when(assignmentService.getAssignmentsForContext(SITE_ID)).thenReturn(List.of(assignment));
-		LTIService lti = mock(LTIService.class);
-		componentManager.when(() -> ComponentManager.get(LTIService.class)).thenReturn(lti);
-		when(lti.getContent(17L, SITE_ID)).thenReturn(Map.of(LTIService.LTI_TOOL_ID, 30L, LTIService.LTI_ID, 17L));
-
-		String assignmentRef = AssignmentReferenceReckoner.reckoner().assignment(assignment).reckon().getReference();
-		assertEquals(List.of(30L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, null, "IMS-AGS", assignmentRef, "legacy"));
-		assertEquals(List.of(30L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, null, "Assignments", assignmentRef, null));
-		assertEquals(List.of(31L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, null, "IMS-AGS", assignmentRef, "31|17"));
-		assertEquals(List.of(), LineItemUtil.getGradebookScoreToolIds("copied-site", null, "IMS-AGS", assignmentRef, null));
-	}
-
-	@Test
-	public void resolvesGradingOwnershipFromAllAssignmentsLinkedByGradebookItemId() throws Exception {
-		Assignment assignment = ltiAssignment(false, false);
-		assignment.setContentId(17);
-		Assignment anotherTool = ltiAssignment(false, false);
-		anotherTool.setContentId(18);
-		Assignment noTool = ltiAssignment(false, false);
-		noTool.setContentId(null);
-		when(assignmentService.getAssignmentsForGradebookLink(SITE_ID, "42"))
-				.thenReturn(List.of(noTool, anotherTool, assignment));
-		LTIService lti = mock(LTIService.class);
-		componentManager.when(() -> ComponentManager.get(LTIService.class)).thenReturn(lti);
-		when(lti.getContent(17L, SITE_ID)).thenReturn(Map.of(LTIService.LTI_TOOL_ID, 30L, LTIService.LTI_ID, 17L));
-		when(lti.getContent(18L, SITE_ID)).thenReturn(Map.of(LTIService.LTI_TOOL_ID, 31L, LTIService.LTI_ID, 18L));
-
-		assertEquals(List.of(30L, 31L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 42L, null, null, null));
-		assertEquals(List.of(29L, 30L, 31L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 42L, "IMS-AGS", "29|0", null));
-		assertEquals(List.of(31L, 30L), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 42L, "IMS-AGS", "31|18", null));
-		assertNull(LineItemUtil.getAssignmentForGradebookLink(SITE_ID, 42L));
-		assertEquals(List.of(), LineItemUtil.getGradebookScoreToolIds(SITE_ID, 43L, null, null, null));
 	}
 
 	@Test

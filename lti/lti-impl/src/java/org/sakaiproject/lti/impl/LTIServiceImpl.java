@@ -66,7 +66,6 @@ import org.sakaiproject.lti.api.LtiBearerSessionConstants;
 import org.sakaiproject.lti.api.LtiBearerSessions;
 import org.sakaiproject.lti.api.LTIExportService.ExportType;
 import org.sakaiproject.lti.api.LTIService;
-import org.sakaiproject.lti13.LineItemUtil;
 import org.sakaiproject.lti.api.LTISubstitutionsFilter;
 import org.sakaiproject.lti.api.LTIToolPermissionService;
 import org.sakaiproject.lti.api.model.LtiContent;
@@ -1943,26 +1942,6 @@ public class LTIServiceImpl implements LTIService {
 	public LtiToolBean getToolAsBean(Long key, String siteId) {
 		Map<String, Object> toolMap = getTool(key, siteId);
 		return toolMap != null ? LtiToolBean.of(toolMap) : null;
-	}
-
-	@Override
-	@Transactional(readOnly = true)
-	public List<GradebookScoreTool> getGradebookScoreTools(String siteId, Long gradebookItemId, String externalAppName, String externalId, String externalData) {
-		if (StringUtils.isBlank(siteId)) {
-			return List.of();
-		}
-		return LineItemUtil.getGradebookScoreToolIds(siteId, gradebookItemId, externalAppName, externalId, externalData)
-			.stream()
-			.map(toolId -> getActiveGradebookScoreTool(siteId, toolId))
-			.flatMap(Optional::stream)
-			.toList();
-	}
-
-	private Optional<GradebookScoreTool> getActiveGradebookScoreTool(String siteId, Long toolId) {
-		ToolLinkFilter placements = new ToolLinkFilter(siteId, true, toolId, Map.of(), null, '=', List.of(siteId));
-		return contentRepository.countToolLinks(placements) == 0
-			? Optional.empty() : toolRepository.findById(toolId)
-				.map(tool -> new GradebookScoreTool(toolId, StringUtils.defaultIfBlank(tool.getTitle(), "LTI")));
 	}
 
 	@Override

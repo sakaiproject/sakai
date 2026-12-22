@@ -1341,8 +1341,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
 
             if (RubricsConstants.RBCS_TOOL_GRADEBOOKNG.equals(toolId) && requestedRubricId > 0) {
                 long gradebookItemId = NumberUtils.toLong(toolItemId);
-                Long existingRubricId = existingAssociation.map(association -> association.getRubric().getId()).orElse(null);
-                if (gradebookItemId > 0 && !requestedRubricId.equals(existingRubricId)) {
+                if (gradebookItemId > 0) {
                     gradingService.checkGradebookRubricAttachment(gradebookItemId);
                 }
             }

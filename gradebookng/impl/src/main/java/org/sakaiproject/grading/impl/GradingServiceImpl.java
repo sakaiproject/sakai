@@ -119,7 +119,6 @@ import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.tool.api.SessionManager;
-import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.plus.api.PlusService;
 import org.sakaiproject.grading.api.GradingAuthz;
 import org.sakaiproject.util.ResourceLoader;
@@ -127,7 +126,6 @@ import org.sakaiproject.util.api.LocaleService;
 import org.springframework.lang.Nullable;
 import org.springframework.orm.hibernate5.HibernateOptimisticLockingFailureException;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -162,7 +160,6 @@ public class GradingServiceImpl implements GradingService {
     @Autowired private CacheManager cacheManager;
     @Autowired private PlusService plusService;
     @Autowired private LocaleService localeService;
-    @Autowired private ObjectProvider<LTIService> ltiServices;
     @Autowired private ResourceLoader resourceLoader;
     @Autowired private SiteService siteService;
     @Autowired private SectionAwareness sectionAwareness;
@@ -4067,25 +4064,11 @@ public class GradingServiceImpl implements GradingService {
     public static final String UPDATE_SAME_SCORE_PROP = "gradebook.externalAssessments.updateSameScore";
     public static final boolean UPDATE_SAME_SCORE_PROP_DEFAULT = false;
 
-    private List<LTIService.GradebookScoreTool> getGradebookScoreTools(String siteId, Assignment assignment) {
-        LTIService service = ltiServices.getIfAvailable();
-        return service == null ? List.of() : service.getGradebookScoreTools(siteId, assignment.getId(),
-                assignment.getExternalAppName(), assignment.getExternalId(), assignment.getExternalData());
-    }
-
-    @Override
-    public Optional<String> getExternalGradeSourceTitle(String siteId, Assignment assignment) {
-        return getGradebookScoreTools(siteId, assignment).stream().findFirst().map(LTIService.GradebookScoreTool::title);
-    }
-
     @Override
     @Transactional(readOnly = true)
     public void checkGradebookRubricAttachment(long assignmentId) {
         gradingPersistenceManager.getAssignmentById(assignmentId).ifPresent(assignment -> {
-            String gradebookUid = assignment.getGradebook().getUid();
-            Group group = siteService.findGroup(gradebookUid);
-            String siteId = group == null ? gradebookUid : group.getContainingSite().getId();
-            if (!getGradebookScoreTools(siteId, getAssignmentDefinition(assignment, false)).isEmpty()) {
+            if (Assignment.IMS_AGS.equals(assignment.getExternalAppName())) {
                 throw new AssessmentInUseException("This Gradebook item receives grades from an LTI tool.");
             }
         });

@@ -22,11 +22,9 @@ import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Iterator;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Date;
 import java.util.HashMap;
 import java.time.Instant;
@@ -74,7 +72,7 @@ import org.tsugi.lti13.LTI13Util;
 public class LineItemUtil {
 	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-	public static final String GB_EXTERNAL_APP_NAME = "IMS-AGS";
+	public static final String GB_EXTERNAL_APP_NAME = Assignment.IMS_AGS;
 	public static final String ASSIGNMENTS_EXTERNAL_APP_NAME = "Assignments"; // Avoid circular references
 	/** Tool id stored in {@code GB_GRADABLE_OBJECT_T.EXTERNAL_APP_NAME} for gradebook columns owned by Assignments. */
 	public static final String ASSIGNMENT_GRADES_TOOL_ID = "sakai.assignment.grades";
@@ -267,61 +265,18 @@ public class LineItemUtil {
 			return null;
 		}
 
-		return getPreferredToolContentKey(gradebookColumn.getExternalId(), gradebookColumn.getExternalData());
-	}
-
-	private static String getPreferredToolContentKey(String externalId, String externalData) {
-		externalId = StringUtils.trimToNull(externalId);
+		String externalId = StringUtils.trimToNull(gradebookColumn.getExternalId());
 		if (hasValidExternalIdFormat(externalId)) {
 			String[] parts = externalId.split(ID_SEPARATOR_REGEX, -1);
 			return parts[0] + ID_SEPARATOR + parts[1];
 		}
 
-		externalData = StringUtils.trimToNull(externalData);
+		String externalData = StringUtils.trimToNull(gradebookColumn.getExternalData());
 		if (hasValidExternalDataFormat(externalData)) {
 			return externalData;
 		}
 
 		return null;
-	}
-
-	public static List<Long> getGradebookScoreToolIds(String siteId, Long gradebookItemId, String externalAppName, String externalId, String externalData) {
-		String key = GB_EXTERNAL_APP_NAME.equals(externalAppName)
-				? getPreferredToolContentKey(externalId, externalData) : null;
-		LinkedHashSet<Long> toolIds = new LinkedHashSet<>();
-		Long metadataToolId = getToolIdFromKey(key);
-		if (metadataToolId != null) {
-			toolIds.add(metadataToolId);
-		}
-
-		String assignmentRef = StringUtils.trimToNull(externalId);
-		boolean lookupAssignmentRef = key == null && isAssignmentColumn(assignmentRef);
-		if (lookupAssignmentRef || gradebookItemId != null) {
-			pushAdvisor();
-			try {
-				if (lookupAssignmentRef) {
-					Long toolId = getToolIdFromKey(getAssignmentReferenceToolKey(siteId, assignmentRef, null));
-					if (toolId != null) {
-						toolIds.add(toolId);
-					}
-				}
-				if (gradebookItemId != null) {
-					getAssignmentsForGradebookLink(siteId, gradebookItemId).stream()
-							.map(assignment -> constructToolKeyFromAssignmentContent(siteId, assignment))
-							.map(LineItemUtil::getToolIdFromKey)
-							.filter(Objects::nonNull)
-							.sorted()
-							.forEach(toolIds::add);
-				}
-			} finally {
-				popAdvisor();
-			}
-		}
-		return List.copyOf(toolIds);
-	}
-
-	private static Long getToolIdFromKey(String key) {
-		return LTIUtil.toLongNull(StringUtils.substringBefore(key, ID_SEPARATOR));
 	}
 
 	private static Map<String, String> parseLineItemMetadata(String lineItemMetadata, Assignment gradebookColumn) {
@@ -732,11 +687,6 @@ public class LineItemUtil {
 		return retval;
 	}
 
-	private static String getAssignmentReferenceToolKey(String siteId, String assignmentRef, Map<String, String> knownKeys) {
-		Map<String, String> keys = knownKeys == null ? getExternalIdsForToolAssignments(siteId) : knownKeys;
-		return keys.get(assignmentRef);
-	}
-
 	private static boolean toolIdMatchesKey(Long toolId, String toolContentKey) {
 		if (toolId == null || StringUtils.isBlank(toolContentKey)) {
 			return false;
@@ -817,7 +767,10 @@ public class LineItemUtil {
 		if (GB_EXTERNAL_APP_NAME.equals(appName)) {
 			String key = getPreferredToolContentKey(gbColumn);
 			if (StringUtils.isBlank(key) && isAssignmentColumn(assignmentExternalId)) {
-				key = getAssignmentReferenceToolKey(contextId, assignmentExternalId, refMap);
+				if (refMap == null) {
+					refMap = getExternalIdsForToolAssignments(contextId);
+				}
+				key = refMap != null ? refMap.get(assignmentExternalId) : null;
 			}
 			boolean owned = toolId == null || toolIdMatchesKey(toolId, key);
 			// Pass to the constructor an assignment object if it is associated with this gradebook item; otherwise, the value is null.
@@ -867,7 +820,10 @@ public class LineItemUtil {
 		}
 
 		if (isAssignmentColumn(assignmentExternalId)) {
-			String key = getAssignmentReferenceToolKey(contextId, assignmentExternalId, refMap);
+			if (refMap == null) {
+				refMap = getExternalIdsForToolAssignments(contextId);
+			}
+			String key = refMap != null ? refMap.get(assignmentExternalId) : null;
 			if (StringUtils.isBlank(key)) {
 				return LtiLineItemRowResolution.none();
 			}
@@ -905,26 +861,21 @@ public class LineItemUtil {
 	 * If more than one assignment is associated with the GB item. Return null and log a warning.
 	 */
 	public static org.sakaiproject.assignment.api.model.Assignment getAssignmentForGradebookLink(String contextId, Long gbColumnId) {
-		List<org.sakaiproject.assignment.api.model.Assignment> assignments = getAssignmentsForGradebookLink(contextId, gbColumnId);
-		if (assignments.size() == 1) {
-			return assignments.get(0);
-		}
-		if (assignments.size() > 1) {
-			log.warn("More than one assignment is associated with gradebook item {} in site {}", gbColumnId, contextId);
-		}
-		return null;
-	}
-
-	private static List<org.sakaiproject.assignment.api.model.Assignment> getAssignmentsForGradebookLink(String siteId, Long gradebookItemId) {
+		org.sakaiproject.assignment.api.model.Assignment asn = null;
+		// More than one assignment could be associated with a gradebook assignment.
 		org.sakaiproject.assignment.api.AssignmentService assignmentService = ComponentManager.get(org.sakaiproject.assignment.api.AssignmentService.class);
+		List<org.sakaiproject.assignment.api.model.Assignment> assignmentsLinkedToGbColumn = null;
 		try {
-			List<org.sakaiproject.assignment.api.model.Assignment> assignments =
-					assignmentService.getAssignmentsForGradebookLink(siteId, String.valueOf(gradebookItemId));
-			return assignments == null ? List.of() : assignments;
+			assignmentsLinkedToGbColumn = assignmentService.getAssignmentsForGradebookLink(contextId, String.valueOf(gbColumnId));
 		} catch (Exception e) {
-			log.debug("Could not find Assignments linked to Gradebook item {} in site {}", gradebookItemId, siteId, e);
-			return List.of();
+			log.debug("Could not find an assignment assoicated with gradebook item {} in site {}", gbColumnId, contextId);
 		}
+		if (assignmentsLinkedToGbColumn != null && assignmentsLinkedToGbColumn.size() == 1) {
+			asn = assignmentsLinkedToGbColumn.get(0);
+		} else if (assignmentsLinkedToGbColumn != null && assignmentsLinkedToGbColumn.size() > 1) {
+		    log.warn("More than one assignment is associated with gradebook item {} in site {}", gbColumnId, contextId);
+		}
+		return asn;
 	}
 
 	/**

@@ -266,8 +266,7 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 				error(new ResourceModel("error.addgradeitem.exception").getObject());
 				success = false;
 			} catch (final AssessmentInUseException e) {
-				String toolTitle = businessService.getGradebookScoreToolTitle(currentSiteId, assignment).orElse("LTI");
-				error(MessageFormat.format(getString("info.rubric_lti_item"), toolTitle));
+				error(getString("info.rubric_lti_item"));
 				success = false;
 			} catch (final Exception e) {
 				error(new ResourceModel("error.addgradeitem.exception").getObject());

@@ -88,27 +88,6 @@ public class LTIServiceToolLinksTest extends AbstractTransactionalJUnit4SpringCo
     }
 
     @Test
-    public void identifiesTheAgsToolOnlyWhileItHasAPlacementInTheCurrentSite() {
-        LtiTool tool = tool("https://example.com");
-        LtiContent placement = content(tool, "site-a", "Activity", null);
-        content(tool, null, "Global link", null);
-        String key = tool.getId() + "|" + placement.getId();
-
-        assertEquals(List.of(new LTIService.GradebookScoreTool(tool.getId(), "Test tool")),
-                ltiService.getGradebookScoreTools("site-a", null, "IMS-AGS", key, null));
-        assertEquals(List.of(new LTIService.GradebookScoreTool(tool.getId(), "Test tool")),
-                ltiService.getGradebookScoreTools("site-a", null, "IMS-AGS", key + "|resource|grade|", null));
-        assertEquals(List.of(new LTIService.GradebookScoreTool(tool.getId(), "Test tool")),
-                ltiService.getGradebookScoreTools("site-a", null, "IMS-AGS", null, key));
-        assertEquals(List.of(), ltiService.getGradebookScoreTools("site-b", null, "IMS-AGS", key, null));
-        assertEquals(List.of(), ltiService.getGradebookScoreTools("site-a", null, null, key, null));
-
-        contents.delete(placement);
-        sessionFactory.getCurrentSession().flush();
-        assertEquals(List.of(), ltiService.getGradebookScoreTools("site-a", null, "IMS-AGS", key, null));
-    }
-
-    @Test
     public void repositoryBoundsTheDatabasePage() {
         LtiTool tool = tool("https://example.com");
         for (int i = 0; i < 60; i++) content(tool, "site-a", String.format("Link %03d", i), null);

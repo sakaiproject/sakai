@@ -934,10 +934,7 @@ public interface GradingService extends EntityProducer {
      */
     public void registerExternalAssignmentProvider(ExternalAssignmentProvider provider);
 
-    /** Returns the display title of the active external grading source, when present. */
-    Optional<String> getExternalGradeSourceTitle(String siteId, Assignment assignment);
-
-    /** Rejects attaching a rubric to a Gradebook item with an active external grading source. */
+    /** Rejects rubric attachment to an IMS-AGS Gradebook item. */
     void checkGradebookRubricAttachment(long assignmentId);
 
     /**

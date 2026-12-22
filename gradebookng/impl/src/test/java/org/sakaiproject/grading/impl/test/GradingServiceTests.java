@@ -56,7 +56,6 @@ import org.sakaiproject.grading.api.repository.CourseGradeRepository;
 import org.sakaiproject.grading.api.repository.LetterGradePercentMappingRepository;
 import org.sakaiproject.grading.api.SortType;
 import org.sakaiproject.grading.impl.GradingServiceImpl;
-import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.section.api.SectionAwareness;
 import org.sakaiproject.section.api.coursemanagement.EnrollmentRecord;
 import org.sakaiproject.section.api.facade.Role;
@@ -94,7 +93,6 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     @Autowired private SessionFactory sessionFactory;
     @Autowired private CourseGradeRepository courseGradeRepository;
     @Autowired private GradingService gradingService;
-    @Autowired private LTIService ltiService;
     @Autowired private LetterGradePercentMappingRepository letterGradePercentMappingRepository;
     @Autowired private EventTrackingService eventTrackingService;
     @Autowired private LocaleService localeService;
@@ -130,7 +128,6 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     @Before
     public void setup() {
 
-        reset(ltiService);
         reset(sectionAwareness);
         reset(sessionManager);
         reset(securityService);
@@ -750,16 +747,13 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
     }
 
     @Test
-    public void blocksRubricAttachmentWhileGradebookItemHasAnActiveExternalGradingSource() {
+    public void blocksRubricAttachmentToAgsItems() {
         Gradebook gradebook = createGradebook();
         ass1.setExternalAppName("IMS-AGS");
-        ass1.setExternalId("30|1");
         Long itemId = createAssignment1(gradebook);
-        when(ltiService.getGradebookScoreTools(siteId, itemId, "IMS-AGS", "30|1", null))
-                .thenReturn(List.of(new LTIService.GradebookScoreTool(30L, "Test tool")), List.of());
 
         assertThrows(AssessmentInUseException.class, () -> gradingService.checkGradebookRubricAttachment(itemId));
-        gradingService.checkGradebookRubricAttachment(itemId);
+        gradingService.checkGradebookRubricAttachment(createAssignment2(gradebook));
     }
 
     @Test

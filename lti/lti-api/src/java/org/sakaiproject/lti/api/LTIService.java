@@ -699,11 +699,6 @@ public interface LTIService extends LTISubstitutionsFilter {
      */
     LtiToolBean getToolAsBean(Long key, String siteId);
 
-    record GradebookScoreTool(long id, String title) {}
-
-    /** Returns AGS scoring tools that still have a placement in the item's site. */
-    List<GradebookScoreTool> getGradebookScoreTools(String siteId, Long gradebookItemId, String externalAppName, String externalId, String externalData);
-
     /**
      * Get a single LTI tool as a Bean (alias for getToolAsBean)
      * @param key The tool ID
