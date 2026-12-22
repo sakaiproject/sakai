@@ -126,7 +126,7 @@ export class SakaiRubricCriteria extends RubricsElement {
       if (rating.id == null) {
         criterion.ratings.splice(draft.position, 0, saved);
       } else {
-        Object.assign(rating, saved);
+        Object.assign(criterion.ratings.find(r => r.id == saved.id), saved);
       }
       e.target.saved();
       this.requestUpdate();
