@@ -80,7 +80,7 @@ class SamigoGradebookTest extends SakaiUiTestBase {
     }
 
     private void openCourse() {
-        if (siteUrl == null) {
+        if (toolUrl == null) {
             siteUrl = newCourse();
             toolUrl = samigo.toolUrl(siteUrl);
         }

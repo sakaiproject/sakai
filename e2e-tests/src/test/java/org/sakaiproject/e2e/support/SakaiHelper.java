@@ -98,6 +98,11 @@ public class SakaiHelper {
     }
 
     public void login(String username) {
+        login(username, "/portal/");
+    }
+
+    /** Start the authenticated session on a specific portal page, including its tutorial handling. */
+    public void login(String username, String portalUrl) {
         String resolvedUsername = resolveUser(username);
 
         // Cancel the previous page before replacing its authenticated session.
@@ -113,7 +118,7 @@ public class SakaiHelper {
         } finally {
             response.dispose();
         }
-        gotoPath("/portal/");
+        gotoPath(portalUrl);
         assertThat(page.locator("#sakai-account-panel")).hasCount(1);
 
         dismissTutorial();

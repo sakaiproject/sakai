@@ -324,11 +324,11 @@ final class SamigoUi {
 
     /** Opens the question pool list from the tool landing page. */
     void openPools(String siteUrl) {
-        openPoolsFromTool(toolUrl(siteUrl));
+        open(siteUrl);
+        openPoolsFromLandingPage();
     }
 
-    void openPoolsFromTool(String url) {
-        openTool(url);
+    void openPoolsFromLandingPage() {
         page.locator("[id='authorIndexForm:questionPoolsLink']").click();
         assertThat(page.locator("[id='questionpool:add']")).isVisible();
     }
@@ -352,6 +352,10 @@ final class SamigoUi {
     void importPool(java.nio.file.Path file) {
         sakai.waitForPortalFocus();
         sakai.submitForm(() -> page.locator("[id='questionpool:import']").click());
+        uploadPool(file);
+    }
+
+    void uploadPool(java.nio.file.Path file) {
         page.locator("#importPoolForm input[type='file']").setInputFiles(file);
         page.locator("[id='importPoolForm:questionPoolLink']").click();
         assertThat(page.locator("[id='questionpool:TreeTable']")).isVisible();
@@ -374,8 +378,9 @@ final class SamigoUi {
 
     /** Ticks the questions of the open pool whose text contains each of {@code texts}. */
     void selectPoolQuestions(String... texts) {
+        Locator questions = poolQuestions();
         for (String text : texts) {
-            poolQuestions().filter(new Locator.FilterOptions().setHasText(text))
+            questions.filter(new Locator.FilterOptions().setHasText(text))
                 .locator("input[id$=':removeCheckbox:0']").check();
         }
     }
