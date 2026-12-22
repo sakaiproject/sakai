@@ -8,6 +8,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
 
     rating: { type: Object },
     criterionId: { attribute: "criterion-id", type: String },
+    criterionRemoved: { type: Boolean },
     removable: { attribute: "removable", type: Boolean },
     isLocked: { attribute: "is-locked", type: Boolean },
     minpoints: Number,
@@ -76,7 +77,9 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
               <button type="button" class="btn-close" ?disabled=${this._creating} data-bs-dismiss="modal" aria-label="${this._i18n.close_dialog}"></button>
             </div>
             <div class="modal-body">
-              ${this.renderSaveError()}
+              ${this.criterionRemoved ? html`
+                <div class="sak-banner-error" role="alert">${this.tr("rating_criterion_removed")}</div>
+              ` : this.renderSaveError()}
               <div class="d-flex">
                 <div class="">
                   <label class="label-rubrics form-label" for="rating-title-edit-${this._editorId}">${this._i18n.rating_title}</label>
@@ -103,7 +106,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
               </div>
             </div>
             <div class="modal-footer">
-              <button class="btn btn-xs btn-primary" title="${this._i18n.save} ${this.rating.title}" ?disabled=${this._creating} @click=${this._saveEdit}>
+              <button class="btn btn-xs btn-primary" title="${this._i18n.save} ${this.rating.title}" ?disabled=${this._creating || this.criterionRemoved} @click=${this._saveEdit}>
                 ${this._i18n.save}
               </button>
               ${!this.isLocked && this.rating.id != null ? html`

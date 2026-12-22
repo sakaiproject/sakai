@@ -111,20 +111,25 @@ export class SakaiRubricCriteria extends RubricsElement {
     e.stopPropagation();
 
     const { criterionId, rating } = e.detail;
-    const criterion = this.criteriaMap.get(Number(criterionId));
     const draft = this._newRating;
-    const path = rating.id == null ? `?position=${Math.min(draft.position, criterion.ratings.length)}` : `/${rating.id}`;
-    const url = `/api/sites/${this.siteId}/rubrics/${this.rubricId}/criteria/${criterionId}/ratings${path}`;
-    this.enqueueMutation(() => fetch(url, {
-      credentials: "include",
-      headers: { "Content-Type": "application/json", "If-Match": `"${this.closest("sakai-rubric").rubric.version}"` },
-      method: "POST",
-      body: JSON.stringify(rating),
-    })
-    .then(r => this.readSaveResponse(r)))
-    .then(saved => {
-      if (rating.id == null) {
-        criterion.ratings.splice(draft.position, 0, saved);
+    this.enqueueMutation(async () => {
+      const criterion = this.criteriaMap.get(Number(criterionId));
+      if (!criterion) {
+        throw new Error(`Criterion ${criterionId} was removed before saving the rating`);
+      }
+
+      const position = rating.id == null ? Math.min(draft.position, criterion.ratings.length) : null;
+      const path = position != null ? `?position=${position}` : `/${rating.id}`;
+      const url = `/api/sites/${this.siteId}/rubrics/${this.rubricId}/criteria/${criterionId}/ratings${path}`;
+      const response = await fetch(url, {
+        credentials: "include",
+        headers: { "Content-Type": "application/json", "If-Match": `"${this.closest("sakai-rubric").rubric.version}"` },
+        method: "POST",
+        body: JSON.stringify(rating),
+      });
+      const saved = await this.readSaveResponse(response);
+      if (position != null) {
+        criterion.ratings.splice(position, 0, saved);
       } else {
         Object.assign(criterion.ratings.find(r => r.id == saved.id), saved);
       }
@@ -133,8 +138,7 @@ export class SakaiRubricCriteria extends RubricsElement {
       this.updateComplete.then(() => this.renderRoot.querySelector(`#criterion-ratings-reorderer-${criterion.id}`).requestUpdate());
       this.letShareKnow();
       this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
-    })
-    .catch(error => e.target.reportSaveError(error));
+    }).catch(error => e.target.reportSaveError(error));
   }
 
   deleteCriterion(e) {
@@ -348,6 +352,7 @@ export class SakaiRubricCriteria extends RubricsElement {
         <sakai-rubric-criterion-rating-edit
             criterion-id="${this._newRating.criterion.id}"
             .rating=${this._newRating.rating}
+            .criterionRemoved=${!this.criteriaMap.has(this._newRating.criterion.id)}
             minpoints="${ifDefined(this._newRating.criterion.pointrange?.low)}"
             maxpoints="${ifDefined(this._newRating.criterion.pointrange?.high)}"
             @save-rating=${this.saveRating}
