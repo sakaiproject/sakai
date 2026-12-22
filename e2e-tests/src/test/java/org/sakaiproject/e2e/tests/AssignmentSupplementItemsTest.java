@@ -224,6 +224,7 @@ class AssignmentSupplementItemsTest extends SakaiUiTestBase {
     private void startAssignment(String title) {
         assignments.add();
         assignments.title(title);
+        assignments.assignToSite();
         assignments.instructions("<p>With supplement items.</p>");
         assignments.maxPoints("10");
         assignments.option("new_assignment_send_to_gradebook", false);

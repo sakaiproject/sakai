@@ -1,0 +1,69 @@
+<section ident="1" title="Part 1">
+  <item ident="1" title="Multiple Choice">
+    <itemmetadata><qtimetadata>
+      <qtimetadatafield><fieldlabel>qmd_itemtype</fieldlabel><fieldentry>Multiple Choice</fieldentry></qtimetadatafield>
+      <qtimetadatafield><fieldlabel>RANDOMIZE</fieldlabel><fieldentry>false</fieldentry></qtimetadatafield>
+    </qtimetadata></itemmetadata>
+    <presentation><flow>
+      <material><mattext>Which planet is closest to the sun?</mattext></material>
+      <response_lid ident="MCSC" rcardinality="Single"><render_choice shuffle="No">
+        <response_label ident="A"><material><mattext>Mercury</mattext></material></response_label>
+        <response_label ident="B"><material><mattext>Venus</mattext></material></response_label>
+        <response_label ident="C"><material><mattext>Earth</mattext></material></response_label>
+      </render_choice></response_lid>
+    </flow></presentation>
+    <resprocessing>
+      <outcomes><decvar defaultval="0" maxvalue="10" minvalue="0" varname="SCORE"/></outcomes>
+      <respcondition continue="No" title="Correct">
+        <conditionvar><varequal case="Yes" respident="MCSC">A</varequal></conditionvar>
+        <setvar action="Add" varname="SCORE">10</setvar>
+        <displayfeedback feedbacktype="Response" linkrefid="Correct"/>
+        <displayfeedback feedbacktype="Response" linkrefid="AnswerFeedback"/>
+      </respcondition>
+      <respcondition continue="No" title="InCorrect">
+        <conditionvar><varequal case="Yes" respident="MCSC">B</varequal></conditionvar>
+        <setvar action="Add" varname="SCORE">0</setvar>
+        <displayfeedback feedbacktype="Response" linkrefid="InCorrect"/>
+        <displayfeedback feedbacktype="Response" linkrefid="AnswerFeedback">Venus is the second planet.</displayfeedback>
+      </respcondition>
+      <respcondition continue="No" title="InCorrect">
+        <conditionvar><varequal case="Yes" respident="MCSC">C</varequal></conditionvar>
+        <setvar action="Add" varname="SCORE">0</setvar>
+        <displayfeedback feedbacktype="Response" linkrefid="InCorrect"/>
+        <displayfeedback feedbacktype="Response" linkrefid="AnswerFeedback"/>
+      </respcondition>
+    </resprocessing>
+    <itemfeedback ident="Correct">
+      <flow_mat><material><mattext>Correct answer feedback for Mercury.</mattext></material></flow_mat>
+    </itemfeedback>
+    <itemfeedback ident="InCorrect">
+      <flow_mat><material><mattext>Mercury orbits closest to the sun.</mattext></material></flow_mat>
+    </itemfeedback>
+  </item>
+  <item ident="2" title="True False">
+    <itemmetadata><qtimetadata>
+      <qtimetadatafield><fieldlabel>qmd_itemtype</fieldlabel><fieldentry>True False</fieldentry></qtimetadatafield>
+      <qtimetadatafield><fieldlabel>RANDOMIZE</fieldlabel><fieldentry>false</fieldentry></qtimetadatafield>
+    </qtimetadata></itemmetadata>
+    <presentation><flow>
+      <material><mattext>The sky is blue on a clear day.</mattext></material>
+      <response_lid ident="TF02" rcardinality="Single"><render_choice shuffle="No">
+        <response_label ident="A"><material><mattext>True</mattext></material></response_label>
+        <response_label ident="B"><material><mattext>False</mattext></material></response_label>
+      </render_choice></response_lid>
+    </flow></presentation>
+    <resprocessing>
+      <outcomes><decvar defaultval="0" maxvalue="10" minvalue="0" varname="SCORE"/></outcomes>
+      <respcondition continue="No" title="Correct">
+        <conditionvar><varequal case="Yes" respident="TF02">A</varequal></conditionvar>
+        <setvar action="Add" varname="SCORE">10</setvar>
+        <displayfeedback feedbacktype="Response" linkrefid="Correct"/>
+      </respcondition>
+      <respcondition continue="No" title="InCorrect">
+        <conditionvar><varequal case="Yes" respident="TF02">B</varequal></conditionvar>
+        <setvar action="Add" varname="SCORE">0</setvar>
+        <displayfeedback feedbacktype="Response" linkrefid="InCorrect"/>
+      </respcondition>
+    </resprocessing>
+  </item>
+</section>

@@ -27,7 +27,9 @@ import java.time.ZoneId;
 import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.sakaiproject.e2e.support.SakaiHelper;
@@ -42,6 +44,7 @@ final class AssignmentsUi {
 
     private final Page page;
     private final SakaiHelper sakai;
+    private final Map<String, String> assignmentResetUrls = new HashMap<>();
 
     AssignmentsUi(Page page, SakaiHelper sakai) {
         this.page = page;
@@ -95,15 +98,17 @@ final class AssignmentsUi {
 
     /** Opens the Assignments tool on its landing page, the assignment list. */
     void open(String siteUrl) {
-        openTool(siteUrl, "Assignments");
-        // The tool keeps its last view (such as a submission confirmation) unless it is reset.
-        String url = page.url();
-        String reset = url.replaceFirst("/tool/([^/?#]+).*", "/tool-reset/$1");
-        if (!reset.equals(url)) {
-            page.navigate(reset);
-        }
+        page.navigate(assignmentResetUrls.computeIfAbsent(siteUrl, this::assignmentResetUrl));
         assertThat(heading().filter(new Locator.FilterOptions().setHasText("Assignments")))
             .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(OPEN_TIMEOUT));
+    }
+
+    /** Only the placement URL is shared across logins. Reset the tool on every visit. */
+    private String assignmentResetUrl(String siteUrl) {
+        page.navigate(siteUrl);
+        Locator tool = page.locator("li.site-list-item.is-current-site a:has(.si-sakai-assignment-grades)").first();
+        assertThat(tool).isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(OPEN_TIMEOUT));
+        return tool.getAttribute("href").replace("/tool/", "/tool-reset/");
     }
 
     /** The links in the tool menu (Add, Assignments by Student, Options...). */

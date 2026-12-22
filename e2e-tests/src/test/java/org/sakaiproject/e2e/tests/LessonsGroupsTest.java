@@ -69,6 +69,8 @@ class LessonsGroupsTest extends SakaiUiTestBase {
             String groupId = page.locator("#selectedGroups option")
                 .filter(new Locator.FilterOptions().setHasText(group)).getAttribute("value");
             page.locator("#selectedGroups").selectOption(groupId);
+        } else {
+            page.locator("#site").check();
         }
         page.locator(".act input[name=post]").click();
         assertThat(page.locator("#assignments-list tr").filter(new Locator.FilterOptions().setHasText(title)))
@@ -86,9 +88,8 @@ class LessonsGroupsTest extends SakaiUiTestBase {
         Locator proceed = tool.locator("#confirm");
         assertThat(proceed).isAttached(new LocatorAssertions.IsAttachedOptions().setTimeout(TOOL_LOAD_TIMEOUT));
         Frame frame = page.locator("#iframe1").elementHandle().contentFrame();
-        frame.evaluate("text => CKEDITOR.instances['Assignment.view_submission_text'].setData(text)",
-            "<p>Work for " + title + "</p>");
-        proceed.click();
+        sakai.typeCkEditor(frame, AssignmentsUi.SUBMISSION_TEXT, "<p>Work for " + title + "</p>");
+        frame.waitForNavigation(proceed::click);
         tool.locator("#post").click();
         assertThat(tool.locator("body")).containsText("Submission Confirmation");
     }

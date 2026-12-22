@@ -83,7 +83,7 @@ class AssignmentDraftFeedbackReleaseTest extends SakaiUiTestBase {
             if ("upload".equals(releasePath)) {
                 uploadFeedback(title, students);
             } else if ("bulk".equals(releasePath)) {
-                page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Release Grades").setExact(true)).click();
+                assignments.releaseGrades();
             }
             if (!useGrader) {
                 for (TestUser student : students) {
@@ -182,7 +182,7 @@ class AssignmentDraftFeedbackReleaseTest extends SakaiUiTestBase {
         page.locator("#selectall").uncheck();
         page.locator("#feedbackComments").check();
         page.locator("#release_true").check();
-        page.locator("#uploadButton").click();
+        sakai.submitForm(() -> page.locator("#uploadButton").click());
     }
 
     private void closeAssignment(String siteUrl, String title) {

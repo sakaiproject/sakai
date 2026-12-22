@@ -84,7 +84,8 @@ class CommonsTest extends SakaiUiTestBase {
         assertThat(page.locator("#commons-link-dialog")).isHidden();
         assertThat(page.locator("#commons-post-creator-editor a")).hasText("Sakai project");
         assertThat(page.locator("#commons-post-creator-editor a")).hasAttribute("href", "https://www.sakaiproject.org/");
-        page.locator("#commons-editor-post-button").click();
+        page.waitForResponse(response -> response.url().endsWith("/direct/commons/savePost.json") && response.ok(),
+            () -> page.locator("#commons-editor-post-button").click());
 
         assertThat(page.locator("#commons-posts a[href='https://www.sakaiproject.org/']")).hasText("Sakai project");
         page.reload();

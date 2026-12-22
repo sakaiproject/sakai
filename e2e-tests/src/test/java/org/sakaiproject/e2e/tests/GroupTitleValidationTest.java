@@ -106,11 +106,12 @@ class GroupTitleValidationTest extends SakaiUiTestBase {
 
     private void createJoinableSet(String title) {
         page.locator(".navIntraTool a[href$='/joinableset']").click();
-        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        sakai.waitForPortalFocus();
         page.locator("#groupTitle").fill(title);
         page.locator("#groupNumber").fill("1");
-        page.locator("#groupMaxMembers").fill("5");
-        page.locator("#groupTitle").press("End");
+        // Validation runs on keyup in the last required field.
+        page.locator("#groupMaxMembers").clear();
+        page.locator("#groupMaxMembers").pressSequentially("5");
         page.locator("#create-joinableset-submit-button").click();
         assertThat(page.locator("#group-manager-form")).isVisible();
     }
