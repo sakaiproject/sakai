@@ -331,6 +331,11 @@ public class SakaiHelper {
             "siteid", siteIdFromUrl(siteUrl), "eid", username, "roleid", role));
     }
 
+    public void removeMember(String siteUrl, String username) {
+        callSakaiScript("removeMemberFromSite", fixtureSession(), Map.of(
+            "siteid", siteIdFromUrl(siteUrl), "eid", username));
+    }
+
     /** Fixture configuration for a disposable grader account, not a shared demo user. */
     public void setAssignmentGrader(boolean enabled) {
         String userId = (String) page.evaluate("portal.user.id");

@@ -107,6 +107,45 @@ final class RubricsUi {
         return json(api("PATCH", path, patch.toString(), rubric.get("version").getAsString()));
     }
 
+    /**
+     * Creates a rubric with a title and these criteria, as the signed-in instructor of the site: one array of
+     * points per criterion, with as many ratings as points. The criteria are titled "Criterion 1", "Criterion
+     * 2"... Returns the rubric as the API gives it.
+     */
+    JsonObject createRubricWithCriteria(String siteUrl, String title, double[]... points) {
+        String rubrics = rubricsPath(siteUrl);
+        JsonObject rubric = json(api("POST", rubrics + "/default", null, null));
+        String path = rubrics + "/" + rubric.get("id").getAsString();
+        while (rubric.getAsJsonArray("criteria").size() < points.length) {
+            api("POST", path + "/criteria/default", null, rubric.get("version").getAsString());
+            rubric = json(api("GET", path, null, null));
+        }
+        for (int c = 0; c < points.length; c++) {
+            JsonObject criterion = rubric.getAsJsonArray("criteria").get(c).getAsJsonObject();
+            String criterionPath = path + "/criteria/" + criterion.get("id").getAsString() + "/ratings";
+            int ratings = criterion.getAsJsonArray("ratings").size();
+            for (; ratings < points[c].length; ratings++) {
+                api("POST", criterionPath + "/default?position=" + ratings, null, rubric.get("version").getAsString());
+                rubric = json(api("GET", path, null, null));
+            }
+            for (; ratings > points[c].length; ratings--) {
+                JsonArray current = rubric.getAsJsonArray("criteria").get(c).getAsJsonObject().getAsJsonArray("ratings");
+                api("DELETE", criterionPath + "/" + current.get(ratings - 1).getAsJsonObject().get("id").getAsString(),
+                    null, rubric.get("version").getAsString());
+                rubric = json(api("GET", path, null, null));
+            }
+        }
+        JsonArray patch = new JsonArray();
+        patch.add(replace("/title", title));
+        for (int c = 0; c < points.length; c++) {
+            patch.add(replace("/criteria/" + c + "/title", "Criterion " + (c + 1)));
+            for (int r = 0; r < points[c].length; r++) {
+                patch.add(replace("/criteria/" + c + "/ratings/" + r + "/points", points[c][r]));
+            }
+        }
+        return json(api("PATCH", path, patch.toString(), rubric.get("version").getAsString()));
+    }
+
     private static JsonObject replace(String path, Object value) {
         JsonObject op = new JsonObject();
         op.addProperty("op", "replace");
