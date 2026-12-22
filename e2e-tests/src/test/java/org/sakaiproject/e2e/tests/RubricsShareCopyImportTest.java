@@ -19,8 +19,10 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Response;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.LoadState;
 import java.text.Collator;
@@ -86,8 +88,11 @@ class RubricsShareCopyImportTest extends SakaiUiTestBase {
             } finally {
                 // They are made private again, so public rubrics don't pile up on the server.
                 sakai.login(INSTRUCTOR);
-                revokeSharing(site1);
-                revokeSharing(site2);
+                try {
+                    revokeSharing(site1);
+                } finally {
+                    revokeSharing(site2);
+                }
             }
             importInto(false);
             importInto(true);
@@ -313,9 +318,11 @@ class RubricsShareCopyImportTest extends SakaiUiTestBase {
 
     /** Makes the public rubrics of a site private again, as its instructor. */
     private void revokeSharing(String site) {
-        rubrics.open(site);
-        // Both sites have rubrics: they are waited for, as counting the public ones doesn't wait.
-        assertThat(page.locator("#site_rubrics sakai-rubric").first()).isVisible();
+        // The list is waited for, as counting the public ones doesn't wait; the site may have no rubrics yet.
+        String rubricsUrl = "/api/sites/" + sakai.siteIdFromUrl(site) + "/rubrics";
+        Response response = page.waitForResponse(r -> "GET".equals(r.request().method()) && r.url().endsWith(rubricsUrl),
+                () -> rubrics.open(site));
+        assertThat(page.locator("#site_rubrics sakai-rubric")).hasCount(JsonParser.parseString(response.text()).getAsJsonArray().size());
         Locator shared = page.locator("#site_rubrics sakai-rubric").filter(new Locator.FilterOptions()
                 .setHas(page.locator("button.share .fa-users")));
         while (shared.count() > 0) {
