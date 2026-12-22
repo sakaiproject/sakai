@@ -151,12 +151,6 @@ final class SamigoRubricsUi {
         }
     }
 
-    /** Checks only the text of the comment the student sees for a criterion, counted from 0, whatever its formatting. */
-    static void assertFeedbackCommentText(Locator rubric, int criterion, String text) {
-        assertThat(rubric.locator("sakai-rubric-student-comment").nth(criterion).locator(".rubric-comment-body"))
-            .containsText(text);
-    }
-
     /** Checks the points the student sees for each criterion, in order. */
     static void assertFeedbackPoints(Locator rubric, String... points) {
         Locator shown = rubric.locator(".points-display");
