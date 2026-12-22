@@ -63,7 +63,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
         <span class="si si-edit" aria-hidden="true"></span>
       </button>
 
-      <div class="modal modal-sm fade"
+      <div class="modal modal-sm ${this.rating.id == null ? "" : "fade"}"
           id="edit-criterion-rating-${this._editorId}"
           tabindex="-1"
           data-bs-backdrop="static"
