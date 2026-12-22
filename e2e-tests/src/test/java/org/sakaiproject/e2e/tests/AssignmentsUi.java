@@ -38,6 +38,10 @@ import org.sakaiproject.e2e.support.SakaiHelper;
 final class AssignmentsUi {
 
     static final String TOOL_ID = "sakai\\.assignment\\.grades";
+    /** Values of the submission type options of the assignment form. */
+    static final String INLINE_ONLY = "1";
+    static final String ATTACHMENTS_ONLY = "2";
+    static final String NON_ELECTRONIC = "4";
 
     private static final double OPEN_TIMEOUT = 15_000;
     static final DateTimeFormatter DATE_TIME_LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");

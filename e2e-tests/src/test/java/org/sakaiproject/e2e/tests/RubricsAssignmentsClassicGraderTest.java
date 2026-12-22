@@ -319,7 +319,7 @@ class RubricsAssignmentsClassicGraderTest extends SakaiUiTestBase {
             // 4.03 - 4.10: Cancel Changes leaves the rubric blank.
             signInAsGrader();
             Locator grading = classic.openGrading(cancel, student1);
-            ClassicGradingUi.rateAll(grading, 4, 4, 2);
+            RubricsUi.rateAll(grading, 4, 4, 2);
             rubrics.comment(grading, 0, "Dropped comment.");
             classic.cancelChanges();
             grading = classic.openRubricTab();
@@ -328,11 +328,11 @@ class RubricsAssignmentsClassicGraderTest extends SakaiUiTestBase {
 
             // 4.11 - 4.17: a saved evaluation, then a change dropped by Cancel Changes.
             grading = classic.openRubricTab();
-            ClassicGradingUi.rateAll(grading, 4, 4, 2);
+            RubricsUi.rateAll(grading, 4, 4, 2);
             rubrics.comment(grading, 0, "Saved comment.");
             classic.save();
             grading = classic.openRubricTab();
-            ClassicGradingUi.rateAll(grading, 1, 1, 1);
+            RubricsUi.rateAll(grading, 1, 1, 1);
             classic.cancelChanges();
             grading = classic.openRubricTab();
             RubricsUi.assertRated(grading, 4, 4, 2);
@@ -340,11 +340,11 @@ class RubricsAssignmentsClassicGraderTest extends SakaiUiTestBase {
 
             // 4.18 - 4.24: a released evaluation, then a change dropped by Cancel Changes.
             grading = classic.openRubricTab();
-            ClassicGradingUi.rateAll(grading, 4, 4, 2);
+            RubricsUi.rateAll(grading, 4, 4, 2);
             rubrics.comment(grading, 0, "Released comment.");
             classic.saveAndRelease();
             grading = classic.openRubricTab();
-            ClassicGradingUi.rateAll(grading, 1, 1, 1);
+            RubricsUi.rateAll(grading, 1, 1, 1);
             classic.cancelChanges();
             sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
             assertThat(assignments.submissionRow(student1.username()).locator("td[headers='grade']")).hasText(

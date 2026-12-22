@@ -252,6 +252,13 @@ final class RubricsUi {
         assertThat(item).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
     }
 
+    /** Chooses a rating for each criterion, counted from 0, in a rubric being filled in. */
+    static void rateAll(Locator rubric, int... ratings) {
+        for (int criterion = 0; criterion < ratings.length; criterion++) {
+            rate(rubric, criterion, ratings[criterion]);
+        }
+    }
+
     /** The ratings chosen in a rubric. */
     static Locator selected(Locator rubric) {
         return rubric.locator(".rating-item.selected");

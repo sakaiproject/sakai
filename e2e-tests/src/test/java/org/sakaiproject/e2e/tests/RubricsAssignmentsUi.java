@@ -196,4 +196,74 @@ final class RubricsAssignmentsUi {
         field.fill(points);
         field.blur();
     }
+
+    // ---- Adjusted points ---------------------------------------------------------------------
+
+    /** The student submits a file to the assignment. */
+    void submitFile(SakaiHelper.TestUser student, String title) {
+        sakai.login(student.username());
+        assignments.open(siteUrl);
+        assignments.openAssignment(title);
+        assignments.attach(AssignmentsUi.textFile("answer.txt", "Answer of " + student.username()));
+        assignments.proceedAndSubmit();
+    }
+
+    /**
+     * The signed-in student sees the ratings in the list and the Gradebook, and the final points of each criterion,
+     * none struck through, with the assignment.
+     */
+    void assertFinalPoints(String title, int[] ratings, String total, String... points) {
+        assignments.open(siteUrl);
+        rubrics.assertPreview(assignments.assignmentRow(title), ratings);
+        rubrics.assertPreview(studentSummaryRow(title), ratings);
+        assignments.open(siteUrl);
+        assignments.openAssignment(title);
+        Locator graded = page.locator("main#content sakai-rubric-student");
+        assertThat(graded.locator(".criterion-ratings").first()).isVisible();
+        RubricsUi.assertRated(graded, ratings);
+        assertPoints(graded, total, points);
+        assertThat(graded.locator(".strike")).hasCount(0);
+    }
+
+    /** Checks the points shown for each criterion of a graded rubric, and its total. */
+    static void assertPoints(Locator graded, String total, String... points) {
+        assertThat(graded.locator(".criterion-actions .points-display")).hasText(points);
+        assertThat(graded.locator(".total-points strong")).hasText(total);
+    }
+
+    /** Adjusts the points of every criterion, in order. */
+    static void adjustAll(Locator grading, String... points) {
+        for (int c = 0; c < points.length; c++) {
+            adjust(grading, c, points[c]);
+        }
+    }
+
+    /** Checks the adjusted points of each criterion, empty for those not adjusted. */
+    static void assertAdjusted(Locator grading, String... points) {
+        Locator fields = grading.locator(".fine-tune-points");
+        for (int c = 0; c < points.length; c++) {
+            assertThat(fields.nth(c)).hasValue(points[c]);
+        }
+    }
+
+    /** Opens the rubric preview of a student in the submission list and returns the graded rubric. */
+    Locator openListPreview(SakaiHelper.TestUser student) {
+        assignments.submissionRow(student.username()).locator("td[headers='grade'] sakai-rubric-student-button a")
+                .first().click();
+        Locator graded = page.locator("#rubric-preview sakai-rubric-student");
+        assertThat(graded.locator(".criterion-ratings").first()).isVisible();
+        return graded;
+    }
+
+    /** The released checkmark of a student in the submission list. */
+    void assertReleased(SakaiHelper.TestUser student, boolean released) {
+        assertThat(assignments.submissionRow(student.username()).locator("td[headers='gradereleased'] .si-check"))
+                .hasCount(released ? 1 : 0);
+    }
+
+    /** Closes the rubric preview of the submission list. */
+    void closeListPreview() {
+        page.locator("#rubric-preview .btn-close").click();
+        assertThat(page.locator("#rubric-preview")).isHidden();
+    }
 }

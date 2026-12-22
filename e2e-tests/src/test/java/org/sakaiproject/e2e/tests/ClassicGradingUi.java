@@ -65,13 +65,6 @@ final class ClassicGradingUi {
         assertThat(grade()).hasValue(grade);
     }
 
-    /** Chooses a rating for each criterion, counted from 0. */
-    static void rateAll(Locator grading, int... ratings) {
-        for (int c = 0; c < ratings.length; c++) {
-            RubricsUi.rate(grading, c, ratings[c]);
-        }
-    }
-
     /** Moves to the next student, which saves the grade, and checks it's the expected one. */
     void next(SakaiHelper.TestUser student) {
         sakai.submitForm(() -> page.locator("input[name='nextsubmission1']").click());

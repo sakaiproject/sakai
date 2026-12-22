@@ -69,6 +69,24 @@ class RubricAssociationUi {
         assignments.post();
     }
 
+    /**
+     * Adds and posts an assignment of some points with a submission type, by the value of its option, graded
+     * with a rubric whose points can be adjusted or not.
+     */
+    void createOfType(String siteUrl, String title, String submissionType, String points, String rubric,
+            boolean adjust) {
+        assignments.open(siteUrl);
+        Locator association = openForm();
+        assignments.title(title);
+        assignments.instructions("<p>Instructions for " + title + ".</p>");
+        page.locator("#subType").selectOption(submissionType);
+        assignments.maxPoints(points);
+        association.locator("#do-associate-radio").check();
+        choose(association, rubric);
+        association.locator("input[name='rbcs-config-fineTunePoints']").setChecked(adjust);
+        assignments.post();
+    }
+
     /** Checks that no rubric is used: the rubric list, its preview and options wait for the rubric to be chosen. */
     static void assertNotAssociated(Locator association) {
         assertThat(association.locator("#dont-associate-radio")).isChecked();
