@@ -148,7 +148,19 @@ export const shouldShowPWAPrompt = () => {
 const serviceWorkerPath = "/sakai-service-worker.js";
 
 const registrationErrorKey = `sakai-push-registration-failed-${getUserId()}`;
-export const hasPushRegistrationError = () => localStorage.getItem(registrationErrorKey) === "true";
+const registrationTimeoutMs = 30000;
+let unsavedRegistrationError;
+
+export const hasPushRegistrationError = () => {
+  if (unsavedRegistrationError !== undefined) return unsavedRegistrationError;
+
+  try {
+    return localStorage.getItem(registrationErrorKey) === "true";
+  } catch (error) {
+    console.warn("Unable to read push registration status from local storage:", error);
+    return false;
+  }
+};
 
 const setPushRegistrationError = failed => {
   try {
@@ -157,7 +169,9 @@ const setPushRegistrationError = failed => {
     } else {
       localStorage.removeItem(registrationErrorKey);
     }
+    unsavedRegistrationError = undefined;
   } catch (error) {
+    unsavedRegistrationError = failed;
     console.warn("Unable to update push registration status in local storage:", error);
   }
 };
@@ -166,7 +180,7 @@ const subscribe = (reg, resolve) => {
 
   const pushKeyUrl = "/api/keys/sakaipush";
   console.debug(`Fetching the push key from ${pushKeyUrl} ...`);
-  fetch(pushKeyUrl).then(r => {
+  fetch(pushKeyUrl, { signal: AbortSignal.timeout(registrationTimeoutMs) }).then(r => {
     if (!r.ok) throw new Error(`Push key request failed with status ${r.status}`);
     return r.text();
   }).then(key => {
@@ -195,6 +209,7 @@ const subscribe = (reg, resolve) => {
 
       const url = "/api/users/me/pushEndpoint";
       fetch(url, {
+        signal: AbortSignal.timeout(registrationTimeoutMs),
         credentials: "include",
         method: "POST",
         body: new URLSearchParams(params),

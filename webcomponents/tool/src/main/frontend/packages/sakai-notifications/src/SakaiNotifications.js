@@ -131,16 +131,7 @@ export class SakaiNotifications extends SakaiElement {
         return null;
       });
       this._pushError = !subscription || hasPushRegistrationError();
-      if (this._pushError || this._pushRegistered) return;
-
-      this._pushRegistered = true;
-
-      registerPushCallback("notifications", message => {
-
-        this.notifications.unshift(message);
-        this._fireLoadedEvent();
-        this._filterIntoToolNotifications();
-      });
+      if (subscription) this._listenForNotifications();
     })
     .catch(error => {
 
@@ -151,6 +142,20 @@ export class SakaiNotifications extends SakaiElement {
       } else if (error === PUSH_PERMISSION_STATES.PWA_REQUIRED) {
         this._state = PWA_INSTALL_INFO;
       }
+    });
+  }
+
+  _listenForNotifications() {
+
+    // A lost endpoint response does not prevent the worker from delivering messages.
+    if (this._pushRegistered) return;
+
+    this._pushRegistered = true;
+    registerPushCallback("notifications", message => {
+
+      this.notifications.unshift(message);
+      this._fireLoadedEvent();
+      this._filterIntoToolNotifications();
     });
   }
 
@@ -379,9 +384,9 @@ export class SakaiNotifications extends SakaiElement {
     this._pushPending = false;
     this._pushError = permission === PUSH_PERMISSION_STATES.ERROR;
     this._state = permission === "denied" ? PUSH_DENIED_INFO : NOTIFICATIONS;
+    if (Notification.permission === "granted") this._listenForNotifications();
     if (permission === "granted") {
       this._highlightTestButton = true;
-      this._registerForNotifications();
       this._loadInitialNotifications(false);
     }
   }
