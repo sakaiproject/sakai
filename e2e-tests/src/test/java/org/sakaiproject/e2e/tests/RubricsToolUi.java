@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.sakaiproject.e2e.support.SakaiHelper;
 
@@ -110,6 +111,32 @@ final class RubricsToolUi {
     /** The titles of the ratings of a criterion, in order. */
     static List<String> ratingTitles(Locator criterion) {
         return titles(criterion.locator(".rating-item h5.criterion-item-title"));
+    }
+
+    /** Checks the titles of the criteria and criterion groups of a rubric, waiting for the list to be drawn. */
+    static void assertCriterionTitles(Locator rubric, List<String> expected) {
+        assertTitles(expected, () -> criterionTitles(rubric));
+    }
+
+    /** Checks the titles of the ratings of a criterion, waiting for the list to be drawn. */
+    static void assertRatingTitles(Locator criterion, List<String> expected) {
+        assertTitles(expected, () -> ratingTitles(criterion));
+    }
+
+    /** Reads the titles again until they are the expected ones or 5 seconds go by, as saving redraws the list later. */
+    private static void assertTitles(List<String> expected, Supplier<List<String>> titles) {
+        long deadline = System.currentTimeMillis() + 5000;
+        List<String> actual = titles.get();
+        while (!expected.equals(actual) && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            actual = titles.get();
+        }
+        assertEquals(expected, actual);
     }
 
     /** A rating of a criterion, by title. */

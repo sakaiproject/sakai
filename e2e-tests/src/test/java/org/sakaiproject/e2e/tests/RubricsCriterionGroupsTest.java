@@ -57,20 +57,17 @@ class RubricsCriterionGroupsTest extends SakaiUiTestBase {
         addCriterion(rubric, "Criterion 4");
         addCriterion(rubric, "Criterion 5");
         addGroup(rubric);
-        assertEquals(List.of("Criterion 1", "Criterion 2", GROUP, "Criterion 3", GROUP, "Criterion 4", "Criterion 5", GROUP),
-                RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of("Criterion 1", "Criterion 2", GROUP, "Criterion 3", GROUP, "Criterion 4", "Criterion 5", GROUP));
 
         // 2.01: the last group to the top.
         rubrics.dragAbove(RubricsToolUi.handle(groups(rubric).last()),
                 RubricsToolUi.titleColumn(rubrics.criterion(rubric, "Criterion 1")));
-        assertEquals(List.of(GROUP, "Criterion 1", "Criterion 2", GROUP, "Criterion 3", GROUP, "Criterion 4", "Criterion 5"),
-                RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of(GROUP, "Criterion 1", "Criterion 2", GROUP, "Criterion 3", GROUP, "Criterion 4", "Criterion 5"));
 
         // 2.02: Criterion 2 below the second group.
         rubrics.dragAbove(RubricsToolUi.handle(rubrics.criterion(rubric, "Criterion 2")),
                 RubricsToolUi.titleColumn(rubrics.criterion(rubric, "Criterion 3")));
-        assertEquals(List.of(GROUP, "Criterion 1", GROUP, "Criterion 2", "Criterion 3", GROUP, "Criterion 4", "Criterion 5"),
-                RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of(GROUP, "Criterion 1", GROUP, "Criterion 2", "Criterion 3", GROUP, "Criterion 4", "Criterion 5"));
 
         // 3.01 - 3.02
         Locator editor = RubricsToolUi.openCriterionEditor(groups(rubric).nth(0));
@@ -94,8 +91,7 @@ class RubricsCriterionGroupsTest extends SakaiUiTestBase {
         title.fill("Group 3");
         RubricsToolUi.describe(editor, LONG_DESCRIPTION);
         rubrics.saveCriterion(editor);
-        assertEquals(List.of("Group 1", "Criterion 1", "Group 2", "Criterion 2", "Criterion 3", "Group 3", "Criterion 4", "Criterion 5"),
-                RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of("Group 1", "Criterion 1", "Group 2", "Criterion 2", "Criterion 3", "Group 3", "Criterion 4", "Criterion 5"));
         String longText = description(rubrics.criterion(rubric, "Group 3")).innerText();
 
         // 3.06: the copy goes to the bottom, with the description.
@@ -117,7 +113,7 @@ class RubricsCriterionGroupsTest extends SakaiUiTestBase {
         assertThat(group2).hasCount(0);
         List<String> organized = List.of("Group 1", "Criterion 1", "Criterion 2", "Criterion 3", "Group 3", "Criterion 4",
                 "Criterion 5", "Group 3 Copy");
-        assertEquals(organized, RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, organized);
 
         // 4.01 - 4.02: the copy keeps the groups. Its title editor opens by itself, so it's renamed there.
         rubric.locator(".actions button.clone").click();
@@ -129,7 +125,7 @@ class RubricsCriterionGroupsTest extends SakaiUiTestBase {
         assertThat(copyEditor).hasCount(0);
         Locator organized2 = rubrics.rubric("Organized 2");
         RubricsToolUi.expand(organized2);
-        assertEquals(organized, RubricsToolUi.criterionTitles(organized2));
+        RubricsToolUi.assertCriterionTitles(organized2, organized);
 
         // 4.03 - 4.04
         editor = RubricsToolUi.openCriterionEditor(rubrics.criterion(organized2, "Group 3"));
@@ -159,7 +155,7 @@ class RubricsCriterionGroupsTest extends SakaiUiTestBase {
             assertThat(publicCopy).hasCount(1);
             page.locator("#rubrics-search-bar").fill("");
             RubricsToolUi.expand(publicCopy);
-            assertEquals(organized, RubricsToolUi.criterionTitles(publicCopy));
+            RubricsToolUi.assertCriterionTitles(publicCopy, organized);
             assertThat(description(rubrics.criterion(publicCopy, "Group 3"))).hasText(longText);
 
             // 5.01 - 5.02: weights for the criteria, not for the groups.

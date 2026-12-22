@@ -61,7 +61,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
     void criteriaAreAddedEditedCopiedAndRemoved() {
         // 1.01 - 1.03
         Locator rubric = newRubric("Rubric 1");
-        assertEquals(List.of("Criterion 1", "Criterion 2"), RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of("Criterion 1", "Criterion 2"));
 
         // 1.04 - 1.05
         Locator editor = RubricsToolUi.openCriterionEditor(rubrics.criterion(rubric, "Criterion 1"));
@@ -70,13 +70,13 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertThat(editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel"))).isVisible();
         editor.locator("input[type='text']").fill("Criterion A");
         rubrics.saveCriterion(editor);
-        assertEquals(List.of("Criterion A", "Criterion 2"), RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of("Criterion A", "Criterion 2"));
 
         // 1.07 - 1.09: copy.
         rubrics.saved(() -> rubrics.criterion(rubric, "Criterion A").locator(".criterion-actions button.clone").click());
         assertThat(rubrics.criterion(rubric, "Criterion A Copy")).hasCount(1);
         rubrics.renameCriterion(rubrics.criterion(rubric, "Criterion A Copy"), "Criterion B");
-        assertEquals(List.of("Criterion A", "Criterion 2", "Criterion B"), RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of("Criterion A", "Criterion 2", "Criterion B"));
 
         // 1.10 - 1.13: a new criterion with three ratings opens its editor; Cancel keeps its title.
         Locator added = rubrics.addCriterion(rubric, false);
@@ -112,7 +112,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         page.reload();
         Locator reloaded = rubrics.rubric("Rubric 1");
         RubricsToolUi.expand(reloaded);
-        assertEquals(List.of("Criterion A", "Criterion 2", "Criterion B", "New Criterion"), RubricsToolUi.criterionTitles(reloaded));
+        RubricsToolUi.assertCriterionTitles(reloaded, List.of("Criterion A", "Criterion 2", "Criterion B", "New Criterion"));
 
         // 1.20 - 1.21: the title stops at 255 characters.
         editor = RubricsToolUi.openCriterionEditor(rubrics.criterion(reloaded, "New Criterion"));
@@ -137,13 +137,12 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         // 2.01 - 2.03
         Locator rubric = newRubric("Rubric 2");
         Locator criterion = rubrics.criterion(rubric, "Criterion 1");
-        assertEquals(List.of("Inadequate", "Meets expectations", "Exceeds expectations"), RubricsToolUi.ratingTitles(criterion));
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations"));
 
         // 2.04 - 2.05: a rating added to the left of the first one opens its editor; Cancel keeps it.
         rubrics.saved(() -> criterion.locator(".criterion-detail .add-criterion-item button").click());
         assertThat(criterion.locator(".rating-item")).hasCount(4);
-        assertEquals(List.of("New Rating", "Inadequate", "Meets expectations", "Exceeds expectations"),
-                RubricsToolUi.ratingTitles(criterion));
+        RubricsToolUi.assertRatingTitles(criterion, List.of("New Rating", "Inadequate", "Meets expectations", "Exceeds expectations"));
         Locator newRating = criterion.locator(".rating-item").first();
         assertThat(RubricsToolUi.points(newRating)).hasText(Pattern.compile("^\\s*0\\s+Points\\s*$"));
         Locator editor = RubricsToolUi.ratingEditor(newRating);
@@ -153,7 +152,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
 
         // 2.05 (unnumbered rows): removing it from its editor.
         removeRating(RubricsToolUi.openRatingEditor(newRating));
-        assertEquals(List.of("Inadequate", "Meets expectations", "Exceeds expectations"), RubricsToolUi.ratingTitles(criterion));
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations"));
 
         // 2.06: negative points.
         rubrics.editRating(RubricsToolUi.rating(criterion, "Inadequate"), null, "-1", null);
@@ -162,8 +161,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         // 2.07 - 2.08: a rating added to the right of Inadequate.
         rubrics.saved(() -> RubricsToolUi.rating(criterion, "Inadequate").locator(".add-criterion-item button").click());
         assertThat(criterion.locator(".rating-item")).hasCount(4);
-        assertEquals(List.of("Inadequate", "New Rating", "Meets expectations", "Exceeds expectations"),
-                RubricsToolUi.ratingTitles(criterion));
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "New Rating", "Meets expectations", "Exceeds expectations"));
         editor = RubricsToolUi.ratingEditor(criterion.locator(".rating-item").nth(1));
         assertThat(editor.locator("input[id^='rating-title-edit-']")).isFocused();
         RubricsToolUi.fillRating(editor, "Rating 1", "2", null);
@@ -176,7 +174,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertThat(editor.locator("input[id^='rating-title-edit-']")).isFocused();
         removeRating(editor);
         removeRating(RubricsToolUi.openRatingEditor(RubricsToolUi.rating(criterion, "Rating 1")));
-        assertEquals(List.of("Inadequate", "Meets expectations", "Exceeds expectations"), RubricsToolUi.ratingTitles(criterion));
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations"));
 
         // 2.13 - 2.14 and 2.16: a rating needs points, and since SAK-46890 a title, so neither empty field is saved.
         rubrics.saved(() -> RubricsToolUi.rating(criterion, "Exceeds expectations").locator(".add-criterion-item button").click());
@@ -208,8 +206,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         Locator reloaded = rubrics.rubric("Rubric 2");
         RubricsToolUi.expand(reloaded);
         Locator reloadedCriterion = rubrics.criterion(reloaded, "Criterion 1");
-        assertEquals(List.of("Inadequate", "Meets expectations", "Exceeds expectations", LONG_TITLE),
-                RubricsToolUi.ratingTitles(reloadedCriterion));
+        RubricsToolUi.assertRatingTitles(reloadedCriterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations", LONG_TITLE));
         assertThat(RubricsToolUi.points(RubricsToolUi.rating(reloadedCriterion, LONG_TITLE)))
                 .hasText(Pattern.compile("^\\s*5\\s+Points\\s*$"));
         assertThat(RubricsToolUi.points(RubricsToolUi.rating(reloadedCriterion, "Inadequate")))
@@ -222,55 +219,55 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         Locator rubric = newRubric("Rubric 3");
         rubrics.saved(() -> rubrics.criterion(rubric, "Criterion 2").locator(".criterion-actions button.clone").click());
         rubrics.renameCriterion(rubrics.criterion(rubric, "Criterion 2 Copy"), "Criterion 3");
-        assertEquals(List.of("Criterion 1", "Criterion 2", "Criterion 3"), RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of("Criterion 1", "Criterion 2", "Criterion 3"));
 
         // 3.05: dragging Criterion 1 to the bottom.
         rubrics.dragBelow(RubricsToolUi.handle(rubrics.criterion(rubric, "Criterion 1")),
                 RubricsToolUi.titleColumn(rubrics.criterion(rubric, "Criterion 3")));
-        assertEquals(List.of("Criterion 2", "Criterion 3", "Criterion 1"), RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of("Criterion 2", "Criterion 3", "Criterion 1"));
 
         // 3.06 - 3.09: the E and D keys move the focused criterion up and down.
         rubrics.saved(() -> RubricsToolUi.handle(rubrics.criterion(rubric, "Criterion 3")).press("e"));
-        assertEquals(List.of("Criterion 3", "Criterion 2", "Criterion 1"), RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of("Criterion 3", "Criterion 2", "Criterion 1"));
         rubrics.saved(() -> RubricsToolUi.handle(rubrics.criterion(rubric, "Criterion 3")).press("d"));
-        assertEquals(List.of("Criterion 2", "Criterion 3", "Criterion 1"), RubricsToolUi.criterionTitles(rubric));
+        RubricsToolUi.assertCriterionTitles(rubric, List.of("Criterion 2", "Criterion 3", "Criterion 1"));
 
         // 3.10
         page.reload();
         Locator reloaded = rubrics.rubric("Rubric 3");
         RubricsToolUi.expand(reloaded);
-        assertEquals(List.of("Criterion 2", "Criterion 3", "Criterion 1"), RubricsToolUi.criterionTitles(reloaded));
+        RubricsToolUi.assertCriterionTitles(reloaded, List.of("Criterion 2", "Criterion 3", "Criterion 1"));
 
         // 3.11 - 3.13: a new criterion, dragged to the top and removed.
         RubricsToolUi.cancel(RubricsToolUi.criterionEditor(rubrics.addCriterion(reloaded, false)));
-        assertEquals(List.of("Criterion 2", "Criterion 3", "Criterion 1", "New Criterion"), RubricsToolUi.criterionTitles(reloaded));
+        RubricsToolUi.assertCriterionTitles(reloaded, List.of("Criterion 2", "Criterion 3", "Criterion 1", "New Criterion"));
         rubrics.dragAbove(RubricsToolUi.handle(rubrics.criterion(reloaded, "New Criterion")),
                 RubricsToolUi.titleColumn(rubrics.criterion(reloaded, "Criterion 2")));
-        assertEquals(List.of("New Criterion", "Criterion 2", "Criterion 3", "Criterion 1"), RubricsToolUi.criterionTitles(reloaded));
+        RubricsToolUi.assertCriterionTitles(reloaded, List.of("New Criterion", "Criterion 2", "Criterion 3", "Criterion 1"));
         Locator remove = rubrics.criterion(reloaded, "New Criterion").locator(".criterion-actions sakai-item-delete");
         remove.locator("button").first().click();
         rubrics.saved(() -> remove.locator(".modal").getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Remove")).click());
-        assertEquals(List.of("Criterion 2", "Criterion 3", "Criterion 1"), RubricsToolUi.criterionTitles(reloaded));
+        RubricsToolUi.assertCriterionTitles(reloaded, List.of("Criterion 2", "Criterion 3", "Criterion 1"));
 
         // 3.14 - 3.16: the ratings of Criterion 3 from the highest to the lowest, dragging and with the keyboard.
         Locator criterion = rubrics.criterion(reloaded, "Criterion 3");
-        assertEquals(List.of("Inadequate", "Poor", "Fair", "Good", "Exceptional"), RubricsToolUi.ratingTitles(criterion));
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Poor", "Fair", "Good", "Exceptional"));
         rubrics.dragAbove(ratingHandle(criterion, "Exceptional"), RubricsToolUi.rating(criterion, "Inadequate"));
-        assertEquals(List.of("Exceptional", "Inadequate", "Poor", "Fair", "Good"), RubricsToolUi.ratingTitles(criterion));
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Exceptional", "Inadequate", "Poor", "Fair", "Good"));
         for (int i = 0; i < 3; i++) {
             rubrics.saved(() -> ratingHandle(criterion, "Inadequate").press("d"));
         }
-        assertEquals(List.of("Exceptional", "Poor", "Fair", "Good", "Inadequate"), RubricsToolUi.ratingTitles(criterion));
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Exceptional", "Poor", "Fair", "Good", "Inadequate"));
         for (int i = 0; i < 2; i++) {
             rubrics.saved(() -> ratingHandle(criterion, "Good").press("e"));
         }
         rubrics.saved(() -> ratingHandle(criterion, "Fair").press("e"));
         List<String> highestFirst = List.of("Exceptional", "Good", "Fair", "Poor", "Inadequate");
-        assertEquals(highestFirst, RubricsToolUi.ratingTitles(criterion));
+        RubricsToolUi.assertRatingTitles(criterion, highestFirst);
         page.reload();
         Locator sorted = rubrics.rubric("Rubric 3");
         RubricsToolUi.expand(sorted);
-        assertEquals(highestFirst, RubricsToolUi.ratingTitles(rubrics.criterion(sorted, "Criterion 3")));
+        RubricsToolUi.assertRatingTitles(rubrics.criterion(sorted, "Criterion 3"), highestFirst);
 
         // 5.01 - 5.02: the PDF export of Rubric 3.
         rubrics.assertExportsPdf(sorted, "Rubric 3.pdf");

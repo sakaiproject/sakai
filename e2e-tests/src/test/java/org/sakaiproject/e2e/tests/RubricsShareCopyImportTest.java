@@ -133,8 +133,8 @@ class RubricsShareCopyImportTest extends SakaiUiTestBase {
         essay2Criteria = List.of("Criterion 2", "Criterion 1");
         essay2Ratings = new ArrayList<>(ratings);
         essay2Ratings.add(ratings.size() - 2, essay2Ratings.remove(ratings.size() - 1));
-        assertEquals(essay2Criteria, RubricsToolUi.criterionTitles(essay2));
-        assertEquals(essay2Ratings, RubricsToolUi.ratingTitles(moved));
+        RubricsToolUi.assertCriterionTitles(essay2, essay2Criteria);
+        RubricsToolUi.assertRatingTitles(moved, essay2Ratings);
         Locator draft2 = rubrics.rubric(named("Draft 2"));
         RubricsToolUi.expand(draft2);
         rubrics.saved(() -> draft2.locator("button.draft").click());
@@ -286,12 +286,12 @@ class RubricsShareCopyImportTest extends SakaiUiTestBase {
         Locator essayA = expanded(named("Essay A") + suffix);
         assertThat(RubricsToolUi.weight(RubricsToolUi.criteria(essayA).nth(0))).hasValue("60");
         assertThat(RubricsToolUi.weight(RubricsToolUi.criteria(essayA).nth(1))).hasValue("40");
-        assertEquals(List.of("Criterion 1", "Criterion 2", "Criterion 3"), RubricsToolUi.criterionTitles(expanded(named("Test 1") + suffix)));
+        RubricsToolUi.assertCriterionTitles(expanded(named("Test 1") + suffix), List.of("Criterion 1", "Criterion 2", "Criterion 3"));
         Locator test2 = expanded(named("Test 2") + suffix);
         assertThat(test2.locator(".criterion-group")).hasCount(1);
         Locator essay2 = expanded(named("Essay 2") + suffix);
-        assertEquals(essay2Criteria, RubricsToolUi.criterionTitles(essay2));
-        assertEquals(essay2Ratings, RubricsToolUi.ratingTitles(rubrics.criterion(essay2, "Criterion 2")));
+        RubricsToolUi.assertCriterionTitles(essay2, essay2Criteria);
+        RubricsToolUi.assertRatingTitles(rubrics.criterion(essay2, "Criterion 2"), essay2Ratings);
         Locator draft1 = expanded(named("Draft 1") + suffix);
         assertThat(draft1.locator("span.highlight.bold")).hasText("Draft");
         Locator draft2 = expanded(named("Draft 2") + suffix);
@@ -314,6 +314,8 @@ class RubricsShareCopyImportTest extends SakaiUiTestBase {
     /** Makes the public rubrics of a site private again, as its instructor. */
     private void revokeSharing(String site) {
         rubrics.open(site);
+        // Both sites have rubrics: they are waited for, as counting the public ones doesn't wait.
+        assertThat(page.locator("#site_rubrics sakai-rubric").first()).isVisible();
         Locator shared = page.locator("#site_rubrics sakai-rubric").filter(new Locator.FilterOptions()
                 .setHas(page.locator("button.share .fa-users")));
         while (shared.count() > 0) {
