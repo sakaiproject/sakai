@@ -81,7 +81,7 @@ public class HistogramScoresBean implements Serializable {
         if (!siteId.equals(assessmentSiteId) || !"false".equals(hasNav) || assessmentId == null || !assessmentId.equals(publishedId)) {
             return StatisticsAccess.NONE;
         }
-        return new PublishedAssessmentService().getStatisticsAccess(Long.valueOf(assessmentId), AgentFacade.getAgentString());
+        return new PublishedAssessmentService().getStatisticsAccess(Long.valueOf(assessmentId), AgentFacade.getAgentString(), siteId);
     }
 
     @Setter

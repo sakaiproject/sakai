@@ -190,7 +190,6 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 
   private void showHistogram(HistogramScoresBean bean, TotalScoresBean totalBean, DeliveryBeanie review) {
     if (!histogramScores(bean, totalBean, review)) {
-        log.error("Error getting statistics for assessment with published id = {}", bean.getAssessmentId());
         FacesContext.getCurrentInstance().getExternalContext().getSessionMap().remove("histogramScores");
     }
   }
@@ -206,18 +205,20 @@ public class HistogramListener extends SpringBeanAutowiringSupport
         if (review == null && "0".equals(publishedId)) {
             publishedId = ContextUtil.lookupParam("publishedAssessmentId");
         }
-        histogramScores.setAssessmentId(publishedId);
-        histogramScores.setHasNav("true");
         DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
         PublishedAssessmentService pubService = new PublishedAssessmentService();
         PublishedAssessmentFacade pub = pubService.getPublishedAssessment(publishedId, false);
-        String studentId = review == null ? null : AgentFacade.getAgentString();
-        if (review != null && (!review.isStatisticsAvailable()
-            || pubService.getStatisticsAccess(pub.getPublishedAssessmentId(), studentId) == StatisticsAccess.NONE)) {
+        if (pub == null) {
             delivery.setOutcome("reviewAssessmentError");
             return true;
         }
         String siteId = pub.getOwnerSiteId();
+        String studentId = review == null ? null : AgentFacade.getAgentString();
+        if (review != null && (!review.isStatisticsAvailable()
+            || pubService.getStatisticsAccess(pub.getPublishedAssessmentId(), studentId, siteId) == StatisticsAccess.NONE)) {
+            delivery.setOutcome("reviewAssessmentError");
+            return true;
+        }
         String actionString = review != null ? "reviewAssessment" : ContextUtil.lookupParam("actionString");
         // See if this can fix SAK-16437
         if (actionString != null && !actionString.equals("reviewAssessment")){
@@ -228,17 +229,10 @@ public class HistogramListener extends SpringBeanAutowiringSupport
         
         String assessmentName = "";
 
-		  histogramScores.clearLowerQuartileStudents();
-		  histogramScores.clearUpperQuartileStudents();
-
 		  String which = histogramScores.getAllSubmissions();
-		  if (which == null && totalScores.getAllSubmissions() != null) {
-			  // use totalscore's selection
+		  if (which == null) {
 			  which = totalScores.getAllSubmissions();
-			  histogramScores.setAllSubmissions(which); // changed submission pulldown
 		  }
-
-		  histogramScores.setItemId(ContextUtil.lookupParam("itemId"));
 
 		  delegate = new GradingService();
 		  List<AssessmentGradingData> allscores = delegate.getTotalScores(publishedId, which);
@@ -255,9 +249,6 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 			return true;
 		  }
 		  
-		  histogramScores.setPublishedId(publishedId);
-		  histogramScores.setAssessmentSiteId(siteId);
-		  histogramScores.setTrackingQuestion(Boolean.parseBoolean(pub.getAssessmentMetaDataByLabel(AssessmentMetaDataIfc.TRACK_QUESTIONS)));
 		  int callerName = TotalScoresBean.CALLED_FROM_HISTOGRAM_LISTENER;
 		  if (review != null) {
 			  callerName = TotalScoresBean.CALLED_FROM_HISTOGRAM_LISTENER_STUDENT;
@@ -282,7 +273,11 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 		  }
 
 		  if (scores.isEmpty()) {
-			  log.info("Students who have submitted may have been removed from this site");
+			  log.info("No enrolled students with submissions for assessment {}", publishedId);
+			  if (review != null) {
+				  delivery.setOutcome("reviewAssessmentError");
+				  return true;
+			  }
 			  return false;
 		  }
 		  
@@ -300,13 +295,6 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 		  //int percent27 = ((numSubmissions*10*27/100)+5)/10; // rounded
 		  int percent27 = numSubmissions*27/100; // rounded down
 		  if (percent27 == 0) percent27 = 1;
-		  for (int i=0; i<percent27; i++) {
-			  histogramScores.addToLowerQuartileStudents(((AssessmentGradingData)
-					  submissionsSortedForDiscrim.get(i)).getAgentId());
-			  histogramScores.addToUpperQuartileStudents(((AssessmentGradingData)
-					  submissionsSortedForDiscrim.get(numSubmissions-1-i)).getAgentId());
-		  }
-		  
 			if (actionString != null && actionString.equals("reviewAssessment")){
 				   if (AssessmentIfc.RETRACT_FOR_EDIT_STATUS.equals(pub.getStatus())) {
 				   // Bug 1547: If this is during review and the assessment is retracted for edit now, 
@@ -339,6 +327,23 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 						   }
 				   }
 			}
+
+		  // Leave the previous report intact if the requested review is refused.
+		  histogramScores.setAssessmentId(publishedId);
+		  histogramScores.setHasNav("true");
+		  histogramScores.setAllSubmissions(which);
+		  histogramScores.setItemId(ContextUtil.lookupParam("itemId"));
+		  histogramScores.setPublishedId(publishedId);
+		  histogramScores.setAssessmentSiteId(siteId);
+		  histogramScores.setTrackingQuestion(Boolean.parseBoolean(pub.getAssessmentMetaDataByLabel(AssessmentMetaDataIfc.TRACK_QUESTIONS)));
+		  histogramScores.clearLowerQuartileStudents();
+		  histogramScores.clearUpperQuartileStudents();
+		  for (int i=0; i<percent27; i++) {
+			  histogramScores.addToLowerQuartileStudents(((AssessmentGradingData)
+					  submissionsSortedForDiscrim.get(i)).getAgentId());
+			  histogramScores.addToUpperQuartileStudents(((AssessmentGradingData)
+					  submissionsSortedForDiscrim.get(numSubmissions-1-i)).getAgentId());
+		  }
 
 			  boolean showObjectivesColumn = Boolean.parseBoolean(pub.getAssessmentMetaDataByLabel(AssessmentBaseIfc.HASMETADATAFORQUESTIONS));
 			  Map<String, Double> objectivesCorrect = new HashMap<String, Double>();

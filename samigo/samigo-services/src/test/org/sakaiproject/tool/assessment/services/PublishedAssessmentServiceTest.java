@@ -135,20 +135,41 @@ public class PublishedAssessmentServiceTest extends AbstractTransactionalJUnit4S
         access.setFeedbackDate(Date.from(now.minusSeconds(3600)));
         access.setFeedbackEndDate(Date.from(now.plusSeconds(3600)));
         Long id = assessment.getPublishedAssessmentId();
-        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student", siteId));
         access.setFeedbackEndDate(Date.from(now.minusSeconds(60)));
-        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student", siteId));
         access.setFeedbackEndDate(null);
-        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student", siteId));
         feedback.setShowCorrectResponse(true);
-        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student", siteId));
         feedback.setShowCorrection(true);
-        assertEquals(StatisticsAccess.ANSWERS, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.ANSWERS, service.getStatisticsAccess(id, "student", siteId));
         feedback.setShowStatistics(false);
-        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student", siteId));
         feedback.setShowStatistics(true);
         data().setStatus(PublishedAssessmentIfc.DEAD_STATUS);
-        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student", siteId));
+    }
+
+    @Test
+    public void statisticsRequireCurrentMembershipInAReleasedGroup() {
+        Long id = assessment.getPublishedAssessmentId();
+        AssessmentFeedbackIfc feedback = data().getAssessmentFeedback();
+        feedback.setFeedbackDelivery(AssessmentFeedbackIfc.FEEDBACK_ON_SUBMISSION);
+        feedback.setFeedbackComponentOption(AssessmentFeedbackIfc.SELECT_COMPONENTS);
+        feedback.setShowStatistics(true);
+        data().getAssessmentAccessControl().setReleaseTo(AssessmentAccessControlIfc.RELEASE_TO_SELECTED_GROUPS);
+        sessionFactory.getCurrentSession().createMutationQuery(
+            "update AuthorizationData set agentIdString = :group where qualifierId = :id and functionId = :function")
+            .setParameter("group", "selected-group").setParameter("id", id.toString())
+            .setParameter("function", "TAKE_PUBLISHED_ASSESSMENT").executeUpdate();
+        Group group = mock(Group.class);
+        when(group.getId()).thenReturn("selected-group");
+        when(site.getGroupsWithMember("student")).thenReturn(List.of(group));
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student", siteId));
+
+        when(site.getGroupsWithMember("student")).thenReturn(Collections.emptyList());
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student", siteId));
     }
 
     @Test
@@ -161,17 +182,17 @@ public class PublishedAssessmentServiceTest extends AbstractTransactionalJUnit4S
         AssessmentAccessControlIfc access = data().getAssessmentAccessControl();
         access.setFeedbackDate(Date.from(Instant.now().minusSeconds(3600)));
         access.setFeedbackScoreThreshold(100D);
-        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "other"));
-        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "other", siteId));
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student", siteId));
 
         AssessmentGradingData grade = new GradingService().getHighestSubmittedAssessmentGrading(id.toString(), "student");
         grade.setFinalScore(3D);
         sessionFactory.getCurrentSession().flush();
-        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student", siteId));
         feedback.setFeedbackDelivery(AssessmentFeedbackIfc.FEEDBACK_ON_SUBMISSION);
-        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.SUMMARY, service.getStatisticsAccess(id, "student", siteId));
         persistenceService.getAssessmentGradingFacadeQueries().removeAssessmentGradingData(grade);
-        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student"));
+        assertEquals(StatisticsAccess.NONE, service.getStatisticsAccess(id, "student", siteId));
     }
 
     @Test

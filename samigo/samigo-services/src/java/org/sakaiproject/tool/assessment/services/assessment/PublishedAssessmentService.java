@@ -201,11 +201,13 @@ public class PublishedAssessmentService extends AssessmentService{
 
   public enum StatisticsAccess { NONE, SUMMARY, ANSWERS }
 
-  public StatisticsAccess getStatisticsAccess(Long publishedId, String studentId) {
+  public StatisticsAccess getStatisticsAccess(Long publishedId, String studentId, String siteId) {
     PersistenceService persistence = PersistenceService.getInstance();
-    PublishedAssessmentData assessment = persistence.getPublishedAssessmentFacadeQueries().loadPublishedAssessment(publishedId);
+    PublishedAssessmentFacadeQueriesAPI queries = persistence.getPublishedAssessmentFacadeQueries();
+    PublishedAssessmentData assessment = queries.loadPublishedAssessment(publishedId);
     if (assessment == null || PublishedAssessmentIfc.DEAD_STATUS.equals(assessment.getStatus())
-        || AssessmentIfc.RETRACT_FOR_EDIT_STATUS.equals(assessment.getStatus())) {
+        || AssessmentIfc.RETRACT_FOR_EDIT_STATUS.equals(assessment.getStatus())
+        || !queries.isReleasedToAgent(publishedId, studentId, siteId)) {
       return StatisticsAccess.NONE;
     }
     AssessmentFeedbackIfc feedback = assessment.getAssessmentFeedback();

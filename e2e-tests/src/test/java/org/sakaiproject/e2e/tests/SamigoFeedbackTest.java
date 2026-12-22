@@ -163,6 +163,33 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     }
 
     @Test
+    void refusedStatisticsRequestPreservesTheOpenReport() {
+        String first = quiz("Released Statistics");
+        publish(first, ON_SUBMISSION, true);
+        String second = quiz("Withdrawn Statistics");
+        publish(second, ON_SUBMISSION, true);
+        try (SamigoStudent student = newStudent()) {
+            takeQuiz(student, first, false, true);
+            student.list();
+            takeQuiz(student, second, true, false);
+            student.list();
+            try (Page list = student.page.context().newPage()) {
+                list.navigate(course.toolUrl());
+                Locator withdrawn = reviewRow(list, second).locator("a[id$=':histogram']");
+                assertThat(withdrawn).isVisible();
+                reviewRow(student.page, first).locator("a[id$=':histogram']").click();
+                assertThat(student.page.locator("#histogram h1")).containsText(first);
+
+                changeFeedback(second, NO_FEEDBACK);
+                withdrawn.click();
+                assertThat(list.locator("#takeAssessmentForm .sak-banner-error")).isVisible();
+                student.page.locator("#histogram input[value='Return']").click();
+                assertThat(reviewRow(student.page, first)).isVisible();
+            }
+        }
+    }
+
+    @Test
     void feedbackShowsEachComponentTheInstructorTurnsOn() {
         String title = quiz("Quiz Settings 2");
         publish(title, ON_SUBMISSION, false);
