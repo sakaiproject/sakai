@@ -33,8 +33,12 @@ import static org.sakaiproject.samigo.util.SamigoConstants.AUTHZ_TEMPLATE_DELETE
 import static org.sakaiproject.samigo.util.SamigoConstants.AUTHZ_TEMPLATE_EDIT_OWN;
 import static org.sakaiproject.site.api.SiteService.SECURE_UPDATE_SITE;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.util.Set;
 import java.util.function.Predicate;
+import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramScoresBean;
+import org.sakaiproject.tool.cover.SessionManager;
 
 /** Site permission requirements for Samigo views, independent of the servlet mapping. */
 public final class SamigoJsfViewAccess {
@@ -55,6 +59,10 @@ public final class SamigoJsfViewAccess {
     }
 
     public static boolean isAllowed(String viewId, Predicate<String> hasPermission) {
+        return isAllowed(viewId, hasPermission, null, null);
+    }
+
+    public static boolean isAllowed(String viewId, Predicate<String> hasPermission, HttpServletRequest request, String siteId) {
         if (viewId == null || !viewId.startsWith("/jsf/") || viewId.contains("\\")
                 || viewId.contains(";") || viewId.contains("%") || viewId.contains("//")) {
             return false;
@@ -100,6 +108,14 @@ public final class SamigoJsfViewAccess {
         }
         if (view.startsWith("/jsf/author/") || view.startsWith("/jsf/print/")) {
             return ASSESSMENT.stream().anyMatch(hasPermission);
+        }
+        // Student review navigates by POST and posts back for part selection and Return.
+        if (view.equals("/jsf/evaluation/histogramScores") && request != null && "POST".equals(request.getMethod())) {
+            HttpSession session = request.getSession(false);
+            if (session != null && session.getAttribute("histogramScores") instanceof HistogramScoresBean report
+                    && report.isStudentReportFor(SessionManager.getCurrentSessionUserId(), siteId)) {
+                return true;
+            }
         }
         if (view.startsWith("/jsf/evaluation/")) {
             return GRADE.stream().anyMatch(hasPermission);

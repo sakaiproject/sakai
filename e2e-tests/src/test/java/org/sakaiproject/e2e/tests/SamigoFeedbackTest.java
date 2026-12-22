@@ -104,6 +104,21 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     }
 
     @Test
+    void studentCanViewStatisticsAndReturnToSubmittedAssessments() {
+        String title = quiz("Quiz Statistics");
+        publish(title, ON_SUBMISSION, true);
+        try (TestUser student = newStudent()) {
+            takeQuiz(student, title, false, true);
+            statisticsLink().click();
+            Locator report = page.locator("form#histogram");
+            assertThat(report.locator("h1")).containsText(title);
+            assertThat(report.locator("button[name='Export Button']")).hasCount(0);
+            report.locator("input[value='Return']").click();
+            assertThat(reviewRow(title)).isVisible();
+        }
+    }
+
+    @Test
     void feedbackShowsEachComponentTheInstructorTurnsOn() {
         String title = quiz("Quiz Settings 2");
         publish(title, ON_SUBMISSION, false);

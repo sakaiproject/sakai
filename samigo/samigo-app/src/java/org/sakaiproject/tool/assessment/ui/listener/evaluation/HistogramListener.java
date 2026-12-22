@@ -81,6 +81,8 @@ import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServ
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI.Phase;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI.PhaseStatus;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
+import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBeanie;
+import org.sakaiproject.tool.cover.SessionManager;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.ExportResponsesBean;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramBarBean;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramQuestionScoresBean;
@@ -146,27 +148,21 @@ public class HistogramListener extends SpringBeanAutowiringSupport
     HistogramScoresBean bean = (HistogramScoresBean) ContextUtil.lookupBean(
                                "histogramScores");
     
-    // Set published assessmentId for histogramScores
-    bean.setAssessmentId(totalBean.getPublishedId());
-    if (bean.getAssessmentId().equals("0"))
+    // The submitted assessments table supplies the server-side row during event delivery.
+    Object row = FacesContext.getCurrentInstance().getExternalContext().getRequestMap().get("reviewable");
+    DeliveryBeanie review = row instanceof DeliveryBeanie submission ? submission : null;
+    String publishedId = review == null ? totalBean.getPublishedId() : review.getAssessmentId();
+    if ("0".equals(publishedId))
     {
-        bean.setAssessmentId((String) ContextUtil.lookupParam("publishedAssessmentId"));
+        publishedId = ContextUtil.lookupParam("publishedAssessmentId");
     }
+    bean.setAssessmentId(publishedId);
 
-    if (!histogramScores(bean, totalBean))
+    if (!histogramScores(bean, totalBean, publishedId, review))
     {
-	String publishedId = totalBean.getPublishedId();
-        if (publishedId.equals("0"))
-        {
-                publishedId = (String) ContextUtil.lookupParam("publishedAssessmentId");
-        }
-        log.error("Error getting statistics for assessment with published id = " + publishedId);
-    	FacesContext context = FacesContext.getCurrentInstance();
-	// reset histogramScoresBean, otherwise the previous assessment viewed is displayed. 
-	// note that createValueBinding seems to be deprecated and replaced by a new method in 1.2.  Might need to modify this later
-	FacesContext.getCurrentInstance().getApplication().createValueBinding("#{histogramScores}").setValue(FacesContext.getCurrentInstance(), null );
-        return ;
-
+        log.error("Error getting statistics for assessment with published id = {}", publishedId);
+        // Do not display the previous assessment after a failed calculation.
+        FacesContext.getCurrentInstance().getExternalContext().getSessionMap().remove("histogramScores");
     }
   }
 
@@ -229,19 +225,31 @@ public class HistogramListener extends SpringBeanAutowiringSupport
    */
   public boolean histogramScores(HistogramScoresBean histogramScores, TotalScoresBean totalScores)
   {
-    	DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
     	String publishedId = totalScores.getPublishedId();
         if (publishedId.equals("0"))
         {
         	publishedId = (String) ContextUtil.lookupParam("publishedAssessmentId");
         }
 
+        return histogramScores(histogramScores, totalScores, publishedId, null);
+  }
+
+  private boolean histogramScores(HistogramScoresBean histogramScores, TotalScoresBean totalScores,
+          String publishedId, DeliveryBeanie review)
+  {
+        histogramScores.setStudentViewerId(null);
+        DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
         PublishedAssessmentService pubService = new PublishedAssessmentService();
         PublishedAssessmentFacade pub = pubService.getPublishedAssessment(publishedId, false);
         // Get the siteId from the assessment, as it also works in an no-site context
         String siteId = pub.getOwnerSiteId();
 
-        String actionString = ContextUtil.lookupParam("actionString");
+        if (review != null && (!review.isStatisticsAvailable() || pub.getAssessmentFeedback() == null
+                || !Boolean.TRUE.equals(pub.getAssessmentFeedback().getShowStatistics()))) {
+            delivery.setOutcome("reviewAssessmentError");
+            return true;
+        }
+        String actionString = review != null ? "reviewAssessment" : ContextUtil.lookupParam("actionString");
         // See if this can fix SAK-16437
         if (actionString != null && !actionString.equals("reviewAssessment")){
         	// Shouldn't come to here. The action should either be null or reviewAssessment.
@@ -262,7 +270,7 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 		  }
 
 		  histogramScores.setItemId(ContextUtil.lookupParam("itemId"));
-		  histogramScores.setHasNav(ContextUtil.lookupParam("hasNav"));
+		  histogramScores.setHasNav(review != null ? "false" : ContextUtil.lookupParam("hasNav"));
 
 		  delegate = new GradingService();
 		  List<AssessmentGradingData> allscores = delegate.getTotalScores(publishedId, which);
@@ -283,8 +291,7 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 		  histogramScores.setAssessmentSiteId(siteId);
 		  histogramScores.setTrackingQuestion(Boolean.parseBoolean(pub.getAssessmentMetaDataByLabel(AssessmentMetaDataIfc.TRACK_QUESTIONS)));
 		  int callerName = TotalScoresBean.CALLED_FROM_HISTOGRAM_LISTENER;
-		  String isFromStudent = ContextUtil.lookupParam("isFromStudent");
-		  if ("true".equals(isFromStudent)) {
+		  if (review != null) {
 			  callerName = TotalScoresBean.CALLED_FROM_HISTOGRAM_LISTENER_STUDENT;
 		  }
 		  
@@ -761,6 +768,9 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 			  }
 
 			  histogramScores.setAssessmentName(assessmentName);
+			  if (review != null) {
+				  histogramScores.setStudentViewerId(SessionManager.getCurrentSessionUserId());
+			  }
 	  return true;
   }
 
