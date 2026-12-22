@@ -176,13 +176,15 @@ export class RubricsElement extends SakaiElement {
 
     const adjustableIndexes = [];
     for (let i = criteria.length - 1; i >= 0; i--) {
-      if (!this.isCriterionGroup(criteria[i])) {
+      if (numericWeights[i] > 0 && !this.isCriterionGroup(criteria[i])) {
         adjustableIndexes.push(i);
       }
     }
     if (!adjustableIndexes.length) {
       for (let i = criteria.length - 1; i >= 0; i--) {
-        adjustableIndexes.push(i);
+        if (numericWeights[i] > 0) {
+          adjustableIndexes.push(i);
+        }
       }
     }
 

@@ -336,12 +336,14 @@ describe("sakai-rubric-criteria tests", () => {
           { id: 1, weight: 33.3333, ratings: [ { points: 1 } ] },
           { id: 2, weight: 33.3333, ratings: [ { points: 1 } ] },
           { id: 3, weight: 33.3333, ratings: [ { points: 1 } ] },
+          { id: 4, weight: 0, ratings: [ { points: 1 } ] },
         ],
       },
     });
     expect(el._validWeight).to.be.true;
     expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
     expect(el.sumCriterionWeights(el.rubric.criteria)).to.equal(100);
+    expect(el.rubric.criteria[3].weight).to.equal(0);
     expect(el.rubric.criteria.every(criterion => criterion.weight >= 0)).to.be.true;
 
     el.handleRefreshTotalWeight({
