@@ -129,7 +129,10 @@ export class SakaiRubricCriteria extends RubricsElement {
       });
       const saved = await this.readSaveResponse(response);
       if (position != null) {
-        criterion.ratings.splice(position, 0, saved);
+        const current = this.criteriaMap.get(criterion.id);
+        if (current && !current.ratings.some(r => r.id === saved.id)) {
+          current.ratings.splice(position, 0, saved);
+        }
       } else {
         Object.assign(criterion.ratings.find(r => r.id == saved.id), saved);
       }
