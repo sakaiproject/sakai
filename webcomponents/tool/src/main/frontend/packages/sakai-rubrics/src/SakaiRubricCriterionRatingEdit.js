@@ -30,6 +30,10 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
       this.renderRoot.querySelector(`#rating-title-edit-${this._editorId}`).select();
     });
 
+    modal.addEventListener("hide.bs.modal", event => {
+      if (this._creating) event.preventDefault();
+    });
+
     modal.addEventListener("hidden.bs.modal", () => {
       this.closest(".rating-item")?.setAttribute("draggable", "true");
       this.closest(".criterion-row")?.setAttribute("draggable", "true");
@@ -69,7 +73,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
           <div class="modal-content">
             <div class="modal-header">
               <h5 class="modal-title fs-5" id="edit-criterion-rating-${this._editorId}-label">${this.rating.title}</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${this._i18n.close_dialog}"></button>
+              <button type="button" class="btn-close" ?disabled=${this._creating} data-bs-dismiss="modal" aria-label="${this._i18n.close_dialog}"></button>
             </div>
             <div class="modal-body">
               ${this.renderSaveError()}
@@ -105,7 +109,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
               ${!this.isLocked && this.rating.id != null ? html`
                 <button class="btn btn-secondary delete" title="${this.removeButtonTitle()}" ?disabled="${!this.removable}" @click=${this.deleteRating}>${this._i18n.remove_label}</button>
               ` : nothing }
-              <button class="btn btn-secondary btn-xs cancel" title="${this._i18n.cancel}" data-bs-dismiss="modal" @click=${this.cancelEdit}>
+              <button class="btn btn-secondary btn-xs cancel" title="${this._i18n.cancel}" ?disabled=${this._creating} data-bs-dismiss="modal" @click=${this.cancelEdit}>
                 ${this._i18n.cancel}
               </button>
             </div>
@@ -179,6 +183,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
   }
 
   saved() {
+    this._creating = false;
     this._saveError = null;
     bootstrap.Modal.getInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${this._editorId}`))?.hide();
   }
