@@ -236,11 +236,13 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
                 aria-labelledby="${this.tr("total")}"
                 id="rbcs-${this.evaluatedItemId}-${this.entityId}-totalpoints"
                 name="rbcs-${this.evaluatedItemId}-${this.entityId}-totalpoints"
-                .value="${this._totalPoints.toString()}">
+                .value="${this._totalPoints?.toString() ?? ""}">
             <div class="total-points">
               <span>${this._i18n.total}</span>:
               <strong id="sakai-rubrics-total-points">
-              ${this._totalPoints.toLocaleString(this.locale, { maximumFractionDigits: 2 })} ${this.totalAsPercentage ? this.tr("percent_sign") : ""}
+              ${this._totalPoints === null ? "—" : html`
+                ${this._totalPoints.toLocaleString(this.locale, { maximumFractionDigits: 2 })} ${this.totalAsPercentage ? this.tr("percent_sign") : ""}
+              `}
               </strong>
             </div>
           </div>
@@ -546,6 +548,12 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
   }
 
   updateTotalPoints(notify = true) {
+
+    // A percentage is undefined without possible points. Leave the current Gradebook grade intact.
+    if (this.totalAsPercentage && this._maxPoints === 0) {
+      this._totalPoints = null;
+      return;
+    }
 
     const points = this._criteria.reduce((a, c) => {
 
