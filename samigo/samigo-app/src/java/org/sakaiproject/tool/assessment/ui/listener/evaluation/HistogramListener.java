@@ -207,7 +207,8 @@ public class HistogramListener extends SpringBeanAutowiringSupport
             publishedId = ContextUtil.lookupParam("publishedAssessmentId");
         }
         histogramScores.setAssessmentId(publishedId);
-        histogramScores.setStudentViewerId(null);
+        histogramScores.setHasNav("true");
+        histogramScores.setAgent(null);
         DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
         PublishedAssessmentService pubService = new PublishedAssessmentService();
         PublishedAssessmentFacade pub = pubService.getPublishedAssessment(publishedId, false);
@@ -237,7 +238,6 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 		  }
 
 		  histogramScores.setItemId(ContextUtil.lookupParam("itemId"));
-		  histogramScores.setHasNav(review != null ? "false" : ContextUtil.lookupParam("hasNav"));
 
 		  delegate = new GradingService();
 		  List<AssessmentGradingData> allscores = delegate.getTotalScores(publishedId, which);
@@ -736,7 +736,8 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 
 			  histogramScores.setAssessmentName(assessmentName);
 			  if (review != null) {
-				  histogramScores.setStudentViewerId(SessionManager.getCurrentSessionUserId());
+				  histogramScores.setAgent(SessionManager.getCurrentSessionUserId());
+				  histogramScores.setHasNav("false");
 			  }
 	  return true;
   }
