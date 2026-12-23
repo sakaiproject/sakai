@@ -32,6 +32,7 @@ import java.io.Serializable;
 import java.util.Date;
 import java.util.Set;
 import java.util.Iterator;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -45,6 +46,13 @@ public class SettingsDeliveryBean implements Serializable
 {
 	/** Use serialVersionUID for interoperability. */
 	private final static long serialVersionUID = -1090852048737428722L;
+
+	/**
+	 * The assessment colors shown on delivery: a name, a hex value or a color function such as rgb() or hsl().
+	 * The delivery pages write the color unescaped into a style attribute, so nothing else is accepted.
+	 */
+	private static final Pattern COLOR = Pattern.compile(
+		"[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?i:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\([-+0-9a-zA-Z.%,/\\s]*\\)");
 
   private String password;
   private Set ipAddresses;
@@ -319,8 +327,7 @@ public class SettingsDeliveryBean implements Serializable
     private boolean hasCustomBgcolor()
     {
 	String color = StringUtils.trimToEmpty(this.getBgcolor().substring(8));
-	// Only simple color values (names, hex, rgb()/hsl() with signed components or a / alpha) to keep the style attribute safe
-	return !color.isEmpty() && !"transparent".equalsIgnoreCase(color) && color.matches("[#a-zA-Z0-9(),./%+\\- ]+");
+	return !"transparent".equalsIgnoreCase(color) && COLOR.matcher(color).matches();
     }
 
     public String getDivBackground()
