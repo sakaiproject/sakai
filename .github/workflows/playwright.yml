@@ -114,6 +114,7 @@ jobs:
           sed -i 's:<Service name="Catalina">:<Service name="Catalina"><Connector port="8443" protocol="org.apache.coyote.http11.Http11NioProtocol" scheme="https" secure="true" />:g' conf/server.xml
           # Reserve 3 GiB for InnoDB's table and index cache on this runner.
           mysql -u root -proot -e 'SET GLOBAL innodb_buffer_pool_size = 3221225472;
+            SET GLOBAL log_error_verbosity = 3;
             SET GLOBAL innodb_print_all_deadlocks = ON;
             SELECT @@GLOBAL.innodb_buffer_pool_size AS innodb_buffer_pool_bytes,
               @@GLOBAL.innodb_print_all_deadlocks AS innodb_print_all_deadlocks,
