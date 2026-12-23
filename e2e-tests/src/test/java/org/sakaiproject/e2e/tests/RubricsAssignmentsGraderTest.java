@@ -117,7 +117,7 @@ class RubricsAssignmentsGraderTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             rubrics.assertPreview(assignments.assignmentRow(basic));
             assignments.openAssignment(basic);
-            assertThat(RubricsUi.selected(page.locator("main#content sakai-rubric-student"))).hasCount(0);
+            assertThat(page.locator("main#content sakai-rubric-student")).hasCount(0);
             rubrics.assertPreview(ui.studentSummaryRow(basic));
 
             // 1.32 - 1.38
@@ -256,7 +256,7 @@ class RubricsAssignmentsGraderTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             assignments.openAssignment(feedback);
             assertThat(page.locator("main#content")).not().containsText("Feedback for the first student.");
-            assertThat(RubricsUi.selected(page.locator("main#content sakai-rubric-student"))).hasCount(0);
+            assertThat(page.locator("main#content sakai-rubric-student")).hasCount(0);
 
             // 3.09 - 3.10
             sakai.login(INSTRUCTOR);
@@ -318,7 +318,7 @@ class RubricsAssignmentsGraderTest extends SakaiUiTestBase {
             assignments.open(siteUrl);
             assignments.openAssignment(feedback);
             assertThat(page.locator("main#content")).not().containsText("Feedback for the fourth student.");
-            assertThat(RubricsUi.selected(page.locator("main#content sakai-rubric-student"))).hasCount(0);
+            assertThat(page.locator("main#content sakai-rubric-student")).hasCount(0);
 
             // 3.30 - 3.32
             sakai.login(INSTRUCTOR);

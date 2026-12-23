@@ -250,9 +250,9 @@ class RubricsAssignmentsResubmissionsTest extends SakaiUiTestBase {
 
     private void assertNotGraded(String title) {
         assignments.open(siteUrl);
-        assertThat(assignments.cell(title, "grade")).not().containsText("17");
+        assertThat(assignments.cell(title, "grade")).hasText("");
         assignments.openAssignment(title);
-        assertThat(RubricsUi.selected(page.locator("main#content sakai-rubric-student"))).hasCount(0);
+        assertThat(page.locator("main#content sakai-rubric-student")).hasCount(0);
         assertThat(page.locator("main#content")).not().containsText("Comment for Criterion 3.");
     }
 

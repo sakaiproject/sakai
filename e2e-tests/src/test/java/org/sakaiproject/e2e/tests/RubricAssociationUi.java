@@ -20,8 +20,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Request;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /** The rubric options of the assignment form, the sakai-rubric-association component. */
@@ -49,10 +52,30 @@ class RubricAssociationUi {
         return loaded(() -> assignments.assignmentAction(title, "Edit"));
     }
 
-    /** Runs an action that shows the form and returns the rubric options, once they have asked for the rubrics. */
+    /**
+     * Runs an action that shows the form and returns the rubric options, once they have their last list of rubrics.
+     * Every list they get selects a rubric again, so choosing one before the last list arrives can be undone. A new
+     * assignment gets one list; an association sent with the form brings a second one, and an assignment whose
+     * association the options ask for themselves gets two more after it.
+     */
     Locator loaded(Runnable action) {
-        page.waitForResponse(response -> response.url().contains("/rubrics?withshared=true"), action);
-        return page.locator("sakai-rubric-association");
+        AtomicInteger lists = new AtomicInteger();
+        Consumer<Request> counter = request -> {
+            if (request.url().contains("/rubrics?withshared=true")) {
+                lists.incrementAndGet();
+            }
+        };
+        page.onRequestFinished(counter);
+        try {
+            page.waitForResponse(response -> response.url().contains("/rubrics?withshared=true"), action);
+            Locator association = page.locator("sakai-rubric-association");
+            int expected = association.getAttribute("association") != null ? 2
+                    : association.getAttribute("entity-id") != null ? 3 : 1;
+            page.waitForCondition(() -> lists.get() >= expected);
+            return association;
+        } finally {
+            page.offRequestFinished(counter);
+        }
     }
 
     /** Adds and posts an assignment of some points graded with a rubric, with its options. */

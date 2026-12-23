@@ -78,7 +78,9 @@ final class RubricsAssignmentsUi {
         assignments.open(siteUrl);
         assignments.openAssignment(title);
         Locator graded = page.locator("main#content sakai-rubric-student");
-        if (ratings.length > 0) {
+        // With no ratings expected, the rubric may be missing, as for an ungraded submission; when it's there, it is
+        // drawn once its association, rubric and evaluation have loaded, so the check waits for that first.
+        if (ratings.length > 0 || graded.count() > 0) {
             assertThat(graded.locator(".criterion-ratings").first()).isVisible();
         }
         RubricsUi.assertRated(graded, ratings);
