@@ -221,7 +221,12 @@ class RubricsShareCopyImportTest extends SakaiUiTestBase {
 
         // 3.02 - 3.07: copies of Site 3, by Instructor 3.
         for (String title : COPIED) {
-            publicRubric(title).locator(".actions .clone").click();
+            Locator copyButton = publicRubric(title).locator(".actions .clone");
+            switch (title) {
+                case "Test 1" -> copyButton.press("Enter");
+                case "Essay A" -> copyButton.press("Space");
+                default -> copyButton.click();
+            }
             Locator copy = rubrics.rubric(named(title) + " Copy");
             assertThat(copy).hasCount(1);
             assertThat(copy.locator(".rubric-creator-name")).hasText("Carmen Tres" + run);

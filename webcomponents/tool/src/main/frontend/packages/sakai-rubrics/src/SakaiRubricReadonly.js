@@ -66,13 +66,23 @@ export class SakaiRubricReadonly extends SakaiRubric {
         <div class="actions">
         ${this.isSuperUser ? html`
           <div class="action-container">
-            <span class="d-none d-sm-none d-md-block visually-hidden">${this._i18n.delete_rubric}</span>
-            <span role="button" title="${this._i18n.revoke.replace("{}", this.rubric.title)}" tabindex="0" class="fa fa-users" @click="${this.revokeShareRubric}"></span>
+            <button type="button"
+                class="btn btn-sm"
+                title="${this.tr("revoke", [ this.rubric.title ])}"
+                aria-label="${this.tr("revoke", [ this.rubric.title ])}"
+                @click=${this.revokeShareRubric}>
+              <span class="fa fa-users" aria-hidden="true"></span>
+            </button>
           </div>
         ` : nothing}
           <div class="action-container">
-            <span class="d-none d-sm-none d-md-block visually-hidden">${this._i18n.copy}</span>
-            <span role="button" title="${this._i18n.copy_to_site.replace("{}", this.rubric.title)}" tabindex="0" class="clone fa fa-copy" @click="${this.copyToSite}"></span>
+            <button type="button"
+                class="btn btn-sm clone"
+                title="${this.tr("copy_to_site", [ this.rubric.title ])}"
+                aria-label="${this.tr("copy_to_site", [ this.rubric.title ])}"
+                @click=${this.copyToSite}>
+              <span class="fa fa-copy" aria-hidden="true"></span>
+            </button>
           </div>
           ${this.enablePdfExport ? html`
             <div class="action-container">
@@ -85,8 +95,13 @@ export class SakaiRubricReadonly extends SakaiRubric {
           ` : nothing}
         ${this.isSuperUser && !this.rubric.locked ? html`
           <div class="action-container">
-            <span class="d-none d-sm-none d-md-block visually-hidden">${this._i18n.delete_rubric}</span>
-            <span role="button" title="${this._i18n.remove.replace("{}", this.rubric.title)}" tabindex="0" class="fa fa-times delete-rubric-button" @click="${this.deleteRubric}"></span>
+            <button type="button"
+                class="btn btn-sm delete-rubric-button"
+                title="${this.tr("remove", [ this.rubric.title ])}"
+                aria-label="${this.tr("remove", [ this.rubric.title ])}"
+                @click=${this.deleteRubric}>
+              <span class="fa fa-times" aria-hidden="true"></span>
+            </button>
           </div>
           ` : nothing}
         </div>
