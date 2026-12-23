@@ -50,7 +50,7 @@ class SamigoImportAccessTest extends SakaiUiTestBase {
         for (String view : new String[] {"qti/importAssessment", "qti/importPool", "qti/exportAssessment",
                 "qti/exportPool", "qti/exportItem", "qti/xmlDisplay", "samlite/samLiteEntry",
                 "samlite/samLiteValidation", "print/printAssessment", "author/createAssessment_title",
-                "evaluation/totalScores", "questionpool/poolList", "template/templateIndex",
+                "evaluation/totalScores", "evaluation/histogramScores", "questionpool/poolList", "template/templateIndex",
                 "event/eventLog", "section-activity/sectionActivity"}) {
             for (String suffix : new String[] {"", ".faces", ".jsf", ".xml", ".jsp"}) {
                 assertForbidden(tool + "/jsf/" + view + suffix);

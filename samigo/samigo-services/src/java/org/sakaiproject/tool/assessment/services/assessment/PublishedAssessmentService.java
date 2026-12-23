@@ -48,6 +48,7 @@ import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedSectionData
 import org.sakaiproject.tool.assessment.data.dao.grading.AssessmentGradingData;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AnswerIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentAccessControlIfc;
+import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentFeedbackIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentAttachmentIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentMetaDataIfc;
@@ -197,6 +198,67 @@ public class PublishedAssessmentService extends AssessmentService{
       throw new RuntimeException(e);
     }
 	}
+
+  public enum StatisticsAccess { NONE, SUMMARY, ANSWERS }
+
+  public StatisticsAccess getStatisticsAccess(Long publishedId, String studentId, String siteId) {
+    PersistenceService persistence = PersistenceService.getInstance();
+    PublishedAssessmentFacadeQueriesAPI queries = persistence.getPublishedAssessmentFacadeQueries();
+    PublishedAssessmentData assessment = queries.loadPublishedAssessment(publishedId);
+    if (assessment == null || PublishedAssessmentIfc.DEAD_STATUS.equals(assessment.getStatus())
+        || AssessmentIfc.RETRACT_FOR_EDIT_STATUS.equals(assessment.getStatus())
+        || !queries.isReleasedToAgent(publishedId, studentId, siteId)) {
+      return StatisticsAccess.NONE;
+    }
+    AssessmentFeedbackIfc feedback = assessment.getAssessmentFeedback();
+    if (feedback == null || !AssessmentFeedbackIfc.SELECT_COMPONENTS.equals(feedback.getFeedbackComponentOption())
+        || !Boolean.TRUE.equals(feedback.getShowStatistics())) {
+      return StatisticsAccess.NONE;
+    }
+    Integer delivery = feedback.getFeedbackDelivery();
+    boolean dated = AssessmentFeedbackIfc.FEEDBACK_BY_DATE.equals(delivery);
+    if (dated) {
+      AssessmentAccessControlIfc access = assessment.getAssessmentAccessControl();
+      Instant now = Instant.now();
+      if (access == null || access.getFeedbackDate() == null || !now.isAfter(access.getFeedbackDate().toInstant())
+          || (access.getFeedbackEndDate() != null && !now.isBefore(access.getFeedbackEndDate().toInstant()))) {
+        return StatisticsAccess.NONE;
+      }
+    } else if (!AssessmentFeedbackIfc.IMMEDIATE_FEEDBACK.equals(delivery)
+        && !AssessmentFeedbackIfc.FEEDBACK_ON_SUBMISSION.equals(delivery)) {
+      return StatisticsAccess.NONE;
+    }
+
+    List<AssessmentGradingData> submissions = persistence.getAssessmentGradingFacadeQueries()
+        .getAllAssessmentGradingByAgentId(publishedId, studentId);
+    if (submissions.isEmpty()) {
+      return StatisticsAccess.NONE;
+    }
+    if (dated && assessment.getAssessmentAccessControl().getFeedbackScoreThreshold() != null) {
+      // Submissions are newest first. Submitted Assessments uses the highest row for average scoring too.
+      Double score = EvaluationModelIfc.LAST_SCORE.equals(assessment.getEvaluationModel().getScoringType())
+          ? submissions.get(0).getFinalScore()
+          : submissions.stream().map(AssessmentGradingData::getFinalScore).filter(Objects::nonNull).max(Double::compare).orElse(null);
+      if (!isBelowFeedbackThreshold(assessment, score)) {
+        return StatisticsAccess.NONE;
+      }
+    }
+    return Boolean.TRUE.equals(feedback.getShowCorrectResponse()) && Boolean.TRUE.equals(feedback.getShowCorrection())
+        ? StatisticsAccess.ANSWERS : StatisticsAccess.SUMMARY;
+  }
+
+  public static boolean isBelowFeedbackThreshold(PublishedAssessmentIfc assessment, Double score) {
+    Double threshold = assessment.getAssessmentAccessControl().getFeedbackScoreThreshold();
+    if (threshold == null) {
+      return true;
+    }
+    if (score == null) {
+      return false;
+    }
+    Double total = assessment.getTotalScore();
+    double percent = total == null || total == 0 ? 0 : score * 100 / total;
+    return percent < threshold;
+  }
 
   public boolean isRetakeWindowOpen(Long publishedAssessmentId, String studentId) {
     PublishedAssessmentFacade assessment = getPublishedAssessment(publishedAssessmentId.toString());

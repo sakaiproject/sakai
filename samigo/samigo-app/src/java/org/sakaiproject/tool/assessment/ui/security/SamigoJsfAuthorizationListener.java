@@ -22,7 +22,7 @@ import jakarta.faces.context.FacesContext;
 import jakarta.faces.event.PhaseEvent;
 import jakarta.faces.event.PhaseId;
 import jakarta.faces.event.PhaseListener;
-import jakarta.servlet.ServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.sakaiproject.tool.assessment.ui.bean.authz.AuthorizationBean;
 import org.sakaiproject.tool.assessment.ui.listener.util.ContextUtil;
@@ -64,13 +64,14 @@ public class SamigoJsfAuthorizationListener implements PhaseListener {
         boolean allowed = false;
         if (ToolManager.getCurrentPlacement() != null) {
             String siteId = ToolManager.getCurrentPlacement().getContext();
-            Set<String> permissions = SamigoJsfPermissions.get((ServletRequest) context.getExternalContext().getRequest(),
+            HttpServletRequest request = (HttpServletRequest) context.getExternalContext().getRequest();
+            Set<String> permissions = SamigoJsfPermissions.get(request,
                 SessionManager.getCurrentSessionUserId(), siteId, () -> {
                     AuthorizationBean authorization = (AuthorizationBean) ContextUtil.lookupBean("authorization");
                     authorization.addAllPrivilege(siteId);
                     return authorization.getAuthzMap();
                 });
-            allowed = SamigoJsfViewAccess.isAllowed(viewId, permissions::contains);
+            allowed = SamigoJsfViewAccess.isAllowed(viewId, permissions::contains, request, siteId);
         }
         if (!allowed) {
             try {

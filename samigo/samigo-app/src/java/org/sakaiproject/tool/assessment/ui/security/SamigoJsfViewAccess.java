@@ -33,8 +33,12 @@ import static org.sakaiproject.samigo.util.SamigoConstants.AUTHZ_TEMPLATE_DELETE
 import static org.sakaiproject.samigo.util.SamigoConstants.AUTHZ_TEMPLATE_EDIT_OWN;
 import static org.sakaiproject.site.api.SiteService.SECURE_UPDATE_SITE;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.util.Set;
 import java.util.function.Predicate;
+import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService.StatisticsAccess;
+import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramScoresBean;
 
 /** Site permission requirements for Samigo views, independent of the servlet mapping. */
 public final class SamigoJsfViewAccess {
@@ -55,6 +59,10 @@ public final class SamigoJsfViewAccess {
     }
 
     public static boolean isAllowed(String viewId, Predicate<String> hasPermission) {
+        return isAllowed(viewId, hasPermission, null, null);
+    }
+
+    public static boolean isAllowed(String viewId, Predicate<String> hasPermission, HttpServletRequest request, String siteId) {
         if (viewId == null || !viewId.startsWith("/jsf/") || viewId.contains("\\")
                 || viewId.contains(";") || viewId.contains("%") || viewId.contains("//")) {
             return false;
@@ -103,7 +111,9 @@ public final class SamigoJsfViewAccess {
             return ASSESSMENT.stream().anyMatch(hasPermission);
         }
         if (view.startsWith("/jsf/evaluation/")) {
-            return GRADE.stream().anyMatch(hasPermission);
+            // Student reports also set answer visibility for takers with grading permission.
+            return (view.equals("/jsf/evaluation/histogramScores") && canViewStudentReport(request, siteId))
+                || GRADE.stream().anyMatch(hasPermission);
         }
         if (view.startsWith("/jsf/questionpool/") || view.startsWith("/jsf/event/")
                 || view.startsWith("/jsf/section-activity/")) {
@@ -117,5 +127,18 @@ public final class SamigoJsfViewAccess {
         return view.startsWith("/jsf/index/") || view.startsWith("/jsf/select/")
             || view.startsWith("/jsf/delivery/") || view.startsWith("/jsf/review/")
             || view.startsWith("/jsf/shared/");
+    }
+
+    private static boolean canViewStudentReport(HttpServletRequest request, String siteId) {
+        if (request == null || !"POST".equals(request.getMethod())) {
+            return false;
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null || !(session.getAttribute("histogramScores") instanceof HistogramScoresBean report)) {
+            return false;
+        }
+        StatisticsAccess access = report.studentReportAccess(siteId);
+        request.setAttribute("showStatisticsAnswers", access == StatisticsAccess.ANSWERS);
+        return access != StatisticsAccess.NONE;
     }
 }

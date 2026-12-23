@@ -39,7 +39,10 @@ import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedSectionData
 import org.sakaiproject.tool.assessment.data.dao.grading.AssessmentGradingData;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.EvaluationModelIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.SectionDataIfc;
+import org.sakaiproject.tool.assessment.facade.AgentFacade;
 import org.sakaiproject.tool.assessment.services.GradingService;
+import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService.StatisticsAccess;
 import org.sakaiproject.tool.assessment.ui.bean.util.Validator;
 import org.sakaiproject.tool.assessment.ui.listener.util.ContextUtil;
 import org.sakaiproject.tool.assessment.ui.listener.util.TimeUtil;
@@ -73,6 +76,13 @@ public class HistogramScoresBean implements Serializable {
 
     @Setter
     private String assessmentSiteId;
+
+    public StatisticsAccess studentReportAccess(String siteId) {
+        if (!siteId.equals(assessmentSiteId) || !"false".equals(hasNav) || assessmentId == null || !assessmentId.equals(publishedId)) {
+            return StatisticsAccess.NONE;
+        }
+        return new PublishedAssessmentService().getStatisticsAccess(Long.valueOf(assessmentId), AgentFacade.getAgentString(), siteId);
+    }
 
     @Setter
     @Getter
