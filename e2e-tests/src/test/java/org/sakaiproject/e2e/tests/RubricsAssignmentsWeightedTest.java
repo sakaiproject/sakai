@@ -171,7 +171,7 @@ class RubricsAssignmentsWeightedTest extends SakaiUiTestBase {
         assertThat(graded.locator(".criterion-ratings").first()).isVisible();
         RubricsUi.assertRated(graded, 5, 4, 4, 3, 3);
         // A graded rubric doesn't show the weights yet: its component reads the weighted attribute as an empty
-        // string (JIRA pending). Both that and the weights are accepted until it's fixed.
+        // string (SAK-53313). Both that and the weights are accepted until it's fixed.
         if (graded.locator(".criterion-weight").count() > 0) {
             assertWeights(graded);
         }
