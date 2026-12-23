@@ -1,0 +1,471 @@
+/*
+ * Copyright (c) 2003-2026 The Apereo Foundation
+ *
+ * Licensed under the Educational Community License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *             http://opensource.org/licenses/ecl2
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.sakaiproject.e2e.tests;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.microsoft.playwright.Locator;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiHelper;
+import org.sakaiproject.e2e.support.SakaiUiTestBase;
+
+/**
+ * Rubrics + Assignments regression script, "Basic Grading - Grader" sheet: grading with a rubric in the grader,
+ * releasing it, criterion comments and feedback, editing and cancelling rubric grades, and negative ratings, as
+ * the students see them in Assignments and the Gradebook. The rubrics are made through the Rubrics API.
+ */
+class RubricsAssignmentsGraderTest extends SakaiUiTestBase {
+
+    private static final String INSTRUCTOR = "instructor1";
+    private static final List<String> TOOLS = List.of(AssignmentsUi.TOOL_ID, "sakai\\.gradebookng", "sakai\\.rubrics");
+
+    /** Criterion 1 and 2 go up to 20 points and Criterion 3 to 5: 45 points. */
+    private static final double[][] CHARLIE = {
+        {0, 5, 10, 15, 20},
+        {0, 5, 10, 15, 20},
+        {0, 2.5, 5},
+    };
+    /** With a negative rating in Criterion 3: 45 points. */
+    private static final double[][] ECHO = {
+        {0, 10, 20},
+        {0, 10, 20},
+        {-5, 0, 5},
+    };
+
+
+    private AssignmentsUi assignments;
+    private RubricAssociationUi form;
+    private RubricsUi rubrics;
+    private GradebookUi gradebook;
+    private String siteUrl;
+    private RubricsAssignmentsUi ui;
+    private RubricGraderUi grader;
+    private String id;
+
+    @BeforeEach
+    void openCourse() {
+        assignments = new AssignmentsUi(page, sakai);
+        form = new RubricAssociationUi(page, assignments);
+        rubrics = new RubricsUi(page);
+        gradebook = new GradebookUi(page, sakai);
+        sakai.login(INSTRUCTOR);
+        siteUrl = sakai.createFreshCourse(INSTRUCTOR, TOOLS);
+        ui = new RubricsAssignmentsUi(page, sakai, assignments, rubrics, gradebook, siteUrl);
+        grader = new RubricGraderUi(page, assignments, siteUrl);
+        id = sakai.randomId();
+    }
+
+    /** Section 1: the grade follows the ratings, and students see the graded rubric only once it's released. */
+    @Test
+    void ratingsMakeTheGradeAndShowOnceReleased() {
+        String basic = "Basic G " + id;
+        try (SakaiHelper.TestUser student1 = ui.student("rbg-basic1", "Student1");
+                SakaiHelper.TestUser student2 = ui.student("rbg-basic2", "Student2")) {
+            // 1.01 - 1.02
+            String charlie = "Charlie " + id;
+            rubrics.createRubricWithCriteria(siteUrl, charlie, CHARLIE);
+            form.create(siteUrl, basic, "45", charlie, false, false);
+            ui.submit(student1, basic);
+            ui.submit(student2, basic);
+
+            // 1.03 - 1.11: the grade adds up the ratings as they're chosen. Dragging the rubric isn't checked.
+            sakai.login(INSTRUCTOR);
+            grader.open(basic, student1);
+            Locator grading = grader.openRubric();
+            grader.rateAndExpect(grading, 0, 2, "10");
+            grader.rateAndExpect(grading, 1, 3, "25");
+            grader.rateAndExpect(grading, 2, 2, "30");
+            grader.rateAndExpect(grading, 0, 4, "40");
+            // 1.12 - 1.13
+            grader.closeRubric();
+            assertThat(grader.score()).hasValue("40");
+            assignments.graderSaveAndRelease();
+
+            // 1.14 - 1.20
+            grader.next(student2);
+            grading = grader.openRubric();
+            grader.rateAndExpect(grading, 0, 4, "20");
+            grader.rateAndExpect(grading, 1, 4, "40");
+            grader.rateAndExpect(grading, 2, 1, "42.5");
+            grader.closeRubric();
+            assertThat(grader.score()).hasValue("42.5");
+            assignments.graderSave();
+
+            // 1.21 - 1.26
+            sakai.login(student1.username());
+            ui.assertGradedEverywhere(basic, 4, 3, 2);
+
+            // 1.27 - 1.31: not released yet.
+            sakai.login(student2.username());
+            assignments.open(siteUrl);
+            rubrics.assertPreview(assignments.assignmentRow(basic));
+            assignments.openAssignment(basic);
+            assertThat(page.locator("main#content sakai-rubric-student")).hasCount(0);
+            rubrics.assertPreview(ui.studentSummaryRow(basic));
+
+            // 1.32 - 1.38
+            sakai.login(INSTRUCTOR);
+            assignments.open(siteUrl);
+            assignments.assignmentAction(basic, "Grade");
+            assignments.releaseGrades();
+            sakai.login(student2.username());
+            ui.assertGradedEverywhere(basic, 4, 4, 1);
+        }
+    }
+
+    /**
+     * Sections 2 and 3: criterion comments, feedback comments and attachments reach the students once released;
+     * saving a change takes the grade back until it's released again.
+     */
+    @Test
+    void commentsAndFeedbackReachTheStudents() {
+        String feedback = "Feedback G " + id;
+        try (SakaiHelper.TestUser student1 = ui.student("rbg-fb1", "Student1");
+                SakaiHelper.TestUser student2 = ui.student("rbg-fb2", "Student2");
+                SakaiHelper.TestUser student3 = ui.student("rbg-fb3", "Student3");
+                SakaiHelper.TestUser student4 = ui.student("rbg-fb4", "Student4")) {
+            // 2.01 - 2.02
+            String charlie = "Charlie " + id;
+            rubrics.createRubricWithCriteria(siteUrl, charlie, CHARLIE);
+            form.create(siteUrl, feedback, "45", charlie, false, false);
+            for (SakaiHelper.TestUser student : List.of(student1, student2, student3, student4)) {
+                ui.submit(student, feedback);
+            }
+
+            // 2.03 - 2.13: comments closed with Done and by clicking outside them.
+            sakai.login(INSTRUCTOR);
+            grader.open(feedback, student1);
+            Locator grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 3);
+            RubricsUi.rate(grading, 1, 3);
+            RubricsUi.rate(grading, 2, 2);
+            rubrics.comment(grading, 0, "First comment for Criterion 1.");
+            ui.typeComment(grading, 1, () -> page.keyboard().type("First comment for Criterion 2."), false);
+            grader.closeRubric();
+            grader.attachFeedback("feedback1.txt");
+            assignments.graderFeedbackComment("<p>Feedback for the first student.</p>");
+            assignments.graderSave();
+
+            // 2.14 - 2.22: long comments.
+            grader.next(student2);
+            grading = grader.openRubric();
+            String medium = "A medium comment, first paragraph.\nAnd a second paragraph.";
+            String large = String.join("\n", "Paragraph one of a long comment.", "Paragraph two of a long comment.",
+                    "Paragraph three of a long comment.", "Paragraph four of a long comment.",
+                    "Paragraph five of a long comment.");
+            rubrics.comment(grading, 1, medium);
+            rubrics.comment(grading, 2, large);
+            RubricsUi.rate(grading, 0, 3);
+            RubricsUi.rate(grading, 1, 2);
+            RubricsUi.rate(grading, 2, 1);
+            grader.closeRubric();
+            assignments.graderFeedbackComment("<p>Feedback for the second student.</p>");
+            grader.attachFeedback("feedback2.txt");
+            assignments.graderSave();
+
+            // 2.23 - 2.31: formatted with the keyboard and with the toolbar.
+            grader.next(student3);
+            grader.attachFeedback("feedback3.txt");
+            assignments.graderFeedbackComment("<p>Feedback for the third student.</p>");
+            grading = grader.openRubric();
+            ui.typeComment(grading, 2, () -> {
+                page.keyboard().type("Plain, ");
+                ui.formatted("ControlOrMeta+B", "bold");
+                page.keyboard().type(", ");
+                ui.formatted("ControlOrMeta+I", "italic");
+                page.keyboard().type(", ");
+                ui.formatted("ControlOrMeta+U", "underlined");
+            }, true);
+            Locator toolbarComment = grading.locator("sakai-rubric-grading-comment").nth(0);
+            ui.typeComment(grading, 0, () -> {
+                toolbarComment.locator(".cke_button__bold").click();
+                page.keyboard().type("Bold from the toolbar");
+                toolbarComment.locator(".cke_button__bold").click();
+            }, true);
+            RubricsUi.rate(grading, 0, 2);
+            RubricsUi.rate(grading, 1, 3);
+            RubricsUi.rate(grading, 2, 2);
+            grader.closeRubric();
+            assignments.graderSave();
+
+            // 2.32 - 2.42. Pasting formatted text from elsewhere isn't checked: it needs the system clipboard.
+            grader.next(student4);
+            assignments.graderFeedbackComment("<p>Feedback for the fourth student.</p>");
+            grader.attachFeedback("feedback4.txt");
+            grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 3);
+            RubricsUi.rate(grading, 1, 4);
+            RubricsUi.rate(grading, 2, 2);
+            rubrics.comment(grading, 0, "Fourth student, Criterion 1.");
+            rubrics.comment(grading, 1, "Fourth student, Criterion 2.");
+            grader.closeRubric();
+            assignments.graderSave();
+            assignments.graderReturnToList();
+            assignments.releaseGrades();
+
+            // 2.43 - 2.62
+            sakai.login(student1.username());
+            Locator graded = ui.feedbackOf(feedback, "first", "feedback1.txt", 3, 3, 2);
+            RubricsAssignmentsUi.assertComments(graded, "First comment for Criterion 1.", "First comment for Criterion 2.", null);
+            sakai.login(student2.username());
+            graded = ui.feedbackOf(feedback, "second", "feedback2.txt", 3, 2, 1);
+            RubricsAssignmentsUi.assertComments(graded, null, "And a second paragraph.", "Paragraph five of a long comment.");
+            sakai.login(student3.username());
+            graded = ui.feedbackOf(feedback, "third", "feedback3.txt", 2, 3, 2);
+            RubricsAssignmentsUi.assertComments(graded, "Bold from the toolbar", null, "underlined");
+            Locator formatting = graded.locator("sakai-rubric-student-comment").nth(2).locator(".rubric-comment-dropdown");
+            formatting.page().locator("body").click();
+            graded.locator("sakai-rubric-student-comment").nth(2).locator("button").first().click();
+            assertThat(formatting.locator("strong")).hasText("bold");
+            assertThat(formatting.locator("em")).hasText("italic");
+            assertThat(formatting.locator("u")).hasText("underlined");
+            graded.locator("sakai-rubric-student-comment").nth(2).locator(".buttons button").click();
+            sakai.login(student4.username());
+            graded = ui.feedbackOf(feedback, "fourth", "feedback4.txt", 3, 4, 2);
+            RubricsAssignmentsUi.assertComments(graded, "Fourth student, Criterion 1.", "Fourth student, Criterion 2.", null);
+
+            // 3.01 - 3.08: saving a change takes the grade back from the student.
+            sakai.login(INSTRUCTOR);
+            grader.open(feedback, student1);
+            grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 4);
+            grader.closeRubric();
+            assignments.graderSave();
+            assignments.graderReturnToList();
+            assertThat(assignments.submissionRow(student1.username()).locator("td[headers='status']")).containsText("Graded");
+            assertThat(assignments.submissionRow(student1.username()).locator("td[headers='gradereleased'] .si-check"))
+                    .hasCount(0);
+            sakai.login(student1.username());
+            assignments.open(siteUrl);
+            assignments.openAssignment(feedback);
+            assertThat(page.locator("main#content")).not().containsText("Feedback for the first student.");
+            assertThat(page.locator("main#content sakai-rubric-student")).hasCount(0);
+
+            // 3.09 - 3.10
+            sakai.login(INSTRUCTOR);
+            assignments.open(siteUrl);
+            assignments.assignmentAction(feedback, "Grade");
+            assignments.releaseGrades();
+            sakai.login(student1.username());
+            ui.feedbackOf(feedback, "first", "feedback1.txt", 4, 3, 2);
+
+            // 3.11 - 3.16: opening a comment without changing it changes nothing.
+            sakai.login(INSTRUCTOR);
+            grader.open(feedback, student2);
+            grading = grader.openRubric();
+            Locator unchanged = grading.locator("sakai-rubric-grading-comment").nth(1);
+            // The comment comes with the evaluation, after the rubric shows.
+            assertThat(unchanged.locator("i.bi-chat-fill")).isVisible();
+            unchanged.locator("button[data-bs-toggle='dropdown']").click();
+            assertThat(unchanged.frameLocator("iframe").locator("body")).containsText("And a second paragraph.");
+            unchanged.locator(".buttons button").click();
+            grader.closeRubric();
+            assignments.graderReturnToList();
+            assertThat(assignments.submissionRow(student2.username()).locator("td[headers='status']")).containsText("Returned");
+            sakai.login(student2.username());
+            graded = ui.feedbackOf(feedback, "second", "feedback2.txt", 3, 2, 1);
+            RubricsAssignmentsUi.assertComments(graded, null, "And a second paragraph.", "Paragraph five of a long comment.");
+
+            // 3.17 - 3.22: Return to List warns about the unsaved addition to a comment and drops it. The script
+            // expects the student to see it, as the old grader saved comments at once.
+            sakai.login(INSTRUCTOR);
+            grader.open(feedback, student3);
+            grading = grader.openRubric();
+            ui.typeComment(grading, 1, () -> page.keyboard().type("Added to the comment of Criterion 2."), true);
+            grader.closeRubric();
+            List<String> warnings = new ArrayList<>();
+            page.onceDialog(dialog -> {
+                warnings.add(dialog.message());
+                dialog.accept();
+            });
+            assignments.graderReturnToList();
+            assertEquals(List.of(RubricGraderUi.UNSAVED_WARNING), warnings);
+            assertThat(assignments.submissionRow(student3.username()).locator("td[headers='status']")).containsText("Returned");
+            sakai.login(student3.username());
+            graded = ui.feedbackOf(feedback, "third", "feedback3.txt", 2, 3, 2);
+            RubricsAssignmentsUi.assertComments(graded, "Bold from the toolbar", null, "underlined");
+
+            // 3.23 - 3.29: saving an addition takes the grade back from the student.
+            sakai.login(INSTRUCTOR);
+            grader.open(feedback, student4);
+            grading = grader.openRubric();
+            // The comment comes with the evaluation, after the rubric shows, and would replace what's typed before.
+            assertThat(grading.locator("sakai-rubric-grading-comment").nth(1).locator("i.bi-chat-fill")).isVisible();
+            ui.typeComment(grading, 1, () -> page.keyboard().type(" Added later."), true);
+            grader.closeRubric();
+            assignments.graderSave();
+            assignments.graderReturnToList();
+            assertThat(assignments.submissionRow(student4.username()).locator("td[headers='gradereleased'] .si-check"))
+                    .hasCount(0);
+            sakai.login(student4.username());
+            assignments.open(siteUrl);
+            assignments.openAssignment(feedback);
+            assertThat(page.locator("main#content")).not().containsText("Feedback for the fourth student.");
+            assertThat(page.locator("main#content sakai-rubric-student")).hasCount(0);
+
+            // 3.30 - 3.32
+            sakai.login(INSTRUCTOR);
+            grader.open(feedback, student4);
+            assignments.graderSaveAndRelease();
+            sakai.login(student4.username());
+            graded = ui.feedbackOf(feedback, "fourth", "feedback4.txt", 3, 4, 2);
+            RubricsAssignmentsUi.assertComments(graded, "Fourth student, Criterion 1.", "Fourth student, Criterion 2. Added later.", null);
+        }
+    }
+
+    /**
+     * Section 4: unsaved rubric changes are dropped, after a warning, when moving to another student or back to
+     * the list, and the saved evaluation stays.
+     */
+    @Test
+    void unsavedRubricChangesAreDropped() {
+        String cancel = "Cancel G " + id;
+        try (SakaiHelper.TestUser student1 = ui.student("rbg-can1", "Student1");
+                SakaiHelper.TestUser student2 = ui.student("rbg-can2", "Student2");
+                SakaiHelper.TestUser student3 = ui.student("rbg-can3", "Student3");
+                SakaiHelper.TestUser student4 = ui.student("rbg-can4", "Student4")) {
+            // 4.01 - 4.02: attachments only.
+            String charlie = "Charlie " + id;
+            rubrics.createRubricWithCriteria(siteUrl, charlie, CHARLIE);
+            assignments.open(siteUrl);
+            Locator association = form.openForm();
+            assignments.title(cancel);
+            assignments.instructions("<p>Instructions for " + cancel + ".</p>");
+            page.locator("#subType").selectOption("2");
+            assignments.maxPoints("45");
+            association.locator("#do-associate-radio").check();
+            RubricAssociationUi.choose(association, charlie);
+            assignments.post();
+            for (SakaiHelper.TestUser student : List.of(student1, student2, student3, student4)) {
+                sakai.login(student.username());
+                assignments.open(siteUrl);
+                assignments.openAssignment(cancel);
+                assignments.attach(AssignmentsUi.textFile("answer.txt", "Answer of " + student.username()));
+                assignments.proceedAndSubmit();
+            }
+
+            // 4.03 - 4.12: the rubric keeps its ratings and comment when it's opened again. The grader shows the
+            // rubric in its panel, with no close button of its own (4.09).
+            sakai.login(INSTRUCTOR);
+            grader.open(cancel, student1);
+            Locator grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 4);
+            RubricsUi.rate(grading, 1, 3);
+            RubricsUi.rate(grading, 2, 2);
+            rubrics.comment(grading, 0, "Kept comment.");
+            grader.closeRubric();
+            assertThat(grader.score()).hasValue("40");
+            grading = grader.openRubric();
+            RubricsUi.assertRated(grading, 4, 3, 2);
+            assertThat(grading.locator("sakai-rubric-grading-comment").nth(0).locator("i.bi-chat-fill")).isVisible();
+            grader.closeRubric();
+            assignments.graderSaveAndRelease();
+
+            // 4.13 - 4.20. The Cancel button of the grading panel shows only on small screens; moving to the next
+            // student drops the changes the same way, after the same warning.
+            grader.next(student2);
+            grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 4);
+            RubricsUi.rate(grading, 1, 3);
+            RubricsUi.rate(grading, 2, 2);
+            rubrics.comment(grading, 1, "Dropped comment.");
+            grader.closeRubric();
+            grader.nextDroppingChanges(student3);
+
+            // 4.21 - 4.31: a saved evaluation, then an unsaved change dropped by Next.
+            grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 0);
+            RubricsUi.rate(grading, 1, 0);
+            RubricsUi.rate(grading, 2, 1);
+            rubrics.comment(grading, 2, "Saved comment.");
+            grader.closeRubric();
+            assignments.graderSave();
+            grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 1);
+            grader.closeRubric();
+            grader.nextDroppingChanges(student4);
+
+            // 4.32 - 4.41: a released evaluation, then an unsaved change dropped by Return to List.
+            grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 0);
+            RubricsUi.rate(grading, 1, 0);
+            RubricsUi.rate(grading, 2, 1);
+            rubrics.comment(grading, 2, "Released comment.");
+            grader.closeRubric();
+            assignments.graderSaveAndRelease();
+            grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 1);
+            grader.closeRubric();
+            List<String> warnings = new ArrayList<>();
+            page.onceDialog(dialog -> {
+                warnings.add(dialog.message());
+                dialog.accept();
+            });
+            assignments.graderReturnToList();
+            assertEquals(List.of(RubricGraderUi.UNSAVED_WARNING), warnings);
+
+            // 4.42 - 4.46
+            assignments.releaseGrades();
+            ui.assertGradedRubric(student1, cancel, 4, 3, 2);
+            ui.assertGradedRubric(student2, cancel);
+            ui.assertGradedRubric(student3, cancel, 0, 0, 1);
+            ui.assertGradedRubric(student4, cancel, 0, 0, 1);
+        }
+    }
+
+    /** Section 5: a negative rating takes points off, but the grade doesn't go below 0. */
+    @Test
+    void negativeRatingsTakePointsOff() {
+        String negative = "Negative G " + id;
+        try (SakaiHelper.TestUser student1 = ui.student("rbg-neg1", "Student1");
+                SakaiHelper.TestUser student2 = ui.student("rbg-neg2", "Student2")) {
+            // 5.01 - 5.03
+            String echo = "Echo " + id;
+            rubrics.createRubricWithCriteria(siteUrl, echo, ECHO);
+            form.create(siteUrl, negative, "45", echo, false, false);
+            ui.submit(student1, negative);
+            ui.submit(student2, negative);
+
+            // 5.04 - 5.10
+            sakai.login(INSTRUCTOR);
+            grader.open(negative, student1);
+            Locator grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 1);
+            RubricsUi.rate(grading, 1, 2);
+            grader.rateAndExpect(grading, 2, 0, "25");
+            grader.closeRubric();
+            assignments.graderSaveAndRelease();
+
+            // 5.11 - 5.16
+            grader.next(student2);
+            grading = grader.openRubric();
+            RubricsUi.rate(grading, 0, 0);
+            RubricsUi.rate(grading, 1, 0);
+            grader.rateAndExpect(grading, 2, 0, "0");
+            grader.closeRubric();
+            assignments.graderSaveAndRelease();
+            assignments.graderReturnToList();
+
+            // 5.17 - 5.18
+            ui.assertStudentGrade(student1, negative, "25", "45");
+            ui.assertStudentGrade(student2, negative, "0", "45");
+        }
+    }
+}
