@@ -31,6 +31,7 @@
   <f:view>
     <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
       <head><%= request.getAttribute("html.head") %>
+      <link rel="stylesheet" type="text/css" href="/samigo-app/css/deliveryBgColor.css">
       <title>
       <h:outputText value="#{delivery.assessmentTitle}"/>
 
@@ -42,7 +43,7 @@
       <body onload="<%= request.getAttribute("html.body.onload") %>;">
  
 <div class="portletBody container-fluid">
- <h:outputText value="<div style='#{delivery.settings.divBgcolor};#{delivery.settings.divBackground}'>" escape="false"/>
+ <h:outputText value="<div class='#{delivery.settings.divBgcolorClass}' style='#{delivery.settings.divBgcolor};#{delivery.settings.divBackground}'>" escape="false"/>
 
  <!-- content... -->
 <h:form id="takeAssessmentForm">

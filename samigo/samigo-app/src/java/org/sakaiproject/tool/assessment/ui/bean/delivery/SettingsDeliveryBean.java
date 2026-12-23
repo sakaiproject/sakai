@@ -33,6 +33,8 @@ import java.util.Date;
 import java.util.Set;
 import java.util.Iterator;
 
+import org.apache.commons.lang3.StringUtils;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -299,8 +301,25 @@ public class SettingsDeliveryBean implements Serializable
 
     public String getDivBgcolor()
     {
-        
-	return "background:"+this.getBgcolor().substring(8);
+
+	String divBgcolor = "background:" + this.getBgcolor().substring(8);
+	// Expose the instructor color as a CSS variable so deliveryBgColor.css can show it as a frame
+	if (hasCustomBgcolor()) {
+	    divBgcolor += ";--samigo-exam-color:" + this.getBgcolor().substring(8);
+	}
+	return divBgcolor;
+    }
+
+    public String getDivBgcolorClass()
+    {
+	return hasCustomBgcolor() ? "samigo-custom-bg" : "";
+    }
+
+    private boolean hasCustomBgcolor()
+    {
+	String color = StringUtils.trimToEmpty(this.getBgcolor().substring(8));
+	// Only simple color values (names, hex, rgb()/hsl()) to keep the style attribute safe
+	return !color.isEmpty() && !"transparent".equalsIgnoreCase(color) && color.matches("[#a-zA-Z0-9(),.% ]+");
     }
 
     public String getDivBackground()

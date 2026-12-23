@@ -47,6 +47,7 @@ remove the javascript onclick stuff.
   <f:view>
     <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
       <head><%= request.getAttribute("html.head") %>
+      <link rel="stylesheet" type="text/css" href="/samigo-app/css/deliveryBgColor.css">
       <title> <h:outputText value="#{delivery.assessmentTitle}"/>
       </title>
       <%@ include file="/jsf/delivery/deliveryjQuery.jsp" %>
@@ -56,7 +57,7 @@ remove the javascript onclick stuff.
       <h:outputText value="<a name='top'></a>" escape="false" />
  
 <div class="portletBody">
- <h:outputText value="<div style='#{delivery.settings.divBgcolor};#{delivery.settings.divBackground}'>" escape="false"/>
+ <h:outputText value="<div class='#{delivery.settings.divBgcolorClass}' style='#{delivery.settings.divBgcolor};#{delivery.settings.divBackground}'>" escape="false"/>
 
 <!-- content... -->
 <h:form id="takeAssessmentForm" enctype="multipart/form-data"
