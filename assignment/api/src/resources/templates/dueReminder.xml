@@ -19,7 +19,7 @@ ${bundle["email.reminder.hello"]?replace("{0}", firstName)}
 &lt;br&gt;
 ${bundle["email.reminder.duewithin"]?replace("{0}", timeText)}
 &lt;br&gt;
-${bundle["gen.assig"]} : &lt;a href="${url}"&gt;${title}&lt;/a&gt;
+${bundle["gen.assig"]} : &lt;#if url?has_content&gt;&lt;a href="${url}"&gt;${title}&lt;/a&gt;&lt;#else&gt;${title}&lt;/#if&gt;
 &lt;br&gt;
 ${bundle["gen.due"]} : ${bodyDate}
 &lt;br&gt;
@@ -27,7 +27,7 @@ ${bundle["email.reminder.site"]} &lt;a href="${siteUrl}"&gt;${siteTitle}&lt;/a&g
 &lt;br&gt;
 - ${localSakaiName}
     </messagehtml>
-    <version>2</version>
+    <version>3</version>
     <owner>admin</owner>
     <key>sakai.assignment.grades.duereminder</key>
     <locale></locale>
