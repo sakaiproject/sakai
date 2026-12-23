@@ -934,6 +934,9 @@ public interface GradingService extends EntityProducer {
      */
     public void registerExternalAssignmentProvider(ExternalAssignmentProvider provider);
 
+    /** Rejects rubric attachment to an IMS-AGS Gradebook item. */
+    void checkGradebookRubricAttachment(long assignmentId);
+
     /**
      * Remove/unregister any ExternalAssignmentProvider which is currently registered,
      * does nothing if they provider does not exist

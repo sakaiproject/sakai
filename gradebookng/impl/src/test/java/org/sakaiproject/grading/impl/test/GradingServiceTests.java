@@ -37,6 +37,7 @@ import org.sakaiproject.grading.api.ConflictingAssignmentNameException;
 import org.sakaiproject.grading.api.MessageHelper;
 import org.sakaiproject.grading.api.model.GradebookAssignment;
 import org.sakaiproject.authz.api.SecurityService;
+import org.sakaiproject.grading.api.AssessmentInUseException;
 import org.sakaiproject.grading.api.Assignment;
 import org.sakaiproject.grading.api.CategoryDefinition;
 import org.sakaiproject.grading.api.CommentDefinition;
@@ -743,6 +744,16 @@ public class GradingServiceTests extends AbstractTransactionalJUnit4SpringContex
         switchToInstructor();
         when(securityService.unlock(GradingAuthz.PERMISSION_GRADE_ALL, "/site/" + siteId)).thenReturn(true);
         assertTrue(gradingService.currentUserHasGradingPerm(gradebook.getUid()));
+    }
+
+    @Test
+    public void blocksRubricAttachmentToAgsItems() {
+        Gradebook gradebook = createGradebook();
+        ass1.setExternalAppName("IMS-AGS");
+        Long itemId = createAssignment1(gradebook);
+
+        assertThrows(AssessmentInUseException.class, () -> gradingService.checkGradebookRubricAttachment(itemId));
+        gradingService.checkGradebookRubricAttachment(createAssignment2(gradebook));
     }
 
     @Test

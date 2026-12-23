@@ -1931,6 +1931,10 @@ public class GradebookNgBusinessService {
 		return -1;
 	}
 
+	public void checkGradebookRubricAttachment(long assignmentId) {
+		gradingService.checkGradebookRubricAttachment(assignmentId);
+	}
+
 	/**
 	 * Update the details of an assignment
 	 *

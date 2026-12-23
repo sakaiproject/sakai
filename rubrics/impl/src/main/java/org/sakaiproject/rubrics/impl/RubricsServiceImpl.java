@@ -1339,6 +1339,13 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
 
             Long requestedRubricId = NumberUtils.toLong(optionRubricId);
 
+            if (RubricsConstants.RBCS_TOOL_GRADEBOOKNG.equals(toolId) && requestedRubricId > 0) {
+                long gradebookItemId = NumberUtils.toLong(toolItemId);
+                if (gradebookItemId > 0) {
+                    gradingService.checkGradebookRubricAttachment(gradebookItemId);
+                }
+            }
+
             // S2U-5 dynamic rubrics with criterions created at evaluation time
             if (RubricsConstants.RBCS_TOOL_SAMIGO.equals(toolId) && requestedRubricId == 0 && StringUtils.equals(optionRubricAssociate, "2") && siteId != null) {
                 Rubric dynamicRubric = rubricRepository.findAdhocByTitle(siteId).stream().filter(Objects::nonNull).findFirst().orElse(null);
