@@ -241,10 +241,13 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         // 3.11 - 3.13: a new criterion, dragged to the top and removed.
         RubricsToolUi.cancel(RubricsToolUi.criterionEditor(rubrics.addCriterion(reloaded, false)));
         RubricsToolUi.assertCriterionTitles(reloaded, List.of("Criterion 2", "Criterion 3", "Criterion 1", "New Criterion"));
-        rubrics.dragAbove(RubricsToolUi.handle(rubrics.criterion(reloaded, "New Criterion")),
+        // The editor restores dragging only after the modal finishes closing.
+        Locator added = rubrics.criterion(reloaded, "New Criterion");
+        assertThat(added).hasAttribute("draggable", "true");
+        rubrics.dragAbove(RubricsToolUi.handle(added),
                 RubricsToolUi.titleColumn(rubrics.criterion(reloaded, "Criterion 2")));
         RubricsToolUi.assertCriterionTitles(reloaded, List.of("New Criterion", "Criterion 2", "Criterion 3", "Criterion 1"));
-        Locator remove = rubrics.criterion(reloaded, "New Criterion").locator(".criterion-actions sakai-item-delete");
+        Locator remove = added.locator(".criterion-actions sakai-item-delete");
         remove.locator("button").first().click();
         rubrics.saved(() -> remove.locator(".modal").getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Remove")).click());
         RubricsToolUi.assertCriterionTitles(reloaded, List.of("Criterion 2", "Criterion 3", "Criterion 1"));

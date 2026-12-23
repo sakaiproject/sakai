@@ -24,7 +24,6 @@ import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
-import com.microsoft.playwright.TimeoutError;
 import com.microsoft.playwright.options.RequestOptions;
 
 /** Steps with rubrics shared by the Assignments tests: the rubric, its use in an assignment and filling it in. */
@@ -309,19 +308,13 @@ final class RubricsUi {
     void comment(Locator rubric, int criterion, String text) {
         Locator comment = rubric.locator("sakai-rubric-grading-comment").nth(criterion);
         comment.locator("button[data-bs-toggle='dropdown']").click();
-        // The comment is an editor that saves when it loses the focus.
-        Locator body = comment.frameLocator("iframe").locator("body");
-        assertThat(body).isVisible();
-        body.click();
-        page.keyboard().type(text);
-        // Inside a modal dialog the dropdown can close by itself while the editor settles; the editor still
-        // saves the comment when it loses the focus, which the filled icon shows.
-        Locator done = comment.locator(".buttons button");
-        try {
-            done.click(new Locator.ClickOptions().setTimeout(3_000));
-        } catch (TimeoutError closed) {
-            assertThat(done).isHidden();
-        }
+        // A visible iframe can still be initializing. Wait for this criterion's editor before entering text.
+        String editorId = comment.locator("textarea").getAttribute("id");
+        page.waitForFunction("id => window.CKEDITOR?.instances[id]?.status === 'ready'", editorId);
+        Locator body = comment.frameLocator("iframe").locator("body[contenteditable=true]");
+        body.fill(text);
+        assertThat(body).hasText(text);
+        comment.locator(".buttons button").click();
         assertThat(comment.locator("i.bi-chat-fill")).isVisible();
     }
 }
