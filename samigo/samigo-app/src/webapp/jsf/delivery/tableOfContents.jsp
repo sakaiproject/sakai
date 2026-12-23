@@ -31,6 +31,7 @@
 <f:view>
   <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
     <head><%= request.getAttribute("html.head") %>
+      <link rel="stylesheet" type="text/css" href="/samigo-app/css/deliveryBgColor.css">
     <title><h:outputText value="#{deliveryMessages.table_of_contents}" /></title>
     <script src="/samigo-app/jsf/widget/hideDivision/hideDivision.js"></script>
     <%@ include file="/jsf/delivery/deliveryjQuery.jsp" %>
@@ -43,7 +44,7 @@
  <h:outputText  value="#{delivery.secureDeliveryHTMLFragment}" escape="false" />
 
 <div class="portletBody">
- <h:outputText value="<div style='#{delivery.settings.divBgcolor};#{delivery.settings.divBackground}'>" escape="false"/>
+ <h:outputText value="<div class='#{delivery.settings.divBgcolorClass}' style='#{delivery.settings.divBgcolor};#{delivery.settings.divBackground}'>" escape="false"/>
 
 
 <!-- content... -->

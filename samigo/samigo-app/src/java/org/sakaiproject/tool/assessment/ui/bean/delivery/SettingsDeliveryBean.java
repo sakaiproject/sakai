@@ -32,6 +32,9 @@ import java.io.Serializable;
 import java.util.Date;
 import java.util.Set;
 import java.util.Iterator;
+import java.util.regex.Pattern;
+
+import org.apache.commons.lang3.StringUtils;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -43,6 +46,13 @@ public class SettingsDeliveryBean implements Serializable
 {
 	/** Use serialVersionUID for interoperability. */
 	private final static long serialVersionUID = -1090852048737428722L;
+
+	/**
+	 * The assessment colors shown on delivery: a name, a hex value or a color function such as rgb() or hsl().
+	 * The delivery pages write the color unescaped into a style attribute, so nothing else is accepted.
+	 */
+	private static final Pattern COLOR = Pattern.compile(
+		"[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?i:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\([-+0-9a-zA-Z.%,/\\s]*\\)");
 
   private String password;
   private Set ipAddresses;
@@ -299,8 +309,25 @@ public class SettingsDeliveryBean implements Serializable
 
     public String getDivBgcolor()
     {
-        
-	return "background:"+this.getBgcolor().substring(8);
+
+	// The delivery pages write this unescaped into a style attribute, so only a validated color is emitted.
+	// It is exposed as a CSS variable so deliveryBgColor.css can show it as a frame.
+	if (!hasCustomBgcolor()) {
+	    return "";
+	}
+	String color = StringUtils.trim(this.getBgcolor().substring(8));
+	return "background:" + color + ";--samigo-exam-color:" + color;
+    }
+
+    public String getDivBgcolorClass()
+    {
+	return hasCustomBgcolor() ? "samigo-custom-bg" : "";
+    }
+
+    private boolean hasCustomBgcolor()
+    {
+	String color = StringUtils.trimToEmpty(this.getBgcolor().substring(8));
+	return !"transparent".equalsIgnoreCase(color) && COLOR.matcher(color).matches();
     }
 
     public String getDivBackground()
