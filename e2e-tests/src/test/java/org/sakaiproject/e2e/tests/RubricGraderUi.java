@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.microsoft.playwright.FileChooser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Response;
 import java.util.ArrayList;
 import java.util.List;
 import org.sakaiproject.e2e.support.SakaiHelper;
@@ -74,9 +75,12 @@ final class RubricGraderUi {
         assertThat(score()).hasValue(grade);
     }
 
-    /** Moves to the next student and checks it's the expected one. */
+    /**
+     * Moves to the next student and checks it's the expected one. The rubric of the previous student stays drawn
+     * until the evaluation of the new one arrives and replaces it, so this waits for that evaluation.
+     */
     void next(SakaiHelper.TestUser student) {
-        assignments.graderNext();
+        page.waitForResponse(RubricGraderUi::isEvaluation, assignments::graderNext);
         assertThat(assignments.graderStudent()).containsText(student.username());
     }
 
@@ -87,9 +91,14 @@ final class RubricGraderUi {
             warnings.add(dialog.message());
             dialog.accept();
         });
-        assignments.graderNext();
+        page.waitForResponse(RubricGraderUi::isEvaluation, assignments::graderNext);
         assertThat(assignments.graderStudent()).containsText(next.username());
         assertEquals(List.of(UNSAVED_WARNING), warnings);
+    }
+
+    /** Whether a response is the rubric evaluation of a student, which the grader asks for on every student. */
+    private static boolean isEvaluation(Response response) {
+        return response.url().contains("/rubric-evaluations/tools/") && response.url().contains("/owners/");
     }
 
     /** Goes back to the submission list, accepting the warning that drops the unsaved changes. */
