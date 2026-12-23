@@ -20,11 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
-import com.microsoft.playwright.Request;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /** The rubric options of the assignment form, the sakai-rubric-association component. */
@@ -33,9 +30,27 @@ class RubricAssociationUi {
     private final Page page;
     private final AssignmentsUi assignments;
 
+    /** Counts, on each set of rubric options, the lists of rubrics it has applied. */
+    private static final String TRACK_LISTS = """
+            customElements.whenDefined("sakai-rubric-association").then(() => {
+              const proto = customElements.get("sakai-rubric-association").prototype;
+              if (proto.e2eTracked) return;
+              proto.e2eTracked = true;
+              const handleRubrics = proto._handleRubrics;
+              proto._handleRubrics = function (...args) {
+                try {
+                  return handleRubrics.apply(this, args);
+                } finally {
+                  this.e2eLists = (this.e2eLists || 0) + 1;
+                }
+              };
+            });
+            """;
+
     RubricAssociationUi(Page page, AssignmentsUi assignments) {
         this.page = page;
         this.assignments = assignments;
+        page.addInitScript(TRACK_LISTS);
     }
 
     /**
@@ -59,23 +74,14 @@ class RubricAssociationUi {
      * association the options ask for themselves gets two more after it.
      */
     Locator loaded(Runnable action) {
-        AtomicInteger lists = new AtomicInteger();
-        Consumer<Request> counter = request -> {
-            if (request.url().contains("/rubrics?withshared=true")) {
-                lists.incrementAndGet();
-            }
-        };
-        page.onRequestFinished(counter);
-        try {
-            page.waitForResponse(response -> response.url().contains("/rubrics?withshared=true"), action);
-            Locator association = page.locator("sakai-rubric-association");
-            int expected = association.getAttribute("association") != null ? 2
-                    : association.getAttribute("entity-id") != null ? 3 : 1;
-            page.waitForCondition(() -> lists.get() >= expected);
-            return association;
-        } finally {
-            page.offRequestFinished(counter);
-        }
+        page.waitForResponse(response -> response.url().contains("/rubrics?withshared=true"), action);
+        Locator association = page.locator("sakai-rubric-association");
+        int expected = association.getAttribute("association") != null ? 2
+                : association.getAttribute("entity-id") != null ? 3 : 1;
+        page.waitForCondition(() -> Boolean.TRUE.equals(
+                association.evaluate("(el, expected) => el.e2eLists >= expected", expected)));
+        association.evaluate("el => el.updateComplete");
+        return association;
     }
 
     /** Adds and posts an assignment of some points graded with a rubric, with its options. */

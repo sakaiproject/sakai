@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.microsoft.playwright.FileChooser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
-import com.microsoft.playwright.Request;
 import java.util.ArrayList;
 import java.util.List;
 import org.sakaiproject.e2e.support.SakaiHelper;
@@ -36,10 +35,40 @@ final class RubricGraderUi {
     private final AssignmentsUi assignments;
     private final String siteUrl;
 
+    /**
+     * Counts, on each rubric of the grader, the loads it starts (association, rubric and evaluation) and, for each
+     * student, the evaluations it has applied. The counter runs after the rubric's own handler of the evaluation, in
+     * a later task.
+     */
+    private static final String TRACK_LOADS = """
+            customElements.whenDefined("sakai-rubric-grading").then(() => {
+              const proto = customElements.get("sakai-rubric-grading").prototype;
+              if (proto.e2eTracked) return;
+              proto.e2eTracked = true;
+              const getAssociation = proto.apiGetAssociation;
+              const getEvaluation = proto.apiGetEvaluation;
+              proto.apiGetAssociation = function (...args) {
+                this.e2eStarted = (this.e2eStarted || 0) + 1;
+                return getAssociation.apply(this, args);
+              };
+              proto.apiGetEvaluation = function (...args) {
+                const item = this.evaluatedItemId;
+                const evaluation = getEvaluation.apply(this, args);
+                const applied = () => setTimeout(() => {
+                  this.e2eApplied = this.e2eApplied || {};
+                  this.e2eApplied[item] = (this.e2eApplied[item] || 0) + 1;
+                });
+                evaluation.then(applied, applied);
+                return evaluation;
+              };
+            });
+            """;
+
     RubricGraderUi(Page page, AssignmentsUi assignments, String siteUrl) {
         this.page = page;
         this.assignments = assignments;
         this.siteUrl = siteUrl;
+        page.addInitScript(TRACK_LOADS);
     }
 
     /** Opens a student's submission of an assignment in the grader. */
@@ -97,19 +126,16 @@ final class RubricGraderUi {
     }
 
     /**
-     * Moves to the next student once the rubric shows the new student's evaluation. When there is one, the rubric
-     * keeps the previous student's until it has read and applied it, which this waits for. When there is none, the
-     * rubric was already reloaded without ratings before asking for it, so nothing changes once the answer arrives.
+     * Moves to the next student once the rubric has applied every evaluation it asked for. The grader sets the
+     * student of its rubric twice, so the rubric loads the new student's evaluation twice, and either answer would
+     * undo changes made before it is applied. Evaluations of the previous student still on their way don't count.
      */
     private void graderNextWithEvaluation() {
-        Request request = page.waitForRequestFinished(new Page.WaitForRequestFinishedOptions().setPredicate(r ->
-                r.url().contains("/rubric-evaluations/tools/") && r.url().contains("/owners/")),
-                assignments::graderNext);
         Locator grading = page.locator("sakai-grader #grader-rubric-block sakai-rubric-grading");
-        if (request.response().status() == 200) {
-            page.waitForCondition(() -> Boolean.TRUE.equals(
-                    grading.evaluate("el => el._evaluation?.evaluatedItemId === el.evaluatedItemId")));
-        }
+        grading.evaluate("el => { el.e2eStarted = 0; el.e2eApplied = {}; }");
+        assignments.graderNext();
+        page.waitForCondition(() -> Boolean.TRUE.equals(
+                grading.evaluate("el => el.e2eStarted > 0 && el.e2eApplied[el.evaluatedItemId] >= el.e2eStarted")));
         grading.evaluate("el => el.updateComplete");
     }
 
