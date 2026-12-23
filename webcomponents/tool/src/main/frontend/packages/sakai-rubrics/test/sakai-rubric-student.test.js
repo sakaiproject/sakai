@@ -158,6 +158,44 @@ describe("sakai-rubric-student tests", () => {
     await waitUntil(() => el.querySelector("sakai-rubric-criterion-preview"), "No sakai-rubric-criterion-preview created");
   });
 
+  it("shows weights in both graded and preview rubrics", async () => {
+    fetchMock.removeRoutes();
+    fetchMock
+      .get(data.i18nUrl, data.i18n)
+      .get(data.associationUrl, data.association)
+      .get(data.rubric1Url, { ...structuredClone(data.weightedRubric), id: data.rubric1.id })
+      .get(data.evaluationUrl, {
+        criterionOutcomes: [
+          { criterionId: 9, selectedRatingId: 10, points: 1.2 },
+          { criterionId: 10, selectedRatingId: 12, points: 0.8 },
+        ],
+      });
+
+    const el = await fixture(html`
+      <sakai-rubric-student site-id="${data.siteId}"
+          tool-id="${data.toolId}" entity-id="${data.entityId}"
+          evaluated-item-id="${data.evaluatedItemId}" evaluated-item-owner-id="${data.evaluatedItemOwnerId}">
+      </sakai-rubric-student>
+    `);
+    const texts = selector => Array.from(el.renderRoot.querySelectorAll(selector), node => node.textContent.trim());
+    await waitUntil(() => el.renderRoot.querySelector(".rubric-totals"));
+    expect(texts(".criterion-weight span:nth-child(2)")).to.deep.equal([ "60", "40" ]);
+    expect(texts(".criterion-ratings .rating-item:last-child .points b")).to.deep.equal([ "(1.2)", "(0.8)" ]);
+    expect(texts(".rubric-totals strong")).to.deep.equal([ "2" ]);
+
+    const graded = el.renderRoot.querySelector("sakai-rubric-criterion-student");
+    graded.setAttribute("preview", "");
+    await graded.updateComplete;
+    expect(graded.preview).to.be.true;
+    expect(graded.renderRoot.querySelector(".rubric-totals")).to.not.exist;
+
+    el.setAttribute("force-preview", "");
+    await waitUntil(() => el.renderRoot.querySelector("sakai-rubric-criterion-preview .criterion-weight"));
+    expect(texts(".criterion-weight span:nth-child(2)")).to.deep.equal([ "60", "40" ]);
+    expect(texts(".criterion-ratings .rating-item:last-child .points b")).to.deep.equal([ "(1.2)", "(0.8)" ]);
+    expect(el.renderRoot.querySelector(".rubric-totals")).to.not.exist;
+  });
+
   it ("shows summary views for instructors", async () => {
 
     const el = await fixture(html`

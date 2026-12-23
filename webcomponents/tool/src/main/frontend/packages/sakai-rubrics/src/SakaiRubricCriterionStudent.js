@@ -12,7 +12,7 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
     totalPoints: Number,
     association: { type: Object },
     outcomes: { type: Array },
-    preview: Boolean,
+    preview: { type: Boolean },
     entityId: { attribute: "entity-id", type: String },
     weighted: { type: Boolean },
   };
