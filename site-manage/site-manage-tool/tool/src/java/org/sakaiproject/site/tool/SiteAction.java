@@ -1566,6 +1566,7 @@ public class SiteAction extends PagedResourceActionII {
 		// all site types
 		context.put("courseSiteTypeStrings", siteService.getSiteTypeStrings("course"));
 		context.put("projectSiteTypeStrings", siteService.getSiteTypeStrings("project"));
+		context.put("manualAddNumber", -1);
 		
 		//can the user create course sites?
 		context.put(STATE_SITE_ADD_COURSE, siteService.allowAddCourseSite());
