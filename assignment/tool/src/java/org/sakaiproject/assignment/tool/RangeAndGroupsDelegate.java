@@ -151,20 +151,22 @@ class RangeAndGroupsDelegate
 			String assignmentId
 				= AssignmentReferenceReckoner.reckoner().reference(
 					data.getParameters().getString("assignmentId")).reckon().getId();
-			try {
-				Assignment assignment = assignmentService.getAssignment(assignmentId);
-				if (assignment.getIsGroup()) {
-					// If a group has submission or grading work, ensure its id is not removed
-					// from the list. The html form will not submit disabled fields, so it can happen.
-					assignment.getSubmissions().stream().filter(assignmentService::hasSubmissionWork).forEach(as -> {
+			if (StringUtils.isNotBlank(assignmentId)) {
+				try {
+					Assignment assignment = assignmentService.getAssignment(assignmentId);
+					if (assignment.getIsGroup()) {
+						// If a group has submission or grading work, ensure its id is not removed
+						// from the list. The html form will not submit disabled fields, so it can happen.
+						assignment.getSubmissions().stream().filter(assignmentService::hasSubmissionWork).forEach(as -> {
 
-						if (!groupChoice.contains(as.getGroupId())) {
-							groupChoice.add(as.getGroupId());
-						}
-					});
+							if (!groupChoice.contains(as.getGroupId())) {
+								groupChoice.add(as.getGroupId());
+							}
+						});
+					}
+				} catch (Exception e) {
+					log.warn("Failed to retrieve assignment with id {}, {}", assignmentId, e.getMessage());
 				}
-			} catch (Exception e) {
-				log.warn("Failed to retrieve assignment with id {}, {}", assignmentId, e.getMessage());
 			}
 
 			if (!groupChoice.isEmpty()) {
