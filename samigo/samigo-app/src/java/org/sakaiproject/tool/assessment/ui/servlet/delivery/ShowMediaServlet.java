@@ -35,6 +35,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -43,12 +44,14 @@ import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.content.api.ContentResource;
 import org.sakaiproject.exception.ServerOverloadException;
+import org.sakaiproject.tool.assessment.data.dao.grading.AssessmentGradingData;
 import org.sakaiproject.tool.assessment.data.dao.grading.MediaData;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.PublishedAssessmentIfc;
 import org.sakaiproject.tool.assessment.facade.AgentFacade;
 import org.sakaiproject.tool.assessment.services.GradingService;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
 import org.sakaiproject.tool.assessment.ui.bean.shared.PersonBean;
 import org.sakaiproject.tool.assessment.ui.listener.util.ContextUtil;
 
@@ -128,7 +131,8 @@ public class ShowMediaServlet extends HttpServlet
     }
 
     boolean hasPrivilege = StringUtils.equals(agentIdString, mediaData.getCreatedBy()) // user is creator
-    	 || canGrade(req, res, agentIdString, currentSiteId);
+         || ownsAnonymousRecording(req.getSession(false), assessmentGradingId, mediaData.getCreatedBy())
+         || canGrade(req, res, agentIdString, currentSiteId);
     if (hasPrivilege) {
       accessDenied = false;
     }
@@ -256,6 +260,18 @@ public class ShowMediaServlet extends HttpServlet
         log.warn(e.getMessage());
       }
     }
+  }
+
+  // A signed-in student submitting anonymously has a separate identity for this attempt.
+  private static boolean ownsAnonymousRecording(HttpSession session, Long assessmentGradingId, String creator) {
+    if (session == null || !(session.getAttribute("delivery") instanceof DeliveryBean delivery)
+        || !delivery.isAnonymousLogin() || !(session.getAttribute("person") instanceof PersonBean person)
+        || StringUtils.isBlank(creator) || !creator.equals(person.getAnonymousId())) {
+      return false;
+    }
+    AssessmentGradingData attempt = delivery.getAssessmentGrading();
+    return attempt != null && assessmentGradingId != null
+        && assessmentGradingId.equals(attempt.getAssessmentGradingId());
   }
 
   public String getAgentString(HttpServletRequest req,  HttpServletResponse res){ 
