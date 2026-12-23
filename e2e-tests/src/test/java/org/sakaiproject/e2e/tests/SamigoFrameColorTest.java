@@ -30,6 +30,8 @@ import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
  */
 class SamigoFrameColorTest extends SamigoDatesTestBase {
 
+    /** Set this property to true on servers that enable the option, so a missing control fails instead of skipping. */
+    private static final String FRAME_COLOR_EXPECTED = "sakai.test.samigoFrameColor";
     private static final Pattern CUSTOM_COLOR = Pattern.compile("\\bsamigo-custom-bg\\b");
 
     @Test
@@ -37,6 +39,9 @@ class SamigoFrameColorTest extends SamigoDatesTestBase {
         String framed = quiz("Quiz Framed");
         samigo.openSettings();
         Locator frameColor = page.locator("input[name='assessmentSettingsAction:background_color']");
+        if (Boolean.getBoolean(FRAME_COLOR_EXPECTED)) {
+            assertThat(frameColor).hasCount(1);
+        }
         assumeTrue(frameColor.count() > 0, "The assessment color is disabled on this server "
                 + "(samigo.settings.backgroundcolor.enabled=false)");
         assertThat(page.locator("label[for='" + frameColor.getAttribute("id") + "']"))

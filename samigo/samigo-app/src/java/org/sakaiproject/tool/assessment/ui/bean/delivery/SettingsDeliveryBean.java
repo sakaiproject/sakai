@@ -302,12 +302,13 @@ public class SettingsDeliveryBean implements Serializable
     public String getDivBgcolor()
     {
 
-	String divBgcolor = "background:" + this.getBgcolor().substring(8);
-	// Expose the instructor color as a CSS variable so deliveryBgColor.css can show it as a frame
-	if (hasCustomBgcolor()) {
-	    divBgcolor += ";--samigo-exam-color:" + this.getBgcolor().substring(8);
+	// The delivery pages write this unescaped into a style attribute, so only a validated color is emitted.
+	// It is exposed as a CSS variable so deliveryBgColor.css can show it as a frame.
+	if (!hasCustomBgcolor()) {
+	    return "";
 	}
-	return divBgcolor;
+	String color = StringUtils.trim(this.getBgcolor().substring(8));
+	return "background:" + color + ";--samigo-exam-color:" + color;
     }
 
     public String getDivBgcolorClass()
@@ -318,8 +319,8 @@ public class SettingsDeliveryBean implements Serializable
     private boolean hasCustomBgcolor()
     {
 	String color = StringUtils.trimToEmpty(this.getBgcolor().substring(8));
-	// Only simple color values (names, hex, rgb()/hsl()) to keep the style attribute safe
-	return !color.isEmpty() && !"transparent".equalsIgnoreCase(color) && color.matches("[#a-zA-Z0-9(),.% ]+");
+	// Only simple color values (names, hex, rgb()/hsl(), signed components) to keep the style attribute safe
+	return !color.isEmpty() && !"transparent".equalsIgnoreCase(color) && color.matches("[#a-zA-Z0-9(),.%+\\- ]+");
     }
 
     public String getDivBackground()
