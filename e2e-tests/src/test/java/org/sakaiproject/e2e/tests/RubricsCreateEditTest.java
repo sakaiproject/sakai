@@ -175,6 +175,7 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations"));
 
         // 2.13 - 2.14 and 2.16: a rating needs points, and since SAK-46890 a title, so neither empty field is saved.
+        addLast = RubricsToolUi.rating(criterion, "Exceeds expectations").locator(".add-criterion-item button");
         editor = openNewRating(addLast);
         RubricsToolUi.fillRating(editor, null, "", null);
         editor.locator("button.btn-primary").click();
