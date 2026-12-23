@@ -157,55 +157,6 @@ export class RubricsElement extends SakaiElement {
     return this.roundWeight(total) === 100;
   }
 
-  normalizeWeightsToHundred(criteria) {
-
-    const numericWeights = criteria.map(cr => this.toNumericWeight(cr.weight));
-    const total = numericWeights.reduce((acc, weight) => acc + weight, 0);
-    if (!this.areWeightsValid(total)) {
-      criteria.forEach((cr, i) => { cr.weight = numericWeights[i]; });
-      return false;
-    }
-
-    if (total === 100) {
-      criteria.forEach((cr, i) => { cr.weight = numericWeights[i]; });
-      return true;
-    }
-
-    const cents = numericWeights.map(weight => Math.round(weight * 100));
-    let residual = 10000 - cents.reduce((acc, value) => acc + value, 0);
-
-    const adjustableIndexes = [];
-    for (let i = criteria.length - 1; i >= 0; i--) {
-      if (numericWeights[i] > 0 && !this.isCriterionGroup(criteria[i])) {
-        adjustableIndexes.push(i);
-      }
-    }
-    if (!adjustableIndexes.length) {
-      for (let i = criteria.length - 1; i >= 0; i--) {
-        if (numericWeights[i] > 0) {
-          adjustableIndexes.push(i);
-        }
-      }
-    }
-
-    for (const index of adjustableIndexes) {
-      if (residual === 0) {
-        break;
-      }
-      if (residual > 0) {
-        cents[index] += residual;
-        residual = 0;
-        break;
-      }
-      const take = Math.min(cents[index], -residual);
-      cents[index] -= take;
-      residual += take;
-    }
-
-    criteria.forEach((cr, i) => { cr.weight = cents[i] / 100; });
-    return residual === 0;
-  }
-
   openRubricsTab(tabId) {
 
     this.querySelectorAll(".rubric-tab-content").forEach(tab => {

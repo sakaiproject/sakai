@@ -170,7 +170,7 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   flushWeightInputsToModel() {
 
-    // Read pending edits once so they cannot overwrite normalized weights during save.
+    // Include pending edits in the save without firing the same change again later.
     this._weightTimers.forEach(timer => clearTimeout(timer));
     this._weightTimers.clear();
 

@@ -170,21 +170,21 @@ describe("sakai-rubric-criteria tests", () => {
       const criteria = el.renderRoot.querySelector("sakai-rubric-criteria");
       criteria.locale = "en-US";
       criteria.renderRoot.querySelectorAll("input[data-criterion-id]").forEach((input, index) => {
-        input.value = [ "60,125", "39,875" ][index];
+        input.value = [ "60,125", "39,874" ][index];
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
       if (publish) {
         await waitUntil(() => rubric.criteria.every(criterion => criterion.weight !== 50));
-        expect(rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 60.125, 39.875 ]);
+        expect(rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 60.125, 39.874 ]);
       }
       el.renderRoot.querySelector(publish ? "button.draft" : ".save-weights").click();
       await waitUntil(() => rubric.version === 1);
       const patch = JSON.parse(fetchMock.callHistory.lastCall("saveRubric").options.body);
-      expect(patch.filter(op => op.path.endsWith("/weight")).map(op => op.value)).to.deep.equal([ 60.125, 39.875 ]);
+      expect(patch.filter(op => op.path.endsWith("/weight")).map(op => op.value)).to.deep.equal([ 60.125, 39.874 ]);
     });
   }
 
-  it ("keeps normalized weights when saving before the input debounce fires", async () => {
+  it ("preserves decimal weights when saving before the input debounce fires", async () => {
 
     // Keep the response pending past the 500 ms input debounce.
     fetchMock.modifyRoute("saveRubric", { delay: 650 });
@@ -208,9 +208,9 @@ describe("sakai-rubric-criteria tests", () => {
     await waitUntil(() => !el.renderRoot.querySelector(".sak-banner-success").classList.contains("d-none"));
 
     const patch = JSON.parse(fetchMock.callHistory.lastCall("saveRubric").options.body);
-    expect(patch.find(op => op.path === "/criteria/1/weight").value).to.equal(60);
-    expect(rubric.criteria[1].weight).to.equal(60);
-    expect(input.value).to.equal("60");
+    expect(patch.find(op => op.path === "/criteria/1/weight").value).to.equal(59.999);
+    expect(rubric.criteria[1].weight).to.equal(59.999);
+    expect(input.value).to.equal("59.999");
   });
 
   it ("explains incomplete weights after changing a new published rubric to weighted", async () => {
@@ -341,10 +341,8 @@ describe("sakai-rubric-criteria tests", () => {
       },
     });
     expect(el._validWeight).to.be.true;
-    expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
-    expect(el.sumCriterionWeights(el.rubric.criteria)).to.equal(100);
-    expect(el.rubric.criteria[3].weight).to.equal(0);
-    expect(el.rubric.criteria.every(criterion => criterion.weight >= 0)).to.be.true;
+    expect(el._totalWeight).to.equal((100).toLocaleString(el.locale));
+    expect(el.rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 33.3333, 33.3333, 33.3333, 0 ]);
 
     el.handleRefreshTotalWeight({
       detail: {
@@ -355,7 +353,6 @@ describe("sakai-rubric-criteria tests", () => {
       },
     });
     expect(el._validWeight).to.be.true;
-    expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
     expect(el.rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 60.125, 39.875 ]);
     expect(el.formatWeightForInput(60.125)).to.equal(
       (60.125).toLocaleString(el.locale, { useGrouping: false, numberingSystem: "latn", maximumFractionDigits: 20 })
@@ -364,15 +361,14 @@ describe("sakai-rubric-criteria tests", () => {
     el.handleRefreshTotalWeight({
       detail: {
         criteria: [
-          ...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, weight: 16.666, ratings: [ { points: 1 } ] })),
-          { id: 7, weight: 0.004, ratings: [ { points: 1 } ] },
+          { id: 1, weight: 50, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 49.995, ratings: [ { points: 1 } ] },
+          { id: 3, weight: 0.004, ratings: [ { points: 1 } ] },
         ],
       },
     });
     expect(el._validWeight).to.be.true;
-    expect(el.normalizeWeightsToHundred(el.rubric.criteria)).to.be.true;
-    expect(el.sumCriterionWeights(el.rubric.criteria)).to.equal(100);
-    expect(el.rubric.criteria.every(criterion => criterion.weight >= 0)).to.be.true;
+    expect(el.criterionWeightPatch()).to.deep.include({ op: "replace", path: "/criteria/2/weight", value: 0.004 });
 
     el.handleRefreshTotalWeight({
       detail: {

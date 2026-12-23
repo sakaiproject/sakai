@@ -94,14 +94,13 @@ class RubricsWeightedGradingTest extends SakaiUiTestBase {
         assertTotal(reloaded, "140", false);
         assertThat(reloaded.locator("button.save-weights")).isDisabled();
 
-        // 1.14 - 1.15: thirds. While SAK-48246 is open the total shows 100% but can't be saved, so the test only
-        // saves them once the button allows it.
+        // 1.14 - 1.15: thirds round to 100% without changing the individual weights (SAK-48246).
+        rubrics.saveWeights(reloaded, "33.3333", "33.3333", "33.3333");
+        page.reload();
+        RubricsToolUi.expand(reloaded);
+        assertTotal(reloaded, "100", true);
         for (Locator criterion : List.of(rubrics.criterion(reloaded, "Criterion 1"), rubrics.criterion(reloaded, "Criterion 2"), copy)) {
-            RubricsToolUi.setWeight(reloaded, criterion, "33.3333");
-        }
-        assertThat(RubricsToolUi.total(reloaded)).hasText(Pattern.compile("^(100|99\\.9+)%$"));
-        if (reloaded.locator("button.save-weights").isEnabled()) {
-            rubrics.saved(() -> reloaded.locator("button.save-weights").click());
+            assertThat(RubricsToolUi.weight(criterion)).hasValue("33.3333");
         }
 
         // 1.16 - 1.17: removing the copy leaves two thirds; the weights go back to 60% and 40%.
@@ -109,7 +108,7 @@ class RubricsWeightedGradingTest extends SakaiUiTestBase {
         remove.locator("button").first().click();
         rubrics.saved(() -> remove.locator(".modal button.btn-primary").click());
         assertThat(copy).hasCount(0);
-        assertTotal(reloaded, "66.6666", false);
+        assertTotal(reloaded, "66.67", false);
         saveWeights(reloaded, "60", "40");
 
         // 2.01: back to standard grading, without weights.
