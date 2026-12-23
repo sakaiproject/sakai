@@ -108,6 +108,14 @@ export default [
       "no-param-reassign": "error",
       "no-proto": "error",
       "no-redeclare": "error",
+      "no-restricted-syntax": [ "error", {
+        selector: ":matches(" +
+          "PropertyDefinition[static=true]:matches([key.name='properties'], [key.value='properties']) > ObjectExpression, " +
+          "MethodDefinition[static=true][kind='get']:matches([key.name='properties'], [key.value='properties'])" +
+          " > FunctionExpression > BlockStatement > ReturnStatement > ObjectExpression" +
+          ") > Property[value.type='Identifier'][value.name=/^(Array|Boolean|Number|Object|String)$/]",
+        message: "Declare Lit properties with an options object, for example { type: Boolean }.",
+      } ],
       "no-return-await": "error",
       "no-script-url": "error",
       "no-self-compare": "error",

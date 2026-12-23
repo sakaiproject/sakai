@@ -8,7 +8,7 @@ export class SakaiRubricAssociation extends RubricsElement {
 
     association: { type: Object },
     associationId: { attribute: "association-id", type: String },
-    isAssociated: Number,
+    isAssociated: { type: Number },
     entityId: { attribute: "entity-id", type: String },
     siteId: { attribute: "site-id", type: String },
     toolId: { attribute: "tool-id", type: String },
