@@ -319,8 +319,8 @@ public class SettingsDeliveryBean implements Serializable
     private boolean hasCustomBgcolor()
     {
 	String color = StringUtils.trimToEmpty(this.getBgcolor().substring(8));
-	// Only simple color values (names, hex, rgb()/hsl(), signed components) to keep the style attribute safe
-	return !color.isEmpty() && !"transparent".equalsIgnoreCase(color) && color.matches("[#a-zA-Z0-9(),.%+\\- ]+");
+	// Only simple color values (names, hex, rgb()/hsl() with signed components or a / alpha) to keep the style attribute safe
+	return !color.isEmpty() && !"transparent".equalsIgnoreCase(color) && color.matches("[#a-zA-Z0-9(),./%+\\- ]+");
     }
 
     public String getDivBackground()
