@@ -14,7 +14,7 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
     outcomes: { type: Array },
     preview: Boolean,
     entityId: { attribute: "entity-id", type: String },
-    weighted: Boolean,
+    weighted: { type: Boolean },
   };
 
   set criteria(newValue) {
