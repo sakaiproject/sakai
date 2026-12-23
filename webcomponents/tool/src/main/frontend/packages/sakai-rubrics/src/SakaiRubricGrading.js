@@ -188,7 +188,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
                         <span class="points" data-points="${r.points}">
                           ${this._rubric.weighted && r.points !== 0 ? html`
                             <b>
-                              (${this.calculateCriterionScore(c, r).toLocaleString(this.locale)})
+                              (${this.formatWeightedPoints(this.calculateCriterionScore(c, r))})
                             </b>
                           ` : nothing }
                           ${r.points.toLocaleString(this.locale)}
@@ -209,7 +209,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
                   </sakai-rubric-grading-comment>
                   <div class="rubric-grading-points-value">
                     <strong id="points-display-${c.id}" class="points-display ${this.getOverriddenClass(c.pointoverride, c.selectedvalue)}">
-                      ${c.selectedvalue?.toLocaleString(this.locale) || 0}
+                      ${c.selectedvalue?.toLocaleString(this.locale, this._rubric.weighted ? { maximumFractionDigits: 2 } : undefined) || 0}
                     </strong>
                   </div>
                   ${this.association.parameters.fineTunePoints ? html`
@@ -568,6 +568,10 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
 
     this._totalPoints = this.totalAsPercentage ? (points / this._maxPoints) * 100 : points;
 
+    if (this._rubric.weighted) {
+      this._totalPoints = Math.round(this._totalPoints * 100) / 100;
+    }
+
     // Make sure total points is not negative
     if (parseFloat(this._totalPoints) < 0) this._totalPoints = 0;
 
@@ -655,6 +659,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
 
         this._rubric = rubric;
         this._criteria = this._rubric.criteria;
+        this._weightDivisor = rubric.weighted ? this.weightDivisor(this._criteria) : 100;
 
         if (this.evaluatedItemId) {
 
@@ -698,7 +703,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
 
   calculateCriterionScore(criterion, rating) {
     return this._rubric.weighted ?
-      parseFloat((rating.points * (criterion.weight / 100)).toFixed(2)) :
+      rating.points * (criterion.weight / this._weightDivisor) :
       rating.points;
   }
 }

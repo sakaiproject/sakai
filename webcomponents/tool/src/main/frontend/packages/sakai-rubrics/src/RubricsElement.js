@@ -153,6 +153,16 @@ export class RubricsElement extends SakaiElement {
     return criteria.reduce((acc, cr) => acc + this.toNumericWeight(cr.weight), 0);
   }
 
+  weightDivisor(criteria) {
+    // Normalize only valid totals. Incomplete rubrics still preview each weight as a percentage.
+    const total = this.sumCriterionWeights(criteria);
+    return this.areWeightsValid(total) ? total : 100;
+  }
+
+  formatWeightedPoints(points) {
+    return points.toLocaleString(this.locale, { maximumFractionDigits: 2 });
+  }
+
   areWeightsValid(total) {
     return this.roundWeight(total) === 100;
   }

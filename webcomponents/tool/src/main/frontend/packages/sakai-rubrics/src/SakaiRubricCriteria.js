@@ -284,7 +284,8 @@ export class SakaiRubricCriteria extends RubricsElement {
     let totalPoints = 0;
     const criterion = this.criteria.find(c => c.id == criterionId);
 
-    totalPoints += minOrMax(...criterion.ratings.map(rating => rating.points * (criterion.weight / 100)));
+    const divisor = this.weightDivisor(this.criteria);
+    totalPoints += minOrMax(...criterion.ratings.map(rating => rating.points * (criterion.weight / divisor)));
 
     return parseFloat(totalPoints).toLocaleString(this.locale);
   }
@@ -393,6 +394,7 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   render() {
 
+    const divisor = this.weightDivisor(this.criteria);
     return html`
       ${this.renderSaveError()}
       <sakai-reorderer drop-class="criterion-row" @reordered=${this._criteriaReordered}>
@@ -528,7 +530,7 @@ export class SakaiRubricCriteria extends RubricsElement {
                       <span class="points">
                         ${this.weighted && r.points !== 0 ? html`
                           <b>
-                            (${parseFloat((r.points * (c.weight / 100)).toFixed(2)).toLocaleString(this.locale)})
+                            (${this.formatWeightedPoints(r.points * (c.weight / divisor))})
                           </b>
                         ` : nothing }
                         ${parseFloat(r.points).toLocaleString(this.locale)} <sr-lang key="points">Points</sr-lang>

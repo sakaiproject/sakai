@@ -537,14 +537,15 @@ export class SakaiRubric extends RubricsElement {
   getPoints(criterions, minOrMax) {
 
     let totalPoints = 0;
+    const divisor = this.rubric.weighted ? this.weightDivisor(criterions) : 100;
 
     criterions
     .filter(criterion => criterion.ratings.length > 0)
     .forEach(criterion => {
       totalPoints += minOrMax(...criterion.ratings.map(rating => {
-        return rating.points * (this.rubric.weighted ? criterion.weight / 100 : 1);
+        return rating.points * (this.rubric.weighted ? criterion.weight / divisor : 1);
       }));
     });
-    return parseFloat(totalPoints).toLocaleString(this.locale);
+    return totalPoints.toLocaleString(this.locale, this.rubric.weighted ? { maximumFractionDigits: 2 } : undefined);
   }
 }

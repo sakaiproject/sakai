@@ -901,8 +901,11 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
 
         RubricTransferBean weighted = rubricsService.createDefaultRubric(siteId);
         weighted.setWeighted(true);
-        weighted.getCriteria().get(0).setWeight(100F);
+        weighted.getCriteria().get(0).setWeight(99.996F);
         weighted = rubricsService.saveRubric(weighted);
+        assertEquals(2D, weighted.getMaxPoints(), 0);
+        assertEquals(2D, weighted.getCriteria().get(0).getRatings().stream()
+                .mapToDouble(RatingTransferBean::getWeightedPoints).max().orElseThrow(), 0);
         for (CriterionTransferBean criterion : weighted.getCriteria()) {
             criterion.setWeight(50F);
             criterion.setRubricVersion(weighted.getVersion());
