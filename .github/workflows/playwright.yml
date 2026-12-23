@@ -114,7 +114,10 @@ jobs:
           sed -i 's:<Service name="Catalina">:<Service name="Catalina"><Connector port="8443" protocol="org.apache.coyote.http11.Http11NioProtocol" scheme="https" secure="true" />:g' conf/server.xml
           # Reserve 3 GiB for InnoDB's table and index cache on this runner.
           mysql -u root -proot -e 'SET GLOBAL innodb_buffer_pool_size = 3221225472;
-            SELECT @@GLOBAL.innodb_buffer_pool_size AS innodb_buffer_pool_bytes;
+            SET GLOBAL innodb_print_all_deadlocks = ON;
+            SELECT @@GLOBAL.innodb_buffer_pool_size AS innodb_buffer_pool_bytes,
+              @@GLOBAL.innodb_print_all_deadlocks AS innodb_print_all_deadlocks,
+              @@GLOBAL.log_error AS mysql_error_log;
             CREATE DATABASE sakai;'
           cd ..
           mvn -B -ntp -V -Dmaven.test.skip=true -Denforcer.skip -Dmaven.source.skip install sakai:deploy-exploded -Dmaven.tomcat.home=$TOMCAT_DIR
@@ -219,6 +222,26 @@ jobs:
             echo "::error::Tomcat is no longer running."
             exit 1
           fi
+
+      - name: Collect MySQL error log
+        if: always()
+        run: |
+          mkdir -p mysql-diagnostics
+          mysql_error_log=$(mysql -u root -proot --batch --skip-column-names \
+            -e 'SELECT @@GLOBAL.log_error' 2>/dev/null || true)
+          case "$mysql_error_log" in
+            /*) sudo cat "$mysql_error_log" > mysql-diagnostics/mysql-error.log ;;
+            *) sudo journalctl -u mysql.service --no-pager > mysql-diagnostics/mysql-error.log ;;
+          esac
+          mysql -u root -proot -e 'SHOW ENGINE INNODB STATUS\G' > mysql-diagnostics/innodb-status.txt
+
+      - name: Upload MySQL diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mysql-diagnostics
+          path: mysql-diagnostics/
+          retention-days: 5
 
       - name: Upload Tomcat log for review
         id: upload-tomcat-log
