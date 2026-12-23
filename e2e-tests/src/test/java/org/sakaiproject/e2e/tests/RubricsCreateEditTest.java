@@ -139,18 +139,19 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         Locator criterion = rubrics.criterion(rubric, "Criterion 1");
         RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations"));
 
-        // 2.04 - 2.05: a rating added to the left of the first one opens its editor; Cancel keeps it.
-        rubrics.saved(() -> criterion.locator(".criterion-detail .add-criterion-item button").click());
-        assertThat(criterion.locator(".rating-item")).hasCount(4);
+        // 2.04 - 2.05: opening and cancelling a draft leaves the saved ratings unchanged.
+        Locator addFirst = criterion.locator(".criterion-detail .add-criterion-item button");
+        Locator editor = openNewRating(addFirst);
+        assertThat(editor.locator("input[id^='rating-points-']")).hasValue("0");
+        RubricsToolUi.cancel(editor);
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations"));
+
+        // Save inserts the rating at the selected position, and the saved rating can be removed.
+        editor = openNewRating(addFirst);
+        rubrics.saveRating(editor);
         RubricsToolUi.assertRatingTitles(criterion, List.of("New Rating", "Inadequate", "Meets expectations", "Exceeds expectations"));
         Locator newRating = criterion.locator(".rating-item").first();
         assertThat(RubricsToolUi.points(newRating)).hasText(Pattern.compile("^\\s*0\\s+Points\\s*$"));
-        Locator editor = RubricsToolUi.ratingEditor(newRating);
-        assertThat(editor.locator("input[id^='rating-title-edit-']")).isFocused();
-        editor.locator("button.cancel").click();
-        assertThat(editor).isHidden();
-
-        // 2.05 (unnumbered rows): removing it from its editor.
         removeRating(RubricsToolUi.openRatingEditor(newRating));
         RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations"));
 
@@ -159,28 +160,22 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         assertThat(RubricsToolUi.points(RubricsToolUi.rating(criterion, "Inadequate"))).hasText(Pattern.compile("^\\s*-1\\s+Points\\s*$"));
 
         // 2.07 - 2.08: a rating added to the right of Inadequate.
-        rubrics.saved(() -> RubricsToolUi.rating(criterion, "Inadequate").locator(".add-criterion-item button").click());
-        assertThat(criterion.locator(".rating-item")).hasCount(4);
-        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "New Rating", "Meets expectations", "Exceeds expectations"));
-        editor = RubricsToolUi.ratingEditor(criterion.locator(".rating-item").nth(1));
-        assertThat(editor.locator("input[id^='rating-title-edit-']")).isFocused();
+        editor = openNewRating(RubricsToolUi.rating(criterion, "Inadequate").locator(".add-criterion-item button"));
         RubricsToolUi.fillRating(editor, "Rating 1", "2", null);
         rubrics.saveRating(editor);
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Rating 1", "Meets expectations", "Exceeds expectations"));
         assertThat(RubricsToolUi.points(RubricsToolUi.rating(criterion, "Rating 1"))).hasText(Pattern.compile("^\\s*2\\s+Points\\s*$"));
 
         // 2.09 - 2.12: a rating added to the right of the last one, and Rating 1, removed from their editors.
-        rubrics.saved(() -> RubricsToolUi.rating(criterion, "Exceeds expectations").locator(".add-criterion-item button").click());
-        editor = RubricsToolUi.ratingEditor(criterion.locator(".rating-item").last());
-        assertThat(editor.locator("input[id^='rating-title-edit-']")).isFocused();
-        removeRating(editor);
+        Locator addLast = RubricsToolUi.rating(criterion, "Exceeds expectations").locator(".add-criterion-item button");
+        rubrics.saveRating(openNewRating(addLast));
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Rating 1", "Meets expectations", "Exceeds expectations", "New Rating"));
+        removeRating(RubricsToolUi.openRatingEditor(criterion.locator(".rating-item").last()));
         removeRating(RubricsToolUi.openRatingEditor(RubricsToolUi.rating(criterion, "Rating 1")));
         RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations"));
 
         // 2.13 - 2.14 and 2.16: a rating needs points, and since SAK-46890 a title, so neither empty field is saved.
-        rubrics.saved(() -> RubricsToolUi.rating(criterion, "Exceeds expectations").locator(".add-criterion-item button").click());
-        Locator last = criterion.locator(".rating-item").last();
-        editor = RubricsToolUi.ratingEditor(last);
-        assertThat(editor.locator("input[id^='rating-title-edit-']")).isFocused();
+        editor = openNewRating(addLast);
         RubricsToolUi.fillRating(editor, null, "", null);
         editor.locator("button.btn-primary").click();
         Locator points = editor.locator("input[id^='rating-points-']");
@@ -189,12 +184,15 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         RubricsToolUi.fillRating(editor, "", "0", null);
         editor.locator("button.btn-primary").click();
         assertThat(editor.locator("[role='alert']")).isVisible();
-        editor.locator("button.cancel").click();
-        assertThat(editor).isHidden();
+        RubricsToolUi.cancel(editor);
+        RubricsToolUi.assertRatingTitles(criterion, List.of("Inadequate", "Meets expectations", "Exceeds expectations"));
 
-        // 2.15: other points. The title is typed again: after a rejected save, Cancel leaves the editor with the
-        // rejected empty title, which would be sent again.
-        rubrics.editRating(last, "New Rating", "5", null);
+        // 2.15: a fresh draft can be saved with valid points.
+        editor = openNewRating(addLast);
+        assertThat(editor.locator("input[id^='rating-title-edit-']")).hasValue("New Rating");
+        RubricsToolUi.fillRating(editor, null, "5", null);
+        rubrics.saveRating(editor);
+        Locator last = RubricsToolUi.rating(criterion, "New Rating");
         assertThat(RubricsToolUi.points(last)).hasText(Pattern.compile("^\\s*5\\s+Points\\s*$"));
 
         // 2.17 - 2.18: the title stops at 255 characters.
@@ -420,6 +418,13 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
     }
 
     /** Removes the rating of an open rating editor. */
+    private Locator openNewRating(Locator addButton) {
+        addButton.click();
+        Locator editor = page.locator("sakai-rubric-criterion-rating-edit .modal.show");
+        assertThat(editor.locator("input[id^='rating-title-edit-']")).isFocused();
+        return editor;
+    }
+
     private void removeRating(Locator editor) {
         rubrics.saved(() -> editor.locator("button.delete").click());
         // The editor goes with its rating, so wait for no dialog to be open instead.
