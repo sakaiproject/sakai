@@ -29,7 +29,7 @@ export class SakaiGrades extends SakaiPageableElement {
     this._revealedScores = new Set();
     this._currentSort = UNGRADED_LEAST_TO_MOST;
     this.filtersOpen = false;
-    this.loadTranslations({ bundle: "grades", requiredKeys: [ "no_grades" ] });
+    this.loadTranslations({ bundle: "grades", refreshIfMissing: [ "score_hide_msg" ] });
   }
 
   _closeFilters() {
@@ -268,20 +268,25 @@ export class SakaiGrades extends SakaiPageableElement {
   }
 
   statusMessage() {
-    return this.secret && this.dataPage.some(a => !this._revealedScores.has(a)) ? this._i18n.score_reveal_msg : null;
+    if (!this.secret || !this.dataPage?.length) {
+      return null;
+    }
+    const hasHiddenScores = this.dataPage.some(a => !this._revealedScores.has(a));
+    return hasHiddenScores ? this._i18n.score_reveal_msg : this._i18n.score_hide_msg;
+  }
+
+  statusContent() {
+    const message = this.statusMessage();
+    return message ? html`<div id="widget-status">${message}</div>` : nothing;
   }
 
   content() {
-
-    const message = this.statusMessage();
-
     return html`
       <div class="dashboard-widget-body">
         <div class="dashboard-widget-main ${this.filtersOpen ? "is-blurred" : ""}" ?inert=${this.filtersOpen}>
           ${this.dataPage.length === 0 ? html`
             <div class="sak-banner-info">${this._i18n.no_grades}</div>
           ` : html`
-          ${message ? html`<p id="score-reveal-instruction" class="small mb-2">${message}</p>` : nothing}
           <div id="grades" aria-live="polite">
             <div class="header">${this._i18n.course_assignment}</div>
             <div class="header score">${this._i18n.score}</div>
@@ -335,6 +340,18 @@ export class SakaiGrades extends SakaiPageableElement {
     `;
   }
 
+  updated(changedProperties) {
+
+    super.updated(changedProperties);
+
+    if (changedProperties.has("dataPage") && changedProperties.get("dataPage") !== undefined) {
+      const main = this.renderRoot?.querySelector(".dashboard-widget-main");
+      if (main) {
+        main.scrollTop = 0;
+      }
+    }
+  }
+
   static styles = [
 
     SakaiPageableElement.styles,
@@ -366,7 +383,16 @@ export class SakaiGrades extends SakaiPageableElement {
 
       .dashboard-widget-body {
         position: relative;
-        min-height: 8rem;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .dashboard-widget-main {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
       }
       .dashboard-widget-main.is-blurred {
         filter: blur(4px);
@@ -414,6 +440,21 @@ export class SakaiGrades extends SakaiPageableElement {
         display:grid;
         grid-template-columns: 4fr 2fr 0fr;
         grid-auto-rows: minmax(10px, auto);
+      }
+
+      #widget-status {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        box-sizing: border-box;
+        background-color: var(--sakai-dashboard-widget-secondary-bg-color, rgb(244, 244, 244));
+        color: var(--sakai-text-color-2, #555);
+        padding: 0.25rem 0.75rem;
+        font-size: 0.8125rem;
+        line-height: 1.3;
+        text-align: center;
+        min-height: 2.5rem;
       }
 
         #grades > div:nth-child(-n+3) {

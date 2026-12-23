@@ -66,6 +66,10 @@ export class SakaiPageableElement extends SakaiShadowElement {
     return this.data;
   }
 
+  statusContent() {
+    return nothing;
+  }
+
   repage() {
 
     const start = (this.currentPage - 1) * this.pageSize;
@@ -81,11 +85,24 @@ export class SakaiPageableElement extends SakaiShadowElement {
     return this.dataPage;
   }
 
+  updated(changedProperties) {
+
+    super.updated(changedProperties);
+
+    if (changedProperties.has("dataPage") && changedProperties.get("dataPage") !== undefined) {
+      const content = this.renderRoot?.querySelector("#content");
+      if (content) {
+        content.scrollTop = 0;
+      }
+    }
+  }
+
   render() {
 
     return html`
       <div id="wrapper">
         <div id="content">${this.content()}</div>
+        ${this.statusContent()}
         ${this.showPager ? html`
         <div id="pager">
           ${this.count > 1 ? html`
@@ -118,6 +135,8 @@ export class SakaiPageableElement extends SakaiShadowElement {
       #content {
         background-color: var(--sakai-dashboard-widget-bg-color, white);
         padding-bottom: 0;
+        height: 100%;
+        overflow: auto;
       }
 
       #pager {

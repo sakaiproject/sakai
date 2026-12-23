@@ -14,6 +14,7 @@ sort_course_z_to_a=Course: Z-A
 sort_tooltip=Sort the grades
 score=Score
 score_reveal_msg=Reveal scores by clicking on them
+score_hide_msg=Click a score to hide it again
 course_score=(avg)
 submissions=submissions
 new_submissions=ungraded item(s)
