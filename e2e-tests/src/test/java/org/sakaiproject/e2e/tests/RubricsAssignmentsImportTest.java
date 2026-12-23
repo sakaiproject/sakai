@@ -19,6 +19,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.TimeoutError;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.LoadState;
 import java.util.List;
@@ -96,6 +97,19 @@ class RubricsAssignmentsImportTest extends SakaiUiTestBase {
         importInto(true, true);
     }
 
+    /** Whether every posted assignment of the list shows its rubric icon, which the list draws after it loads. */
+    private boolean rubricIconsShown(List<Expected> expected) {
+        try {
+            for (Expected assignment : expected) {
+                row(assignment.title(), false).locator("sakai-rubric-student-button a")
+                        .waitFor(new Locator.WaitForOptions().setTimeout(5_000));
+            }
+            return true;
+        } catch (TimeoutError notYet) {
+            return false;
+        }
+    }
+
     /**
      * Steps x.01 - x.10: a site with an assignment of its own, "Clobber", imports the Assignments and Rubrics of
      * Site 1. Replacing removes Clobber and merging keeps it; publishing posts the imported assignments.
@@ -126,11 +140,12 @@ class RubricsAssignmentsImportTest extends SakaiUiTestBase {
         page.onceDialog(dialog -> dialog.accept());
         continueOrFinish();
 
-        // The import runs in the background: wait for the last assignment of Site 1.
+        // The import runs in the background: wait for the last assignment of Site 1 and, when they are posted, for
+        // the rubric icon of each one, which only shows once its rubric association has been imported too.
         String last = expected.get(expected.size() - 1).title();
         page.waitForCondition(() -> {
             assignments.open(siteUrl);
-            return row(last, !publish).count() == 1;
+            return row(last, !publish).count() == 1 && (!publish || rubricIconsShown(expected));
         }, new Page.WaitForConditionOptions().setTimeout(IMPORT_TIMEOUT));
 
         // x.08 - x.09: Clobber and the imported assignments, drafts or posted, with the rubric icon when posted.
