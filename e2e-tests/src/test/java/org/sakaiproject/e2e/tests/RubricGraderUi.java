@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.microsoft.playwright.FileChooser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Request;
 import java.util.ArrayList;
 import java.util.List;
 import org.sakaiproject.e2e.support.SakaiHelper;
@@ -96,13 +97,20 @@ final class RubricGraderUi {
     }
 
     /**
-     * Moves to the next student once the evaluation of the new one has been read in full, not only its headers, so
-     * the rubric applies it right away. An empty evaluation is read the same way.
+     * Moves to the next student once the rubric shows the new student's evaluation. When there is one, the rubric
+     * keeps the previous student's until it has read and applied it, which this waits for. When there is none, the
+     * rubric was already reloaded without ratings before asking for it, so nothing changes once the answer arrives.
      */
     private void graderNextWithEvaluation() {
-        page.waitForRequestFinished(new Page.WaitForRequestFinishedOptions().setPredicate(request ->
-                request.url().contains("/rubric-evaluations/tools/") && request.url().contains("/owners/")),
+        Request request = page.waitForRequestFinished(new Page.WaitForRequestFinishedOptions().setPredicate(r ->
+                r.url().contains("/rubric-evaluations/tools/") && r.url().contains("/owners/")),
                 assignments::graderNext);
+        Locator grading = page.locator("sakai-grader #grader-rubric-block sakai-rubric-grading");
+        if (request.response().status() == 200) {
+            page.waitForCondition(() -> Boolean.TRUE.equals(
+                    grading.evaluate("el => el._evaluation?.evaluatedItemId === el.evaluatedItemId")));
+        }
+        grading.evaluate("el => el.updateComplete");
     }
 
     /** Goes back to the submission list, accepting the warning that drops the unsaved changes. */
