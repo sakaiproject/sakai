@@ -36,9 +36,9 @@ final class RubricGraderUi {
     private final String siteUrl;
 
     /**
-     * Counts, on each rubric of the grader, the loads it starts (association, rubric and evaluation) and, for each
-     * student, the evaluations it has applied. The counter runs after the rubric's own handler of the evaluation, in
-     * a later task.
+     * Counts, on each rubric of the grader and for each student, the loads it starts (association, rubric and
+     * evaluation) and the evaluations it has applied. The applied counter runs after the rubric's own handler of the
+     * evaluation, in a later task.
      */
     private static final String TRACK_LOADS = """
             customElements.whenDefined("sakai-rubric-grading").then(() => {
@@ -48,7 +48,9 @@ final class RubricGraderUi {
               const getAssociation = proto.apiGetAssociation;
               const getEvaluation = proto.apiGetEvaluation;
               proto.apiGetAssociation = function (...args) {
-                this.e2eStarted = (this.e2eStarted || 0) + 1;
+                const item = this.evaluatedItemId;
+                this.e2eStarted = this.e2eStarted || {};
+                this.e2eStarted[item] = (this.e2eStarted[item] || 0) + 1;
                 return getAssociation.apply(this, args);
               };
               proto.apiGetEvaluation = function (...args) {
@@ -128,14 +130,16 @@ final class RubricGraderUi {
     /**
      * Moves to the next student once the rubric has applied every evaluation it asked for. The grader sets the
      * student of its rubric twice, so the rubric loads the new student's evaluation twice, and either answer would
-     * undo changes made before it is applied. Evaluations of the previous student still on their way don't count.
+     * undo changes made before it is applied. Loads for the previous student don't count: dropping the changes sets
+     * the previous student again, and that load stops without an evaluation once the new student is set.
      */
     private void graderNextWithEvaluation() {
         Locator grading = page.locator("sakai-grader #grader-rubric-block sakai-rubric-grading");
-        grading.evaluate("el => { el.e2eStarted = 0; el.e2eApplied = {}; }");
+        grading.evaluate("el => { el.e2eStarted = {}; el.e2eApplied = {}; }");
         assignments.graderNext();
         page.waitForCondition(() -> Boolean.TRUE.equals(
-                grading.evaluate("el => el.e2eStarted > 0 && el.e2eApplied[el.evaluatedItemId] >= el.e2eStarted")));
+                grading.evaluate("el => el.e2eStarted[el.evaluatedItemId] > 0\n"
+                        + "&& el.e2eApplied[el.evaluatedItemId] >= el.e2eStarted[el.evaluatedItemId]")));
         grading.evaluate("el => el.updateComplete");
     }
 
