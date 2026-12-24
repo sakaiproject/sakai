@@ -28,6 +28,8 @@ export class SakaiRubricCriteria extends RubricsElement {
     _savingWeights: { state: true },
   };
 
+  _weightTimers = new Map();
+
   _criteriaReordered(e) {
 
     this.criteria = e.detail.reorderedIds.map(id => this.criteriaMap.get(parseInt(id)));
@@ -144,13 +146,19 @@ export class SakaiRubricCriteria extends RubricsElement {
     this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
   }
 
+  _queueWeightChange(e) {
+
+    const input = e.target;
+    clearTimeout(this._weightTimers.get(input));
+    this._weightTimers.set(input, setTimeout(() => {
+      this._weightTimers.delete(input);
+      this.emitWeightChanged(e);
+    }, 500));
+  }
+
   emitWeightChanged(e) {
 
-    let value = e.target.value;
-    if (value !== "") {
-      value = parseFloat(value.replace(",", "."));
-      if (Number.isNaN(value)) value = 0;
-    }
+    const value = this.parseWeightInput(e.target.value);
     const id = parseInt(e.target.getAttribute("data-criterion-id"));
     if (isNaN(id)) {
       return;
@@ -158,6 +166,44 @@ export class SakaiRubricCriteria extends RubricsElement {
     this.letShareKnow();
     this.dispatchEvent(new CustomEvent("weight-changed", { detail: { criterionId: id, value, criteria: this.criteria } }));
     this.requestUpdate();
+  }
+
+  flushWeightInputsToModel() {
+
+    // Include pending edits in the save without firing the same change again later.
+    this._weightTimers.forEach(timer => clearTimeout(timer));
+    this._weightTimers.clear();
+
+    let changed = false;
+    this.renderRoot.querySelectorAll("input[data-criterion-id]").forEach(input => {
+      const id = parseInt(input.getAttribute("data-criterion-id"));
+      if (Number.isNaN(id)) {
+        return;
+      }
+      const criterion = this.criteria.find(c => c.id === id);
+      if (!criterion) {
+        return;
+      }
+      if (input.value === this.formatWeightForInput(criterion.weight)) {
+        return;
+      }
+      criterion.weight = this.parseWeightInput(input.value);
+      changed = true;
+    });
+    if (changed) {
+      this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
+    }
+  }
+
+  syncWeightInputsFromModel() {
+
+    this.criteria.forEach(criterion => {
+      const input = this.renderRoot.querySelector(`#weight_input_${criterion.id}`);
+      if (!input) {
+        return;
+      }
+      input.value = this.formatWeightForInput(criterion.weight);
+    });
   }
 
   addRating(e) {
@@ -238,7 +284,8 @@ export class SakaiRubricCriteria extends RubricsElement {
     let totalPoints = 0;
     const criterion = this.criteria.find(c => c.id == criterionId);
 
-    totalPoints += minOrMax(...criterion.ratings.map(rating => rating.points * (criterion.weight / 100)));
+    const divisor = this.weightDivisor(this.criteria);
+    totalPoints += minOrMax(...criterion.ratings.map(rating => rating.points * (criterion.weight / divisor)));
 
     return parseFloat(totalPoints).toLocaleString(this.locale);
   }
@@ -323,17 +370,6 @@ export class SakaiRubricCriteria extends RubricsElement {
     return criterion.ratings.length > 1;
   }
 
-  debounce(fn, delay) {
-
-    let timer = null;
-    return function (...args) {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        fn.apply(this, args);
-      }, delay);
-    };
-  }
-
   updated(changedProperties) {
 
     super.updated(changedProperties);
@@ -358,6 +394,7 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   render() {
 
+    const divisor = this.weightDivisor(this.criteria);
     return html`
       ${this.renderSaveError()}
       <sakai-reorderer drop-class="criterion-row" @reordered=${this._criteriaReordered}>
@@ -441,8 +478,8 @@ export class SakaiRubricCriteria extends RubricsElement {
                           type="text"
                           class="form-control"
                           placeholder="0.0"
-                          @input="${this.debounce(this.emitWeightChanged, 500)}"
-                          value="${c.weight === 0 ? "" : c.weight.toLocaleString(this.locale)}"
+                          @input="${this._queueWeightChange}"
+                          value="${this.formatWeightForInput(c.weight)}"
                           title="${!this.validWeight ? tr("total_weight_wrong") : ""}"
                         >
                         <span class="form-control-label"
@@ -493,7 +530,7 @@ export class SakaiRubricCriteria extends RubricsElement {
                       <span class="points">
                         ${this.weighted && r.points !== 0 ? html`
                           <b>
-                            (${parseFloat((r.points * (c.weight / 100)).toFixed(2)).toLocaleString(this.locale)})
+                            (${this.formatWeightedPoints(r.points * (c.weight / divisor))})
                           </b>
                         ` : nothing }
                         ${parseFloat(r.points).toLocaleString(this.locale)} <sr-lang key="points">Points</sr-lang>

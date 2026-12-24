@@ -114,6 +114,59 @@ export class RubricsElement extends SakaiElement {
     return criterion.ratings.length === 0;
   }
 
+  roundWeight(total) {
+    return Math.round(total * 100) / 100;
+  }
+
+  toNumericWeight(weight) {
+
+    if (weight === "" || weight === null || weight === undefined) {
+      return 0;
+    }
+    const numeric = typeof weight === "number" ? weight : parseFloat(weight);
+    return Number.isNaN(numeric) ? 0 : numeric;
+  }
+
+  formatWeightForInput(weight) {
+
+    const numeric = this.toNumericWeight(weight);
+    return numeric === 0
+      ? ""
+      : numeric.toLocaleString(this.locale, {
+        useGrouping: false,
+        numberingSystem: "latn",
+        maximumFractionDigits: 20,
+      });
+  }
+
+  parseWeightInput(value) {
+
+    if (value === "" || value == null) {
+      return 0;
+    }
+    const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
+    const numeric = parseFloat(String(value).trim().replace(decimalSeparator, ".").replace(",", "."));
+    return Number.isNaN(numeric) ? 0 : numeric;
+  }
+
+  sumCriterionWeights(criteria) {
+    return criteria.reduce((acc, cr) => acc + this.toNumericWeight(cr.weight), 0);
+  }
+
+  weightDivisor(criteria) {
+    // Normalize only valid totals. Incomplete rubrics still preview each weight as a percentage.
+    const total = this.sumCriterionWeights(criteria);
+    return this.areWeightsValid(total) ? total : 100;
+  }
+
+  formatWeightedPoints(points) {
+    return points.toLocaleString(this.locale, { maximumFractionDigits: 2 });
+  }
+
+  areWeightsValid(total) {
+    return this.roundWeight(total) === 100;
+  }
+
   openRubricsTab(tabId) {
 
     this.querySelectorAll(".rubric-tab-content").forEach(tab => {

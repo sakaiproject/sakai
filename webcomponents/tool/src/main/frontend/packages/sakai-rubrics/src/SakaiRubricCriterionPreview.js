@@ -16,6 +16,7 @@ export class SakaiRubricCriterionPreview extends RubricsElement {
 
   render() {
 
+    const divisor = this.weightDivisor(this.criteria);
     return html`
       <div class="criterion grading style-scope sakai-rubric-criterion-preview">
         ${this.criteria && this.criteria.map(c => html`
@@ -51,7 +52,7 @@ export class SakaiRubricCriterionPreview extends RubricsElement {
                       <span class="points">
                         ${this.weighted && r.points !== 0 ? html`
                             <b>
-                              (${parseFloat((r.points * (c.weight / 100)).toFixed(2)).toLocaleString(this.locale)})
+                              (${this.formatWeightedPoints(r.points * (c.weight / divisor))})
                             </b>`
                         : nothing }
                         ${r.points.toLocaleString(this.locale)}

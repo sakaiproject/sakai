@@ -18,7 +18,7 @@ describe("sakai-rubric-criteria tests", () => {
     fetchMock
       .get(data.i18nUrl, data.i18n)
       .put(data.rubric4CriteriaSortUrl, () => ({ ...data.rubric4, version: (data.rubric4.version ?? 0) + 1 }))
-      .patch(data.rubric4OwnerUrl, () => ({ ...data.rubric4, version: (data.rubric4.version ?? 0) + 1 }))
+      .patch(data.rubric4OwnerUrl, () => ({ ...data.rubric4, version: (data.rubric4.version ?? 0) + 1 }), { name: "saveRubric" })
       .patch(data.rubric4Criteria5Url, 200)
       .patch(data.rubric4Criteria6Url, 200)
       .get("*", 500);
@@ -122,8 +122,11 @@ describe("sakai-rubric-criteria tests", () => {
       expect(save.disabled).to.equal(!canSave);
       if (draft && weights.reduce((total, weight) => total + weight, 0) !== 100) {
         const publish = el.renderRoot.querySelector("button.draft");
+        expect(publish.classList.contains("disabled")).to.be.false;
         expect(publish.getAttribute("aria-disabled")).to.equal("true");
         publish.click();
+        await el.updateComplete;
+        expect(el._renderCriteria).to.be.true;
         expect(rubric.draft).to.be.true;
         expect(fetchMock.callHistory.calls(data.rubric4OwnerUrl)).to.have.length(0);
       }
@@ -145,6 +148,70 @@ describe("sakai-rubric-criteria tests", () => {
       }
     });
   }
+
+  for (const { action, draft, publish } of [
+    { action: "saving a draft", draft: true },
+    { action: "saving published weights", draft: false },
+    { action: "publishing after the input debounce", draft: true, publish: true },
+  ]) {
+    it (`preserves decimal commas in en-US when ${action}`, async () => {
+      const rubric = structuredClone(data.rubric4);
+      rubric.version = 0;
+      rubric.draft = draft;
+      rubric.weighted = true;
+      rubric.criteria.forEach(criterion => criterion.weight = 50);
+      const el = await fixture(html`
+        <sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>
+      `);
+      await waitUntil(() => el.renderRoot.querySelector(".rubric-toggle"));
+      el.renderRoot.querySelector(".rubric-toggle").click();
+      await waitUntil(() => el.renderRoot.querySelector(".save-weights"));
+
+      const criteria = el.renderRoot.querySelector("sakai-rubric-criteria");
+      criteria.locale = "en-US";
+      criteria.renderRoot.querySelectorAll("input[data-criterion-id]").forEach((input, index) => {
+        input.value = [ "60,125", "39,874" ][index];
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      if (publish) {
+        await waitUntil(() => rubric.criteria.every(criterion => criterion.weight !== 50));
+        expect(rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 60.125, 39.874 ]);
+      }
+      el.renderRoot.querySelector(publish ? "button.draft" : ".save-weights").click();
+      await waitUntil(() => rubric.version === 1);
+      const patch = JSON.parse(fetchMock.callHistory.lastCall("saveRubric").options.body);
+      expect(patch.filter(op => op.path.endsWith("/weight")).map(op => op.value)).to.deep.equal([ 60.125, 39.874 ]);
+    });
+  }
+
+  it ("preserves decimal weights when saving before the input debounce fires", async () => {
+
+    // Keep the response pending past the 500 ms input debounce.
+    fetchMock.modifyRoute("saveRubric", { delay: 650 });
+    const rubric = structuredClone(data.rubric4);
+    rubric.version = 0;
+    rubric.draft = false;
+    rubric.weighted = true;
+    rubric.criteria[0].weight = 40;
+    rubric.criteria[1].weight = 60;
+    const el = await fixture(html`
+      <sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>
+    `);
+    await waitUntil(() => el.renderRoot.querySelector(".rubric-toggle"));
+    el.renderRoot.querySelector(".rubric-toggle").click();
+    await waitUntil(() => el.renderRoot.querySelector(".save-weights"));
+
+    const input = el.renderRoot.querySelectorAll("input[data-criterion-id]")[1];
+    input.value = "59.999";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    el.renderRoot.querySelector(".save-weights").click();
+    await waitUntil(() => !el.renderRoot.querySelector(".sak-banner-success").classList.contains("d-none"));
+
+    const patch = JSON.parse(fetchMock.callHistory.lastCall("saveRubric").options.body);
+    expect(patch.find(op => op.path === "/criteria/1/weight").value).to.equal(59.999);
+    expect(rubric.criteria[1].weight).to.equal(59.999);
+    expect(input.value).to.equal("59.999");
+  });
 
   it ("explains incomplete weights after changing a new published rubric to weighted", async () => {
     const rubric = structuredClone(data.rubric4);
@@ -234,5 +301,103 @@ describe("sakai-rubric-criteria tests", () => {
     reorderableRows = el.querySelectorAll("div.criterion-row");
     expect(reorderableRows[0].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[1].id));
     expect(reorderableRows[1].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[0].id));
+  });
+
+  it ("treats floating-point weight totals near 100% as valid", async () => {
+
+    const floatWeights = Array.from({ length: 12 }, (_, i) => ({
+      id: i + 1,
+      title: `Criterion ${i + 1}`,
+      description: "",
+      weight: 100 / 12,
+      ratings: [ { id: 1, title: "Good", points: 1 } ],
+    }));
+
+    const rubric = {
+      ...data.weightedRubric,
+      id: "48246",
+      draft: true,
+      criteria: floatWeights,
+    };
+
+    const el = await fixture(html`
+      <sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>
+    `);
+
+    await waitUntil(() => el._i18n);
+    await el.updateComplete;
+
+    expect(el._validWeight).to.be.true;
+    expect(el._totalWeight).to.equal((100).toLocaleString(el.locale));
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: 33.3333, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 33.3333, ratings: [ { points: 1 } ] },
+          { id: 3, weight: 33.3333, ratings: [ { points: 1 } ] },
+          { id: 4, weight: 0, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.true;
+    expect(el._totalWeight).to.equal((100).toLocaleString(el.locale));
+    expect(el.rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 33.3333, 33.3333, 33.3333, 0 ]);
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: 60.125, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 39.875, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.true;
+    expect(el.rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 60.125, 39.875 ]);
+    expect(el.formatWeightForInput(60.125)).to.equal(
+      (60.125).toLocaleString(el.locale, { useGrouping: false, numberingSystem: "latn", maximumFractionDigits: 20 })
+    );
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: 50, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 49.995, ratings: [ { points: 1 } ] },
+          { id: 3, weight: 0.004, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.true;
+    expect(el.criterionWeightPatch()).to.deep.include({ op: "replace", path: "/criteria/2/weight", value: 0.004 });
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: "", ratings: [ { points: 1 } ] },
+          { id: 2, weight: 40, ratings: [ { points: 1 } ] },
+          { id: 3, weight: 60, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el.rubric.criteria[0].weight).to.equal(0);
+    expect(el._validWeight).to.be.true;
+    expect(el.criterionWeightPatch()).to.deep.include({ op: "replace", path: "/criteria/0/weight", value: 0 });
+
+    el.handleRefreshTotalWeight({
+      detail: {
+        criteria: [
+          { id: 1, weight: 40, ratings: [ { points: 1 } ] },
+          { id: 2, weight: 40, ratings: [ { points: 1 } ] },
+        ],
+      },
+    });
+    expect(el._validWeight).to.be.false;
+    el.handleDraftBtn();
+    await el.updateComplete;
+    el.renderRoot.querySelector("button.draft").click();
+    await el.updateComplete;
+    expect(el._renderCriteria).to.be.true;
+    expect(el.rubric.draft).to.be.true;
+    expect(el.renderRoot.querySelector(".invalid-weight-banner")?.classList.contains("d-none")).to.be.false;
   });
 });

@@ -66,6 +66,7 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
 
   render() {
 
+    const divisor = this.weightDivisor(this.criteria);
     return html`
       <div class="criterion grading style-scope sakai-rubric-criterion-student mb-4">
         ${this.criteria.map(c => html`
@@ -101,7 +102,7 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
                       <span class="points">
                         ${this.weighted && r.points !== 0 ? html`
                           <b>
-                              (${parseFloat((r.points * (c.weight / 100)).toFixed(2)).toLocaleString(this.locale)})
+                              (${this.formatWeightedPoints(r.points * (c.weight / divisor))})
                           </b>
                         ` : nothing }
                         ${r.points.toLocaleString(this.locale)}
@@ -121,7 +122,7 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
                   <strong class="points-display">
                     ${this.isOverridden(c.pointoverride, c.selectedvalue)
                       ? c.pointoverride.toLocaleString(this.locale, { maximumSignificantDigits: 21 })
-                      : (c.selectedvalue ?? 0).toLocaleString(this.locale, { maximumSignificantDigits: 21 })}
+                      : (c.selectedvalue ?? 0).toLocaleString(this.locale, this.weighted ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 21 })}
                   </strong>
                 </div>
               ` : nothing }
