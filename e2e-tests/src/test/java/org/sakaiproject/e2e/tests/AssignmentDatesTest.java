@@ -225,6 +225,8 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             assignments.graderSave();
 
             studentPage.reload();
+            assertThat(studentPage.locator("main#content h3")
+                .filter(new Locator.FilterOptions().setHasText(title))).isVisible();
             assertThat(modelAnswer(studentPage)).hasCount(0);
 
             assignments.graderSaveAndRelease();
@@ -261,6 +263,8 @@ class AssignmentDatesTest extends SakaiUiTestBase {
 
             setModelAnswerDates(title, pastDue, due);
             studentPage.reload();
+            assertThat(studentPage.locator("main#content h3")
+                .filter(new Locator.FilterOptions().setHasText(title))).isVisible();
             assertThat(modelAnswer(studentPage)).hasCount(0);
 
             setModelAnswerDates(title, pastDue, now.minusHours(1));
