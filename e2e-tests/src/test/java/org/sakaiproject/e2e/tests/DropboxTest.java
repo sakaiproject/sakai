@@ -113,7 +113,7 @@ class DropboxTest extends SakaiUiTestBase {
         roster.toolClick("Site Info");
         rosterPage.getByRole(AriaRole.CHECKBOX, new Page.GetByRoleOptions().setName("Remove " + username).setExact(true)).check();
         rosterPage.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Update Participants").setExact(true)).click();
-        rosterPage.close();
+        // Leave the roster tab open for browser-context teardown.
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Continue").setExact(true)).click();
         assertThat(page.locator(".sak-banner-warn").filter(new Locator.FilterOptions().setHasText("Albert")))
             .containsText("the Drop Box folder no longer exists.");
