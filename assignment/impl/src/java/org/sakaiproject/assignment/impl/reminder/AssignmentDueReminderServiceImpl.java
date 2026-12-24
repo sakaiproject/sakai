@@ -35,14 +35,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.sakaiproject.api.app.scheduler.ScheduledInvocationManager;
 import org.sakaiproject.assignment.api.AssignmentConstants;
-import org.sakaiproject.assignment.api.AssignmentReferenceReckoner;
 import org.sakaiproject.assignment.api.AssignmentService;
 import org.sakaiproject.assignment.api.model.Assignment;
 import org.sakaiproject.assignment.api.reminder.AssignmentDueReminderService;
 import org.sakaiproject.authz.api.Member;
 import org.sakaiproject.component.api.ServerConfigurationService;
-import org.sakaiproject.entity.api.Entity;
-import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.EntityPropertyNotDefinedException;
 import org.sakaiproject.entity.api.EntityPropertyTypeException;
 import org.sakaiproject.entity.api.ResourceProperties;
@@ -73,7 +70,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -86,7 +82,6 @@ import jakarta.annotation.Resource;
 @Slf4j
 public class AssignmentDueReminderServiceImpl implements AssignmentDueReminderService {
     @Setter private AssignmentService assignmentService;
-    @Setter private EntityManager entityManager;
     @Setter private PreferencesService preferencesService;
     @Setter private ScheduledInvocationManager scheduledInvocationManager;
     @Setter private ServerConfigurationService serverConfigurationService;
@@ -166,25 +161,14 @@ public class AssignmentDueReminderServiceImpl implements AssignmentDueReminderSe
         }
     }
 
-    private String getAssignmentUrl(Assignment assignment) {
-
-        String ref = AssignmentReferenceReckoner.reckoner()
-                        .id(assignment.getId())
-                        .context(assignment.getContext())
-                        .subtype("a")
-                        .reckon()
-                        .getReference();
-
-        Optional<String> url = entityManager.getUrl(ref, Entity.UrlType.PORTAL);
-
-        if (url.isPresent()) {
-            return url.get();
-        } else {
-            log.warn("Failed to get url for assignment {}", assignment.getId());
+    private String getAssignmentUrl(Assignment assignment, String submitterUserId) {
+        try {
+            return assignmentService.getDeepLink(assignment.getContext(), assignment.getId(), submitterUserId);
+        } catch (Exception e) {
+            log.warn("Failed to get URL for assignment {} for user {}", assignment.getId(), submitterUserId, e);
             return "";
         }
     }
-
 
     private void sendEmailReminder(Site site, Assignment assignment, Member submitter) {
         log.debug("SendEmailReminder: '{}' to {}", assignment.getTitle(), submitter.getUserDisplayId());
@@ -194,7 +178,7 @@ public class AssignmentDueReminderServiceImpl implements AssignmentDueReminderSe
         String submitterUserId = submitter.getUserId();
         ResourceLoader rl = new ResourceLoader(submitterUserId, "assignment");
 
-        replacements.put("url", getAssignmentUrl(assignment));
+        replacements.put("url", getAssignmentUrl(assignment, submitterUserId));
         replacements.put("title", assignment.getTitle());
 
         replacements.put("siteUrl", site.getUrl());
