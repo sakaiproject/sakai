@@ -192,9 +192,8 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
         editor.locator("button.cancel").click();
         assertThat(editor).isHidden();
 
-        // 2.15: other points. The title is typed again: after a rejected save, Cancel leaves the editor with the
-        // rejected empty title, which would be sent again.
-        rubrics.editRating(last, "New Rating", "5", null);
+        // 2.15: other points.
+        rubrics.editRating(last, null, "5", null);
         assertThat(RubricsToolUi.points(last)).hasText(Pattern.compile("^\\s*5\\s+Points\\s*$"));
 
         // 2.17 - 2.18: the title stops at 255 characters.
@@ -211,6 +210,33 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
                 .hasText(Pattern.compile("^\\s*5\\s+Points\\s*$"));
         assertThat(RubricsToolUi.points(RubricsToolUi.rating(reloadedCriterion, "Inadequate")))
                 .hasText(Pattern.compile("^\\s*-1\\s+Points\\s*$"));
+    }
+
+    @Test
+    void cancelAfterRejectedRatingSaveRestoresSavedValues() {
+        Locator rubric = newRubric("Rating validation");
+        Locator criterion = rubrics.criterion(rubric, "Criterion 1");
+        Locator rating = RubricsToolUi.rating(criterion, "Meets expectations");
+        Locator editor = RubricsToolUi.openRatingEditor(rating);
+        Locator points = editor.locator("input[id^='rating-points-']");
+        Locator description = editor.locator("textarea");
+        String savedPoints = points.inputValue();
+        String savedDescription = description.inputValue();
+
+        RubricsToolUi.fillRating(editor, "", "7", "Unsaved description");
+        editor.locator("button.btn-primary").click();
+        assertThat(editor.getByRole(AriaRole.ALERT)).isVisible();
+        RubricsToolUi.cancel(editor);
+
+        RubricsToolUi.openRatingEditor(rating);
+        assertThat(editor.locator("input[id^='rating-title-edit-']")).hasValue("Meets expectations");
+        assertThat(points).hasValue(savedPoints);
+        assertThat(description).hasValue(savedDescription);
+        assertThat(editor.getByRole(AriaRole.ALERT)).hasCount(0);
+
+        RubricsToolUi.fillRating(editor, "Satisfactory", null, null);
+        rubrics.saveRating(editor);
+        assertThat(RubricsToolUi.rating(criterion, "Satisfactory")).hasCount(1);
     }
 
     @Test
