@@ -976,7 +976,6 @@ RESTful, ActionsExecutable {
                         userDirectoryService.getCurrentUser().getId()));
 
                 site.removeMember(userIds[i]);
-                saveSiteMembership(site);
 
             } else {
                 // group and site
@@ -987,6 +986,10 @@ RESTful, ActionsExecutable {
                     log.warn("GROUP LOCK REGRESSION: {}", arle.getMessage(), arle);
                 }
             }
+        }
+
+        if (sg.group == null && userIds.length > 0) {
+            saveSiteMembership(sg.site);
         }
 
         if (userAuditList.size() > 0) {
