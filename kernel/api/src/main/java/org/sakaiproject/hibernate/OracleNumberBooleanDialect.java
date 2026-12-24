@@ -17,11 +17,10 @@ package org.sakaiproject.hibernate;
 
 import java.sql.Types;
 
-import org.hibernate.dialect.OracleDialect;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
 
-public class OracleNumberBooleanDialect extends OracleDialect {
+public class OracleNumberBooleanDialect extends SakaiOracleDialect {
 
     @Override
     public JdbcType resolveSqlTypeDescriptor(
