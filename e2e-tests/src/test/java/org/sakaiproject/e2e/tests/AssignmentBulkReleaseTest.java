@@ -44,9 +44,13 @@ class AssignmentBulkReleaseTest extends SakaiUiTestBase {
         page.locator("input[name=post]").click();
         assertThat(page.locator("#assignments-list")).containsText(title);
 
-        try (TestUser grader = sakai.createUser("bulk-feedback-grader")) {
+        try (TestUser grader = sakai.createUser("bulk-feedback-grader");
+                TestUser graded = sakai.createUser("bulk-graded");
+                TestUser commented = sakai.createUser("bulk-commented");
+                TestUser untouched = sakai.createUser("bulk-untouched")) {
             sakai.addMember(siteUrl, grader.username(), "Instructor");
-            for (String student : List.of("student0011", "student0012", "student0013")) {
+            List<String> students = List.of(graded.username(), commented.username(), untouched.username());
+            for (String student : students) {
                 sakai.addMember(siteUrl, student, "Student");
                 openStudentAssignment(siteUrl, title, student);
                 sakai.typeCkEditor("Assignment.view_submission_text", "<p>Work submitted by " + student + ".</p>");
@@ -58,38 +62,38 @@ class AssignmentBulkReleaseTest extends SakaiUiTestBase {
             sakai.login(grader.username());
             sakai.setAssignmentGrader(false);
             openSubmissionList(siteUrl, title);
-            studentRow("student0011").getByRole(AriaRole.LINK).first().click();
+            studentRow(graded.username()).getByRole(AriaRole.LINK).first().click();
             page.locator("#grade").fill("0");
             page.locator("#save").click();
 
             openSubmissionList(siteUrl, title);
-            studentRow("student0012").getByRole(AriaRole.LINK).first().click();
+            studentRow(commented.username()).getByRole(AriaRole.LINK).first().click();
             assertThat(page.locator("#grade")).hasValue("");
             sakai.typeCkEditor("grade_submission_feedback_comment", "<p>" + feedback + "</p>");
             page.locator("#save").click();
 
             openSubmissionList(siteUrl, title);
-            assertThat(studentRow("student0012")).containsText("Commented");
-            for (String student : List.of("student0011", "student0012", "student0013")) {
+            assertThat(studentRow(commented.username())).containsText("Commented");
+            for (String student : students) {
                 assertThat(studentRow(student)).isVisible();
                 assertThat(studentRow(student).locator("td[headers=gradereleased] .si-check")).hasCount(0);
             }
 
-            openStudentAssignment(siteUrl, title, "student0012");
+            openStudentAssignment(siteUrl, title, commented.username());
             assertThat(page.locator("body")).not().containsText(feedback);
 
             sakai.login(grader.username());
             openSubmissionList(siteUrl, title);
             new AssignmentsUi(page, sakai).releaseGrades();
-            assertThat(studentRow("student0011").locator("td[headers=gradereleased] .si-check")).hasCount(1);
-            assertThat(studentRow("student0012").locator("td[headers=gradereleased] .si-check")).hasCount(1);
-            assertThat(studentRow("student0013")).isVisible();
-            assertThat(studentRow("student0013").locator("td[headers=gradereleased] .si-check")).hasCount(0);
+            assertThat(studentRow(graded.username()).locator("td[headers=gradereleased] .si-check")).hasCount(1);
+            assertThat(studentRow(commented.username()).locator("td[headers=gradereleased] .si-check")).hasCount(1);
+            assertThat(studentRow(untouched.username())).isVisible();
+            assertThat(studentRow(untouched.username()).locator("td[headers=gradereleased] .si-check")).hasCount(0);
 
-            studentRow("student0012").getByRole(AriaRole.LINK).first().click();
+            studentRow(commented.username()).getByRole(AriaRole.LINK).first().click();
             assertThat(page.locator("#grade")).hasValue("");
 
-            openStudentAssignment(siteUrl, title, "student0012");
+            openStudentAssignment(siteUrl, title, commented.username());
             assertThat(page.locator("body")).containsText(feedback);
             assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions()
                 .setName(title + " - Returned").setExact(true))).isVisible();

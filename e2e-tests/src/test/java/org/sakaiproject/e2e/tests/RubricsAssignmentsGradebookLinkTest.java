@@ -17,8 +17,11 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Response;
 import com.microsoft.playwright.options.SelectOption;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -194,8 +197,16 @@ class RubricsAssignmentsGradebookLinkTest extends SakaiUiTestBase {
             Locator grading = dialog.locator("sakai-rubric-grading");
             assertThat(grading.locator(".criterion-ratings").first()).isVisible();
             assertThat(grading.locator("h3").first()).containsText(itemRubric);
+            RubricGraderUi.awaitEvaluation(grading);
             RubricsUi.rateAll(grading, itemRatings);
-            dialog.locator("#saverubric").click();
+            RubricsUi.assertRated(grading, itemRatings);
+            // Release needs a saved draft, and the Gradebook dialog can close before release completes.
+            assertThat(grading.getByText("Draft rubric evaluation.")).isVisible();
+            Response released = page.waitForResponse(response -> response.url().contains("/rubric-evaluations/")
+                    && response.request().method().equals("PUT")
+                    && JsonParser.parseString(response.request().postData()).getAsJsonObject().get("status").getAsInt() == 2,
+                    () -> dialog.locator("#saverubric").click());
+            assertTrue(released.ok(), () -> "Rubric release returned " + released.status());
             assertThat(dialog).isHidden();
             assertThat(GradebookUi.value(gradebook.cell(itemId))).hasText(itemScore);
         }

@@ -112,7 +112,8 @@ class RubricsToolSetupTest extends SakaiUiTestBase {
         patch(() -> draft.click());
         assertThat(draft.locator(".fa")).hasClass(Pattern.compile("\\bfa-eye-slash\\b"));
         assertThat(rubric.locator(".rubric-title span.highlight.bold")).hasText("Draft");
-        assertThat(rubric.locator(".sak-banner-warn")).containsText("While saved as draft, the rubric won't be available from other tools.");
+        assertThat(rubric.getByText("While saved as draft, the rubric won't be available from other tools.",
+                new Locator.GetByTextOptions().setExact(true))).isVisible();
         assertThat(draft).hasAttribute("title", "Publish Rubric");
 
         // 4.09 - 4.12: weighted grading.
