@@ -57,7 +57,8 @@ class RubricsAssignmentsKeyboardTest extends SakaiUiTestBase {
             page.locator(".add-rubric").press("Enter");
             Locator editor = page.locator("#site_rubrics sakai-rubric sakai-rubric-edit .modal.show");
             Locator name = editor.locator("input");
-            assertThat(name).isVisible();
+            // The modal focuses the title when its opening transition completes.
+            assertThat(name).isFocused();
             name.fill(keyboard1);
             rubricsTool.saved(() -> editor.locator(".modal-footer button.btn-primary").press("Enter"));
             assertThat(editor).hasCount(0);

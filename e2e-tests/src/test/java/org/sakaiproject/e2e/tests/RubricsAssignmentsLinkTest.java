@@ -500,8 +500,12 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
             sakai.login(INSTRUCTOR);
             int[][] ratings = {{1, 2, 3}, {2, 3, 4}, {3, 4, 5}, {4, 1, 2}};
             List<String> titles = List.of(inline, attach, paper, single);
+            RubricGraderUi grader = new RubricGraderUi(page, assignments, siteUrl);
             for (int i = 0; i < titles.size(); i++) {
-                gradeWithRubric(titles.get(i), student, ratings[i]);
+                grader.open(titles.get(i), student);
+                RubricsUi.rateAll(grader.openRubric(), ratings[i]);
+                grader.closeRubric();
+                assignments.graderSaveAndRelease();
             }
 
             // 7.21 - 7.24
@@ -529,21 +533,6 @@ class RubricsAssignmentsLinkTest extends SakaiUiTestBase {
         association.locator("#do-associate-radio").check();
         choose(association, rubric);
         assignments.post();
-    }
-
-    /** Grades the student with the rubric in the grader, a rating per criterion, and releases the grade. */
-    private void gradeWithRubric(String title, SakaiHelper.TestUser student, int... ratings) {
-        assignments.open(siteUrl);
-        assignments.assignmentAction(title, "Grade");
-        assignments.openSubmission(student.username());
-        Locator grader = page.locator("sakai-grader");
-        grader.locator("#grader-rubric-button").click();
-        Locator grading = grader.locator("#grader-rubric-block sakai-rubric-grading");
-        for (int c = 0; c < ratings.length; c++) {
-            RubricsUi.rate(grading, c, ratings[c]);
-        }
-        grader.locator("#grader-rubric-block > button").click();
-        assignments.graderSaveAndRelease();
     }
 
     /** Adds a criterion group with a title above a criterion. */

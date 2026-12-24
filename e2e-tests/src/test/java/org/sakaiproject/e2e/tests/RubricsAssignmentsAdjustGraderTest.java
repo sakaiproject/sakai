@@ -209,6 +209,7 @@ class RubricsAssignmentsAdjustGraderTest extends SakaiUiTestBase {
             adjust(grading, 3, "16");
             adjust(grading, 4, "18");
             assertThat(grader.score()).hasValue("76");
+            RubricsUi.assertRated(grading, 2, 3, 3);
             grader.closeRubric();
             assignments.graderSave();
 
