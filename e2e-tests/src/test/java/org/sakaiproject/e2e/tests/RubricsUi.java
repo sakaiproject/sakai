@@ -125,7 +125,11 @@ final class RubricsUi {
             String criterionPath = path + "/criteria/" + criterion.get("id").getAsString() + "/ratings";
             int ratings = criterion.getAsJsonArray("ratings").size();
             for (; ratings < points[c].length; ratings++) {
-                api("POST", criterionPath + "/default?position=" + ratings, null, rubric.get("version").getAsString());
+                JsonObject rating = new JsonObject();
+                rating.addProperty("title", "New Rating");
+                rating.addProperty("description", "");
+                rating.addProperty("points", points[c][ratings]);
+                api("POST", criterionPath + "?position=" + ratings, rating.toString(), rubric.get("version").getAsString());
                 rubric = json(api("GET", path, null, null));
             }
             for (; ratings > points[c].length; ratings--) {
@@ -214,13 +218,14 @@ final class RubricsUi {
         return "/api/sites/" + siteUrl.replaceAll(".*/site/([^/?#]+).*", "$1") + "/rubrics";
     }
 
-    private APIResponse api(String method, String path, String jsonPatch, String version) {
+    private APIResponse api(String method, String path, String body, String version) {
         RequestOptions options = RequestOptions.create().setMethod(method);
         if (version != null) {
             options.setHeader("If-Match", "\"" + version + "\"");
         }
-        if (jsonPatch != null) {
-            options.setHeader("Content-Type", "application/json-patch+json").setData(jsonPatch);
+        if (body != null) {
+            options.setHeader("Content-Type", "PATCH".equals(method) ? "application/json-patch+json" : "application/json")
+                .setData(body);
         }
         APIResponse response = page.request().fetch(path, options);
         assertTrue(response.ok(), method + " " + path + " failed: HTTP " + response.status() + " " + response.text());

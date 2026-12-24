@@ -602,7 +602,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         });
     }
 
-    public Optional<RatingTransferBean> createDefaultRating(String siteId, Long rubricId, Long criterionId, int position, Long version) {
+    public Optional<RatingTransferBean> createRating(String siteId, Long rubricId, Long criterionId, int position, Long version, RatingTransferBean bean) {
 
         String currentUserId = sessionManager.getCurrentSessionUserId();
 
@@ -621,9 +621,14 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
                 throw new SecurityException("Criterion does not belong to this rubric");
             }
 
+            if (bean.getPoints() == null || !Double.isFinite(bean.getPoints())) {
+                throw new IllegalArgumentException("Rating points must be a finite number");
+            }
+            sanitizeRatingBean(bean);
             Rating rating = new Rating();
-            rating.setTitle(resourceLoader.getString("default_rating_title"));
-            rating.setPoints(0D);
+            rating.setTitle(bean.getTitle());
+            rating.setDescription(bean.getDescription());
+            rating.setPoints(bean.getPoints());
             rating.setCriterion(criterion);
 
             criterion.getRatings().add(position, rating);
