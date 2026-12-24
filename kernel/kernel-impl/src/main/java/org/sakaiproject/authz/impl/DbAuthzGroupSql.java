@@ -89,8 +89,6 @@ public interface DbAuthzGroupSql
 
 	String getInsertRealmRoleGroup2Sql();
 
-	String getInsertRealmRoleGroup3_1Sql();
-
 	String getInsertRealmRoleGroup3_2Sql();
 
 	String getInsertRealmRoleGroup3Sql();
