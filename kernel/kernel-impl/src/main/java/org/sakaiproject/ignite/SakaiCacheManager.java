@@ -95,12 +95,6 @@ public class SakaiCacheManager implements CacheManager {
         return Collections.unmodifiableMap(localCaches);
     }
 
-    void clearAllLocalCaches() {
-        for (InvalidatingCaffeineCache cache : localCaches.values()) {
-            cache.clear();
-        }
-    }
-
     boolean isDistributed(String cacheName) {
         String modeOverride = getString("cache." + cacheName + ".mode");
         if ("distributed".equalsIgnoreCase(modeOverride)) {

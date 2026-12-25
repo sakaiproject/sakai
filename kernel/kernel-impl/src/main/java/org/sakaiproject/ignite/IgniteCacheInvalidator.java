@@ -44,6 +44,7 @@ public class IgniteCacheInvalidator {
     @Setter
     private Ignite sakaiIgnite;
 
+    static final String REGISTRY = IgniteCacheInvalidator.class.getName() + ".caches";
     private final ConcurrentMap<String, InvalidatingCaffeineCache> registeredCaches = new ConcurrentHashMap<>();
     private IgniteBiPredicate<UUID, Object> messageListener;
     private IgnitePredicate<Event> reconnectListener;
@@ -54,6 +55,8 @@ public class IgniteCacheInvalidator {
             return;
         }
 
+        // Administrative compute jobs look up the registry on the executing node.
+        sakaiIgnite.cluster().nodeLocalMap().put(REGISTRY, registeredCaches);
         UUID localNodeId = sakaiIgnite.cluster().localNode().id();
         messageListener = (UUID nodeId, Object payload) -> {
             if (localNodeId.equals(nodeId)) {
@@ -85,6 +88,7 @@ public class IgniteCacheInvalidator {
             return;
         }
         try {
+            sakaiIgnite.cluster().nodeLocalMap().remove(REGISTRY, registeredCaches);
             if (messageListener != null) {
                 sakaiIgnite.message().stopLocalListen(TOPIC, messageListener);
             }

@@ -23,6 +23,8 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.apache.ignite.IgniteCache;
@@ -107,13 +109,20 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
 
     @EntityCustomAction(viewKey=EntityView.VIEW_LIST)
     public ActionReturn cacheNames(EntityView view) {
-        return new ActionReturn(ignite.cacheNames());
+        requiresAdmin();
+        Set<String> names = new TreeSet<>(ignite.cacheNames());
+        names.addAll(cacheAdminService.getLocalCacheSizes().keySet());
+        return new ActionReturn(names);
     }
 
     @EntityCustomAction
     public ActionReturn cacheMetrics(EntityView view) {
         requiresAdmin();
         String cacheName = view.getEntityReference().getId();
+        Long entries = cacheAdminService.getLocalCacheSizes().get(cacheName);
+        if (entries != null) {
+            return new ActionReturn(Map.of("provider", "Caffeine", "estimatedClusterEntries", entries));
+        }
         if (ignite.cacheNames().contains(cacheName)) {
             return new ActionReturn(ignite.cache(cacheName).metrics());
         } else {
@@ -126,12 +135,16 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
     public ActionReturn clearCache(EntityView view) {
         requiresAdmin();
         String cacheName = view.getEntityReference().getId();
+        boolean local = cacheAdminService.clearLocalCache(cacheName);
         if (ignite.cacheNames().contains(cacheName)) {
             IgniteCache cache = ignite.cache(cacheName);
             long cacheSize = cache.sizeLong(CachePeekMode.ALL);
             cache.clear();
             log.info("Cleared cache [{}:{}] by user {}", cacheName, cacheSize, developerHelperService.getCurrentUserId());
             return new ActionReturn((Object) ("Cleared cache [" + cacheName + ":" + cacheSize + "] at " + LocalDateTime.now()));
+        } else if (local) {
+            log.info("Cleared local cache [{}] across nodes by user {}", cacheName, developerHelperService.getCurrentUserId());
+            return new ActionReturn((Object) ("Cleared cache [" + cacheName + "] at " + LocalDateTime.now()));
         } else {
             return new ActionReturn((Object) ("The cache [" + cacheName + "] does not exist please supply a valid cache name"));
         }

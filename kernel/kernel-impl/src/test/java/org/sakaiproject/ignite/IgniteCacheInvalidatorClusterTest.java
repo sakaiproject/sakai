@@ -129,6 +129,23 @@ public class IgniteCacheInvalidatorClusterTest {
     }
 
     @Test
+    public void administratorCanInspectAndClearCachesOnlyUsedByAPeer() {
+        CacheAdminServiceImpl admin = new CacheAdminServiceImpl();
+        admin.setSakaiIgnite(igniteA);
+        admin.setSakaiCacheManager(managerA);
+        Cache peer = managerB.getCache("peer." + UUID.randomUUID());
+        Cache other = managerB.getCache("other." + UUID.randomUUID());
+        peer.put("key", "value");
+        other.put("key", "other");
+        assertEquals(Long.valueOf(1), admin.getLocalCacheSizes().get(peer.getName()));
+        assertTrue(admin.clearLocalCache(peer.getName()));
+        assertNull(peer.get("key"));
+        assertEquals("other", other.get("key", String.class));
+        admin.clearAllCaches();
+        assertNull(other.get("key"));
+    }
+
+    @Test
     public void perCacheOverrideBroadcastsPuts() throws Exception {
         String cacheName = "cluster.put." + UUID.randomUUID();
         configOverrides.put("cache." + cacheName + ".invalidateOnPut", "true");
