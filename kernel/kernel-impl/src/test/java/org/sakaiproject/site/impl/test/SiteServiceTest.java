@@ -55,6 +55,8 @@ import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserIdInvalidException;
 import org.sakaiproject.user.api.UserPermissionException;
 import org.sakaiproject.util.Xml;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -117,6 +119,57 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		Session session = sessionManager.getCurrentSession();
 		session.setUserEid(eid);
 		session.setUserId(id);
+	}
+
+	@Test
+	public void testUserSitesByIds() throws Exception {
+		workAsAdmin();
+		SiteService service = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String user = UUID.randomUUID().toString();
+		users.commitEdit(users.addUser(user, user));
+		Site alpha = service.addSite(UUID.randomUUID().toString(), "test");
+		Site beta = service.addSite(UUID.randomUUID().toString(), "test");
+		Site hidden = service.addSite(UUID.randomUUID().toString(), "test");
+		Site omitted = service.addSite(UUID.randomUUID().toString(), "test");
+		Site nonMember = service.addSite(UUID.randomUUID().toString(), "test");
+		nonMember.setPublished(true);
+		service.save(nonMember);
+		alpha.setTitle("Alpha");
+		beta.setTitle("Beta");
+		for (Site site : List.of(alpha, beta, hidden, omitted)) {
+			site.addMember(user, "access", true, false);
+			site.setPublished(site != hidden);
+			service.save(site);
+		}
+
+		workAsUser(user, user);
+		try {
+			Assert.assertTrue(service.getUserSitesByIds(List.of()).isEmpty());
+			List<String> all = service.getUserSites().stream().map(Site::getId).toList();
+			Assert.assertTrue(all.contains(omitted.getId()));
+			CacheManager manager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
+			Cache cache = manager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
+			for (Site site : List.of(alpha, beta, hidden, nonMember)) {
+				cache.evict(site.getReference());
+			}
+			List<String> requested = List.of(beta.getId(), nonMember.getId(), hidden.getId(), alpha.getId(), beta.getId(), "missing");
+			List<Site> sites = service.getUserSitesByIds(requested);
+			assertEquals(List.of(alpha.getId(), beta.getId()), sites.stream().map(Site::getId).toList());
+			assertEquals(alpha.getReference(), sites.get(0).getReference());
+			sites.get(0).setTitle("Unsaved");
+			assertEquals("Alpha", service.getUserSitesByIds(requested).get(0).getTitle());
+
+			assertEquals(all, service.getUserSites().stream().map(Site::getId).toList());
+
+			Set<String> many = new TreeSet<>(requested);
+			for (int i = 0; i < 1001; i++) {
+				many.add("missing-" + i);
+			}
+			assertEquals(List.of(alpha.getId(), beta.getId()), service.getUserSitesByIds(many).stream().map(Site::getId).toList());
+		} finally {
+			workAsAdmin();
+		}
 	}
 
 	@Test

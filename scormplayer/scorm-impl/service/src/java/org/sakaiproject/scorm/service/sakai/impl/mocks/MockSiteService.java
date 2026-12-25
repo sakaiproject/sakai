@@ -407,6 +407,12 @@ public class MockSiteService implements SiteService
     }
 
     @Override
+    public List<Site> getUserSitesByIds(Collection<String> siteIds)
+    {
+        return Collections.emptyList();
+    }
+
+    @Override
     public List<Site> getUserSites()
     {
         return Collections.emptyList();

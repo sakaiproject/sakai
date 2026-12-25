@@ -90,20 +90,14 @@ public class SitesController extends AbstractSakaiApiController {
         checkSakaiSession();
 
         List<String> pinnedSites = portalService.getPinnedSites();
+        List<Site> sites = pinned.orElse(false) ? siteService.getUserSitesByIds(pinnedSites) : siteService.getUserSites();
         List<UserNotificationTransferBean> notifications = userMessagingService.getNotifications();
 
         return Map.of(
             "terms", cmService.getAcademicSessions().stream().map(as -> {
                     return Map.<String, Object>of("id", as.getEid(), "name", as.getTitle());
                 }).collect(Collectors.toList()),
-            "sites", siteService.getUserSites().stream().map(s -> {
-
-                    if (pinned.isPresent() && pinned.get().equals(Boolean.TRUE) && !pinnedSites.contains(s.getId())) {
-                        return null;
-                    }
-
-                    return this.getSiteMap(s, notifications, pinnedSites);
-                }).filter(Objects::nonNull).collect(Collectors.toList()));
+            "sites", sites.stream().map(s -> getSiteMap(s, notifications, pinnedSites)).collect(Collectors.toList()));
     }
 
     @GetMapping(value = "/sites/{siteId}", produces = MediaType.APPLICATION_JSON_VALUE)
