@@ -15,6 +15,8 @@
  */
 package org.sakaiproject.ignite;
 
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -179,6 +181,11 @@ public class InvalidatingCaffeineCache implements Cache {
             cache.invalidate(key);
             remoteInvalidations.incrementAndGet();
         }
+    }
+
+    void evictGroupQueries(String realm) {
+        cache.asMap().entrySet().removeIf(entry -> entry.getValue() instanceof Map<?, ?> queries
+                && queries.keySet().stream().anyMatch(key -> key instanceof Set<?> ids && ids.contains(realm)));
     }
 
     void evictAllLocal() {

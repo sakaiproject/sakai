@@ -73,6 +73,14 @@ permissions.
   provide transactional consistency. Set a finite expiry for data with no
   local change notification.
 
+Authorization changes use one synchronous Ignite compute broadcast per realm
+event. Each peer clears affected entries and returns its node ID. A missing
+acknowledgement raises an error, which Sakai logs when dispatching events.
+The database event poll also evicts locally without rebroadcasting. Provider
+changes spanning multiple realms reset all six caches. Nodes discard cached
+authorization data on membership changes in the cluster and client reconnects.
+Acknowledgement covers the current cluster membership, not isolated nodes.
+
 Administrator resets use synchronous Ignite compute jobs. Each node lists or
 clears its own caches, including caches that the requesting node has never used.
 An unavailable registry or failed job raises an error to the caller.
@@ -88,7 +96,7 @@ data on one version. Stop all nodes and discard cached state before switching.
 | --- | --- |
 | Site, tools, pages, groups, user sites and accessible IDs | Site writes evict before warming. Membership changes include users dropped from the persisted access lists. Index lookups resolve against the current site. |
 | Flat storage properties, user snapshots, ID and EID mappings, locale, timezone and message bundles | Storage writes, account changes, preference changes and bundle resets evict affected keys. Renames include the old EID. |
-| Security decisions, content permissions, superuser status, realm grants, locks and user group queries | These stay distributed in Ignite so a missed L1 message cannot preserve a revoked grant. Realm and security events evict decisions and grants. Removal paths also evict departed users. Maintain roles are queried directly. |
+| Security decisions, content permissions, superuser status, realm grants, locks and user group queries | Local Caffeine entries use acknowledged invalidation and database event replay. Group queries include cached misses and departed users. Maintain roles are queried directly. |
 | Commons posts, Conversations posts and sorted statistics | Content and statistics changes evict affected views. Reader-specific post eviction requires the per-reader Conversations cache in #15651. |
 | Roster memberships and enrollments, Forums membership items | Evict by site or area. A roster site entry includes all role and group filters. Forums reads current functions and group membership. |
 | Lessons prerequisites, groups, CSS, Samigo links, published assessments and Gradebook group settings | Recheck prerequisites on access. Tool changes evict related resource, assessment or settings entries. |

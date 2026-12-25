@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.apache.ignite.Ignite;
@@ -37,6 +38,7 @@ import org.springframework.cache.Cache;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -72,10 +74,6 @@ public class IgniteCacheInvalidatorClusterTest {
         workDirB = Files.createTempDirectory("ignite-l1-nodeB");
 
         igniteA = Ignition.start(nodeConfig("l1-cluster-a-" + UUID.randomUUID(), sharedIpFinder, workDirA));
-        igniteB = Ignition.start(nodeConfig("l1-cluster-b-" + UUID.randomUUID(), sharedIpFinder, workDirB));
-
-        assertEquals("Expected two-node Ignite cluster", 2, igniteA.cluster().nodes().size());
-
         configOverrides = new HashMap<>();
         ServerConfigurationService config = mockConfig(configOverrides);
 
@@ -83,13 +81,22 @@ public class IgniteCacheInvalidatorClusterTest {
         invalidatorA.setSakaiIgnite(igniteA);
         invalidatorA.init();
 
-        invalidatorB = new IgniteCacheInvalidator();
-        invalidatorB.setSakaiIgnite(igniteB);
-        invalidatorB.init();
-
         managerA = new SakaiCacheManager();
         managerA.setCacheInvalidator(invalidatorA);
         managerA.setServerConfigurationService(config);
+
+        Cache permissions = managerA.getCache(AuthorizationInvalidation.PERMISSIONS);
+        permissions.put("before-join", true);
+
+        igniteB = Ignition.start(nodeConfig("l1-cluster-b-" + UUID.randomUUID(), sharedIpFinder, workDirB));
+
+        assertEquals("Expected two-node Ignite cluster", 2, igniteA.cluster().nodes().size());
+
+        awaitNull(permissions, "before-join");
+
+        invalidatorB = new IgniteCacheInvalidator();
+        invalidatorB.setSakaiIgnite(igniteB);
+        invalidatorB.init();
 
         managerB = new SakaiCacheManager();
         managerB.setCacheInvalidator(invalidatorB);
@@ -126,6 +133,59 @@ public class IgniteCacheInvalidatorClusterTest {
         awaitNull(cacheB, "k1");
         assertEquals("v2", cacheB.get("k2", String.class));
         assertTrue(((InvalidatingCaffeineCache) cacheB).getRemoteInvalidations() >= 1L);
+    }
+
+    @Test
+    public void realmChangeWaitsForThePeerAndReplayStaysLocal() {
+        String realm = "/site/!admin";
+        for (String name : AuthorizationInvalidation.NAMES) {
+            Cache peer = managerB.getCache(name);
+            if (name.equals(AuthorizationInvalidation.GROUPS)) {
+                peer.put("removed", Map.of(Set.of(realm), Set.of(realm)));
+                peer.put("denied", Map.of(Set.of(realm), Set.of()));
+                peer.put("other", Map.of(Set.of("/site/other"), Set.of()));
+            } else {
+                peer.put(realm, true);
+            }
+        }
+        Cache grants = managerB.getCache(AuthorizationInvalidation.GRANTS);
+        grants.put("/site/other", true);
+        managerA.broadcastAuthorizationChange(realm);
+        // No polling here. A successful return includes acknowledgement from node B.
+        for (String name : AuthorizationInvalidation.NAMES) {
+            assertNull(name, managerB.getCache(name).get(realm));
+        }
+        Cache groups = managerB.getCache(AuthorizationInvalidation.GROUPS);
+        assertNull(groups.get("removed"));
+        assertNull(groups.get("denied"));
+        assertNotNull(groups.get("other"));
+        assertNotNull(grants.get("/site/other"));
+
+        Cache local = managerA.getCache(AuthorizationInvalidation.GRANTS);
+        local.put(realm, true);
+        grants.put(realm, true);
+        managerB.invalidateAuthorizationLocally(realm);
+        assertNull(grants.get(realm));
+        assertNotNull(local.get(realm));
+    }
+
+    @Test
+    public void missingPeerRegistryCannotAcknowledgeRevocation() {
+        Cache local = managerA.getCache(AuthorizationInvalidation.SUPER);
+        Cache peer = managerB.getCache(AuthorizationInvalidation.SUPER);
+        peer.put("super@user", true);
+        invalidatorB.destroy();
+        try {
+            assertThrows(org.apache.ignite.IgniteException.class, () -> local.evict("super@user"));
+            assertNotNull(peer.get("super@user"));
+        } finally {
+            invalidatorB.init();
+        }
+        managerB.invalidateAuthorizationLocally("/site/!admin");
+        assertNull(peer.get("super@user"));
+        peer.put("super@user", true);
+        local.evict("super@user");
+        assertNull(peer.get("super@user"));
     }
 
     @Test

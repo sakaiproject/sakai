@@ -95,6 +95,20 @@ public class SakaiCacheManager implements CacheManager {
         return Collections.unmodifiableMap(localCaches);
     }
 
+    /** Database replay must never rebroadcast the change. */
+    public void invalidateAuthorizationLocally(String realm) {
+        new AuthorizationInvalidation(realm).apply(localCaches);
+    }
+
+    public void broadcastAuthorizationChange(String realm) {
+        for (String name : AuthorizationInvalidation.NAMES) {
+            if (isDistributed(name)) {
+                igniteCacheManager.getCache(name).clear();
+            }
+        }
+        cacheInvalidator.acknowledge(new AuthorizationInvalidation(realm));
+    }
+
     boolean isDistributed(String cacheName) {
         String modeOverride = getString("cache." + cacheName + ".mode");
         if ("distributed".equalsIgnoreCase(modeOverride)) {

@@ -65,12 +65,6 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
                 authCache.getNativeCache() instanceof IgniteCache<?, ?>);
 
         for (String name : new String[] {
-                "org.sakaiproject.authz.api.SecurityService.cache",
-                "org.sakaiproject.authz.api.SecurityService.contentCache",
-                "org.sakaiproject.authz.api.SecurityService.superCache",
-                "org.sakaiproject.authz.impl.DbAuthzGroupService.realmRoleGroupCache",
-                "org.sakaiproject.authz.impl.DbAuthzGroupService.realmLocksCache",
-                "org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache",
                 "org.sakaiproject.event.api.ActivityService.userActivityCache",
                 "org.sakaiproject.sitestats.impl.view.SiteStatsReportPreviewServiceImpl",
                 "org.sakaiproject.delegatedaccess.logic.ProjectLogic.restrictedAuthToolsCache",
@@ -79,6 +73,16 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
                 "org.sakaiproject.microsoft.impl.MicrosoftAuthorizationServiceImpl_cache",
                 "org.sakaiproject.microsoft.impl.MicrosoftCommonServiceImpl_cache" }) {
             assertTrue(name, cacheManager.getCache(name).getNativeCache() instanceof IgniteCache<?, ?>);
+        }
+
+        for (String name : new String[] {
+                "org.sakaiproject.authz.api.SecurityService.cache",
+                "org.sakaiproject.authz.api.SecurityService.contentCache",
+                "org.sakaiproject.authz.api.SecurityService.superCache",
+                "org.sakaiproject.authz.impl.DbAuthzGroupService.realmRoleGroupCache",
+                "org.sakaiproject.authz.impl.DbAuthzGroupService.realmLocksCache",
+                "org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache" }) {
+            assertTrue(name, cacheManager.getCache(name) instanceof InvalidatingCaffeineCache);
         }
 
         Cache siteCache = cacheManager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");

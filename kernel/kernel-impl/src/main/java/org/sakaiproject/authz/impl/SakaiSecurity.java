@@ -33,6 +33,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
+import org.sakaiproject.ignite.SakaiCacheManager;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroupService;
 import org.sakaiproject.authz.api.FunctionManager;
@@ -773,7 +774,10 @@ public class SakaiSecurity implements SecurityService, Observer {
         String realmRef = org.sakaiproject.authz.api.AuthzGroupService.REFERENCE_ROOT + Entity.SEPARATOR + azGroupId;
         eventTrackingService.post(eventTrackingService.newEvent(EVENT_ROLESWAP_CLEAR, realmRef, true));
 
-        cacheRealmPermsChanged(realmRef, null, null);
+        // The realm event already invalidated the decisions in one cluster operation.
+        if (!(cacheManager instanceof SakaiCacheManager)) {
+            cacheRealmPermsChanged(realmRef, null, null);
+        }
     }
 
     @Override

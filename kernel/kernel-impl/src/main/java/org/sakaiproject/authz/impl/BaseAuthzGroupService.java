@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.Vector;
 
+import org.sakaiproject.ignite.SakaiCacheManager;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
 import org.sakaiproject.authz.api.AuthzGroupAdvisor;
@@ -611,7 +612,7 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		String event = ((BaseAuthzGroup) azGroup).getEvent();
 		if (event == null) event = SECURE_UPDATE_AUTHZ_GROUP;
         // KNL-1230 handle changes to authzgroups by processing caching changes
-        if (SECURE_UPDATE_AUTHZ_GROUP.equals(event)) {
+        if (!(cacheManager instanceof SakaiCacheManager) && SECURE_UPDATE_AUTHZ_GROUP.equals(event)) {
             // we only care about update events here
             try {
                 HashSet<String> roles = null;
@@ -872,11 +873,9 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 			}
 		}
 		m_storage.remove(azGroup);
-        try {
-            ((SakaiSecurity) securityService).notifyRealmRemoved(azGroup.getId());
-        } catch (Exception e) {
-            log.warn("Failure while trying to notify SS about realm removal for AZG(" + azGroup.getId() + "): " + e, e);
-        } // End KNL-1230
+		if (!(cacheManager instanceof SakaiCacheManager) && securityService instanceof SakaiSecurity security) {
+			security.notifyRealmRemoved(azGroup.getId());
+		}
 
 		// track it
 		eventTrackingService.post(eventTrackingService.newEvent(SECURE_REMOVE_AUTHZ_GROUP, azGroup.getReference(), true));

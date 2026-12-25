@@ -42,13 +42,6 @@
         <property name="distributedCacheNames">
             <set>
                 <value>org.sakaiproject.user.api.AuthenticationManager</value>
-                <!-- Authorization must not depend on delivery of a local cache eviction. -->
-                <value>org.sakaiproject.authz.api.SecurityService.cache</value>
-                <value>org.sakaiproject.authz.api.SecurityService.contentCache</value>
-                <value>org.sakaiproject.authz.api.SecurityService.superCache</value>
-                <value>org.sakaiproject.authz.impl.DbAuthzGroupService.realmRoleGroupCache</value>
-                <value>org.sakaiproject.authz.impl.DbAuthzGroupService.realmLocksCache</value>
-                <value>org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache</value>
                 <value>org.sakaiproject.lti.impl.SakaiAccessTokenServiceImpl_cache</value>
                 <value>org.sakaiproject.lti13.ClientAssertionReplay_cache</value>
                 <value>org.sakaiproject.lti.util.SakaiKeySetUtil_cache</value>

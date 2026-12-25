@@ -44,6 +44,7 @@ import java.util.Vector;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.lang3.StringUtils;
+import org.sakaiproject.ignite.SakaiCacheManager;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
 import org.sakaiproject.authz.api.GroupFullException;
@@ -238,6 +239,9 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 		{
 			// Clear realm caches before the role-group watcher reads membership.
 			eventTrackingService.addPriorityObserver(this);
+			if (cacheManager instanceof SakaiCacheManager) {
+				eventTrackingService.addLocalObserver(broadcastRealmChange);
+			}
 
 			// if we are auto-creating our schema, check and create
 			if (m_autoDdl)
@@ -302,6 +306,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 	{
 		// done with event watching
 		eventTrackingService.deleteObserver(this);
+		eventTrackingService.deleteObserver(broadcastRealmChange);
 
 		log.info(this +".destroy()");
 	}
@@ -597,41 +602,61 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 		return null;
 	}
 	
-	public void update(Observable arg0, Object arg) {
-        if (arg == null || !(arg instanceof Event))
-			return;
-		Event event = (Event) arg;
+	private static final String PROVIDER_GRANTS_CHANGED = "authz.provider.grants.changed";
 
-		// check the event function against the functions we have notifications watching for
+	// Priority observers run for both local changes and database replay. Only
+	// the originating server sends a compute job to the rest of the cluster.
+	private final Observer broadcastRealmChange = (source, arg) -> handleRealmChange(arg, true);
+
+	@Override
+	public void update(Observable source, Object arg) {
+		handleRealmChange(arg, false);
+	}
+
+	private void handleRealmChange(Object arg, boolean broadcast) {
+		if (!(arg instanceof Event event)) {
+			return;
+		}
 		String function = event.getEvent();
+		String realm;
 		if (SECURE_UPDATE_AUTHZ_GROUP.equals(function)
 				|| SECURE_UPDATE_OWN_AUTHZ_GROUP.equals(function)
 				|| SECURE_REMOVE_AUTHZ_GROUP.equals(function)
 				|| SECURE_JOIN_AUTHZ_GROUP.equals(function)
 				|| SECURE_UNJOIN_AUTHZ_GROUP.equals(function)
 				|| SECURE_ADD_AUTHZ_GROUP.equals(function)) {
-			// Get the resource ID
-			String realmId = extractEntityId(event.getResource());
-
-			if (realmId != null) {
-				if (log.isDebugEnabled()) {
-					log.debug("clear authzUserGroupIdsCache/realmRoleGRCache/realmLocksCache for {}", realmId);
-				}
-
-				for (String user : getAuthzUsersInGroups(new HashSet<String>(Arrays.asList(realmId)))) {
-					authzUserGroupIdsCache.evict(user);
-				}
-
-				m_realmRoleGRCache.evict(realmId);
-				realmLocksCache.evict(realmId);
+			realm = extractEntityId(event.getResource());
+			if (realm == null) {
+				log.warn("Unable to identify changed realm for {}", event.getResource());
+				return;
+			}
+		} else if (PROVIDER_GRANTS_CHANGED.equals(function)) {
+			realm = null; // A provider refresh can span many realms.
+		} else {
+			return;
+		}
+		if (cacheManager instanceof SakaiCacheManager manager) {
+			if (broadcast) {
+				manager.broadcastAuthorizationChange(realm);
 			} else {
-				// This should never happen as the events we generate should always have
-				// a /realm/ prefix on the resource.
-				log.warn("DBAuthzGroupService update(): failed to extract realm ID from "+ event.getResource());
+				manager.invalidateAuthorizationLocally(realm);
+			}
+		} else {
+			// A removed user cannot be enumerated from the post-save membership.
+			authzUserGroupIdsCache.clear();
+			if (securityService instanceof SakaiSecurity security) {
+				security.invalidateMembershipPermissions(realm);
+			}
+			if (realm == null) {
+				m_realmRoleGRCache.clear();
+				realmLocksCache.clear();
+			} else {
+				m_realmRoleGRCache.evict(realm);
+				realmLocksCache.evict(realm);
 			}
 		}
 	}
-	
+
 	/**
 	 * based on value from RealmRoleGroupCache
 	 * transform a Map<String, MemberWithRoleId> object into a Map<String, Member> object
@@ -1309,8 +1334,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 					addNewUserTx(azGroup, userId, role, maxSize);
 				}
 			}, "azg:" + azGroup.getId());
-			authzUserGroupIdsCache.evict(userId);
-			invalidateMembershipPermissions(azGroup.getId());
 
 		}
 
@@ -1410,12 +1433,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			super.commitResource(edit, fields(edit.getId(), ((BaseAuthzGroup) edit), true), null);
 		}
 
-		private void invalidateMembershipPermissions(String realmId) {
-			if (securityService instanceof SakaiSecurity security) {
-				security.invalidateMembershipPermissions(realmId);
-			}
-		}
-
 		/**
 		 * @inheritDoc
 		 */
@@ -1432,8 +1449,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 					removeUserTx(azGroup, userId);
 				}
 			}, "azg:" + azGroup.getId());
-			authzUserGroupIdsCache.evict(userId);
-			invalidateMembershipPermissions(azGroup.getId());
 		}
 
 		/**
@@ -1480,12 +1495,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 
 			// run our save code in a transaction that will restart on deadlock
 			// if deadlock retry fails, or any other error occurs, a runtime error will be thrown
-			Set<String> revokedUsers = new HashSet<>();
-			m_sql.transact(() -> saveTx(edit, revokedUsers), "azg:" + edit.getId());
-			if (!revokedUsers.isEmpty()) {
-				revokedUsers.forEach(authzUserGroupIdsCache::evict);
-				invalidateMembershipPermissions(edit.getId());
-			}
+			m_sql.transact(() -> saveTx(edit), "azg:" + edit.getId());
 
 			// update with the provider
 			refreshAuthzGroup((BaseAuthzGroup) edit);
@@ -1497,13 +1507,13 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 		 * @param edit
 		 *        The azg to save.
 		 */
-		protected void saveTx(AuthzGroup edit, Set<String> revokedUsers)
+		protected void saveTx(AuthzGroup edit)
 		{
 			// update SAKAI_REALM_RL_FN: read, diff with the edit, add and delete
 			save_REALM_RL_FN(edit);
 
 			// update SAKAI_REALM_RL_GR
-			save_REALM_RL_GR(edit, revokedUsers);
+			save_REALM_RL_GR(edit);
 
 			// update SAKAI_REALM_PROVIDER
 			save_REALM_PROVIDER(edit);
@@ -1604,7 +1614,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
             ((BaseAuthzGroup) azg).m_lastChangedRlFn = lastChanged;
 		}
 
-		protected void save_REALM_RL_GR(AuthzGroup azg, Set<String> revokedUsers)
+		protected void save_REALM_RL_GR(AuthzGroup azg)
 		{
 			// add what we have in the azg, unless we see it in the db
 			final Set<UserAndRole> toAdd = new HashSet<UserAndRole>();
@@ -1667,7 +1677,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 				fields[3] = uar.active ? "1" : "0";
 				fields[4] = uar.provided ? "1" : "0";
 				m_sql.dbWrite(sql, fields);
-				revokedUsers.add(uar.userId);
 			}
 
 			// add what we need to
@@ -1900,7 +1909,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 
 		public void remove(final AuthzGroup edit)
 		{
-			Set<String> users = edit.getUsers();
 			// in a transaction
 			m_sql.transact(new Runnable()
 			{
@@ -1909,7 +1917,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 					removeTx(edit);
 				}
 			}, "azgRemove:" + edit.getId());
-			users.forEach(authzUserGroupIdsCache::evict);
 		}
 
 		/**
@@ -2636,9 +2643,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 
 					m_sql.dbWrite(sql, fields);
 				}
-				authzUserGroupIdsCache.evict(userId);
-				// Provider changes can span multiple realms.
-				invalidateMembershipPermissions(null);
+				eventTrackingService.post(eventTrackingService.newEvent(PROVIDER_GRANTS_CHANGED, REFERENCE_ROOT, true));
 			}
 		}
 
@@ -2925,7 +2930,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 				for (String userId : toDelete)
 				{
 					m_sql.dbWrite(deleteSql, new Object[] {realmId, userId});
-					authzUserGroupIdsCache.evict(userId);
 				}
 
 				String insertSql = dbAuthzGroupSql.getInsertRealmRoleGroup3Sql();
@@ -2948,7 +2952,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 						m_sql.dbWrite(insertSql, new Object[] {insertRealm, grant.userId, insertRole, active, provided});
 					}
 				}
-				invalidateMembershipPermissions(realm.getId());
 				if (log.isDebugEnabled()) {
 					log.debug("Realm {} refresh attempted {} deletes, {} inserts, and {} updates; previously provided {}, previously non-provider {}",
 							realmId, toDelete.size(), grantsToWrite.size() - updateAttempts, updateAttempts, existing.size(), nonProvider.size());
