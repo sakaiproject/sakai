@@ -18,6 +18,7 @@ package org.sakaiproject.ignite;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -48,10 +49,12 @@ public class SakaiCacheManager implements CacheManager {
 
     static final String PROP_DEFAULT_MAX_SIZE = "cache.l1.default.maxSize";
     static final String PROP_DEFAULT_TTL_SECONDS = "cache.l1.default.ttlSeconds";
+    static final String PROP_DEFAULT_TTI_SECONDS = "cache.l1.default.ttiSeconds";
     static final String PROP_INVALIDATE_ON_PUT = "cache.l1.invalidateOnPut";
 
     static final long DEFAULT_MAX_SIZE = 10_000L;
     static final long DEFAULT_TTL_SECONDS = 7_200L;
+    static final long DEFAULT_TTI_SECONDS = 0L;
 
     @Setter
     private CacheManager igniteCacheManager;
@@ -99,7 +102,7 @@ public class SakaiCacheManager implements CacheManager {
     }
 
     boolean isDistributed(String cacheName) {
-        String modeOverride = getString("cache." + cacheName + ".mode", null);
+        String modeOverride = getString("cache." + cacheName + ".mode");
         if ("distributed".equalsIgnoreCase(modeOverride)) {
             return true;
         }
@@ -110,10 +113,26 @@ public class SakaiCacheManager implements CacheManager {
     }
 
     private InvalidatingCaffeineCache createLocalCache(String cacheName) {
+        Map<String, String> legacyParams = parseLegacyMemoryConfig(cacheName);
+        boolean legacyEternal = Boolean.parseBoolean(legacyParams.get("eternal"));
+
         long defaultMaxSize = Math.max(1L, getLong(PROP_DEFAULT_MAX_SIZE, DEFAULT_MAX_SIZE));
-        long maxSize = Math.max(1L, getLong("cache." + cacheName + ".maxSize", defaultMaxSize));
+        long legacyMaxSize = parsePositiveOrDefault(
+                legacyParams.get("maxElementsInMemory"), "memory." + cacheName + " (maxElementsInMemory)", defaultMaxSize);
+        long maxSize = Math.max(1L, getLong("cache." + cacheName + ".maxSize", legacyMaxSize));
+
         long defaultTtlSeconds = getLong(PROP_DEFAULT_TTL_SECONDS, DEFAULT_TTL_SECONDS);
-        long ttlSeconds = getLong("cache." + cacheName + ".ttlSeconds", defaultTtlSeconds);
+        long legacyTtlSeconds = legacyEternal
+                ? 0L
+                : parseLongOrDefault(legacyParams.get("timeToLiveSeconds"), "memory." + cacheName + " (timeToLiveSeconds)", defaultTtlSeconds);
+        long ttlSeconds = getLong("cache." + cacheName + ".ttlSeconds", legacyTtlSeconds);
+
+        long defaultTtiSeconds = getLong(PROP_DEFAULT_TTI_SECONDS, DEFAULT_TTI_SECONDS);
+        long legacyTtiSeconds = legacyEternal
+                ? 0L
+                : parseLongOrDefault(legacyParams.get("timeToIdleSeconds"), "memory." + cacheName + " (timeToIdleSeconds)", defaultTtiSeconds);
+        long ttiSeconds = getLong("cache." + cacheName + ".ttiSeconds", legacyTtiSeconds);
+
         boolean defaultInvalidateOnPut = getBoolean(PROP_INVALIDATE_ON_PUT, true);
         boolean invalidateOnPut = getBoolean("cache." + cacheName + ".invalidateOnPut", defaultInvalidateOnPut);
 
@@ -123,15 +142,62 @@ public class SakaiCacheManager implements CacheManager {
         if (ttlSeconds > 0L) {
             builder.expireAfterWrite(Duration.ofSeconds(ttlSeconds));
         }
+        if (ttiSeconds > 0L) {
+            builder.expireAfterAccess(Duration.ofSeconds(ttiSeconds));
+        }
 
         InvalidatingCaffeineCache cache = new InvalidatingCaffeineCache(
                 cacheName, builder.build(), cacheInvalidator, invalidateOnPut);
         if (cacheInvalidator != null) {
             cacheInvalidator.register(cacheName, cache);
         }
-        log.debug("Created local Caffeine L1 cache {} (maxSize={}, ttlSeconds={}, invalidateOnPut={})",
-                cacheName, maxSize, ttlSeconds, invalidateOnPut);
+        log.debug("Created local Caffeine L1 cache {} (maxSize={}, ttlSeconds={}, ttiSeconds={}, invalidateOnPut={})",
+                cacheName, maxSize, ttlSeconds, ttiSeconds, invalidateOnPut);
         return cache;
+    }
+
+    /**
+     * Parse legacy Ehcache-style {@code memory.<cacheName>=key=value,...} property entries
+     * (supporting {@code maxElementsInMemory}, {@code timeToLiveSeconds},
+     * {@code timeToIdleSeconds}, and {@code eternal}).
+     */
+    private Map<String, String> parseLegacyMemoryConfig(String cacheName) {
+        String raw = getString("memory." + cacheName);
+        if (StringUtils.isBlank(raw)) {
+            return Collections.emptyMap();
+        }
+        Map<String, String> params = new HashMap<>();
+        String[] entries = raw.split(",");
+        for (String entry : entries) {
+            String trimmed = entry.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int eq = trimmed.indexOf('=');
+            if (eq <= 0 || eq == trimmed.length() - 1) {
+                log.warn("Ignoring malformed legacy cache setting '{}' in memory.{}", trimmed, cacheName);
+                continue;
+            }
+            params.put(trimmed.substring(0, eq).trim(), trimmed.substring(eq + 1).trim());
+        }
+        return params;
+    }
+
+    private long parsePositiveOrDefault(String raw, String key, long defaultValue) {
+        long parsed = parseLongOrDefault(raw, key, defaultValue);
+        return parsed > 0L ? parsed : defaultValue;
+    }
+
+    private long parseLongOrDefault(String raw, String key, long defaultValue) {
+        if (StringUtils.isBlank(raw)) {
+            return defaultValue;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            log.warn("Invalid long value '{}' for property {}; using default {}", raw, key, defaultValue);
+            return defaultValue;
+        }
     }
 
     private boolean getBoolean(String key, boolean defaultValue) {
@@ -156,9 +222,9 @@ public class SakaiCacheManager implements CacheManager {
         }
     }
 
-    private String getString(String key, String defaultValue) {
+    private String getString(String key) {
         return serverConfigurationService != null
-                ? serverConfigurationService.getString(key, defaultValue)
-                : defaultValue;
+                ? serverConfigurationService.getString(key)
+                : null;
     }
 }

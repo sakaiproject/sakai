@@ -15,15 +15,20 @@
  */
 package org.sakaiproject.ignite;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import org.apache.ignite.IgniteCache;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.ignite.api.CacheAdminService;
 import org.sakaiproject.test.SakaiKernelTestBase;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+
+import com.github.benmanes.caffeine.cache.Policy;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -31,6 +36,10 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Integration tests verifying the Spring-wired {@link SakaiCacheManager} routing,
@@ -119,5 +128,54 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
 
         adminService.clearAllCaches();
         assertNull(cache.get("k"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void honorsLegacyMemoryCacheConfigAndAllowsNewPropertyOverrides() {
+        Map<String, String> props = new HashMap<>();
+        String legacyName = "org.sakaiproject.test.legacy." + UUID.randomUUID();
+        props.put("memory." + legacyName,
+                "timeToLiveSeconds=3600,timeToIdleSeconds=900,maxElementsInMemory=20000");
+
+        String eternalName = "org.sakaiproject.test.eternal." + UUID.randomUUID();
+        props.put("memory." + eternalName, "eternal=true,maxElementsInMemory=1234");
+
+        String overriddenName = "org.sakaiproject.test.override." + UUID.randomUUID();
+        props.put("memory." + overriddenName, "timeToLiveSeconds=300,maxElementsInMemory=500");
+        props.put("cache." + overriddenName + ".maxSize", "2500");
+        props.put("cache." + overriddenName + ".ttlSeconds", "600");
+
+        ServerConfigurationService config = mock(ServerConfigurationService.class);
+        when(config.getBoolean(anyString(), anyBoolean())).thenAnswer(inv -> {
+            String val = props.get(inv.getArgument(0));
+            return val != null ? Boolean.parseBoolean(val) : inv.getArgument(1);
+        });
+        when(config.getString(anyString())).thenAnswer(inv -> props.get(inv.getArgument(0)));
+        when(config.getString(anyString(), anyString())).thenAnswer(inv ->
+                props.getOrDefault(inv.getArgument(0), inv.getArgument(1)));
+
+        SakaiCacheManager manager = new SakaiCacheManager();
+        manager.setServerConfigurationService(config);
+
+        com.github.benmanes.caffeine.cache.Cache<Object, Object> legacyNative =
+                (com.github.benmanes.caffeine.cache.Cache<Object, Object>) manager.getCache(legacyName).getNativeCache();
+        Policy<Object, Object> legacyPolicy = legacyNative.policy();
+        assertEquals(20_000L, legacyPolicy.eviction().get().getMaximum());
+        assertEquals(3_600L, legacyPolicy.expireAfterWrite().get().getExpiresAfter().getSeconds());
+        assertEquals(900L, legacyPolicy.expireAfterAccess().get().getExpiresAfter().getSeconds());
+
+        com.github.benmanes.caffeine.cache.Cache<Object, Object> eternalNative =
+                (com.github.benmanes.caffeine.cache.Cache<Object, Object>) manager.getCache(eternalName).getNativeCache();
+        Policy<Object, Object> eternalPolicy = eternalNative.policy();
+        assertEquals(1_234L, eternalPolicy.eviction().get().getMaximum());
+        assertFalse(eternalPolicy.expireAfterWrite().isPresent());
+        assertFalse(eternalPolicy.expireAfterAccess().isPresent());
+
+        com.github.benmanes.caffeine.cache.Cache<Object, Object> overriddenNative =
+                (com.github.benmanes.caffeine.cache.Cache<Object, Object>) manager.getCache(overriddenName).getNativeCache();
+        Policy<Object, Object> overriddenPolicy = overriddenNative.policy();
+        assertEquals(2_500L, overriddenPolicy.eviction().get().getMaximum());
+        assertEquals(600L, overriddenPolicy.expireAfterWrite().get().getExpiresAfter().getSeconds());
     }
 }
