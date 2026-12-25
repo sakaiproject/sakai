@@ -1855,7 +1855,12 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 		user.m_lastModifiedUserId = snapshot.lastModifiedUserId;
 		user.m_createdInstant = snapshot.createdInstant;
 		user.m_lastModifiedInstant = snapshot.lastModifiedInstant;
-		user.m_properties = snapshot.properties;
+		// Reuse the user's own properties so edits cannot change the cached snapshot.
+		((BaseResourcePropertiesEdit) user.m_properties).setLazy(false);
+		if (!snapshot.properties.isEmpty())
+		{
+			user.m_properties.addAll(snapshot.properties);
+		}
 		return user;
 	}
 
@@ -1895,7 +1900,8 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 			this.lastModifiedUserId = lastModifiedUserId;
 			this.createdInstant = createdInstant;
 			this.lastModifiedInstant = lastModifiedInstant;
-			this.properties = properties;
+			this.properties = new BaseResourcePropertiesEdit();
+			this.properties.addAll(properties);
 		}
 	}
 
