@@ -46,7 +46,6 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class SakaiCacheManager implements CacheManager {
 
-    static final String PROP_L1_ENABLED = "cache.l1.enabled";
     static final String PROP_DEFAULT_MAX_SIZE = "cache.l1.default.maxSize";
     static final String PROP_DEFAULT_TTL_SECONDS = "cache.l1.default.ttlSeconds";
     static final String PROP_INVALIDATE_ON_PUT = "cache.l1.invalidateOnPut";
@@ -100,9 +99,6 @@ public class SakaiCacheManager implements CacheManager {
     }
 
     boolean isDistributed(String cacheName) {
-        if (!getBoolean(PROP_L1_ENABLED, true)) {
-            return true;
-        }
         String modeOverride = getString("cache." + cacheName + ".mode", null);
         if ("distributed".equalsIgnoreCase(modeOverride)) {
             return true;
