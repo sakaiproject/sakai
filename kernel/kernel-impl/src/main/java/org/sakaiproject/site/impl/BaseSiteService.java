@@ -168,6 +168,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 
 	/** Cache for sites accessible to a given user. */
 	protected Cache m_userSiteCache = null;
+	private Cache accessibleSiteIdsCache;
 
 	/** A set of observers watching site removals **/
 	protected Set<SiteRemovalAdvisor> siteRemovalAdvisors;
@@ -474,6 +475,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			if (serverConfigurationService.getBoolean(PROP_CACHE_USER_SITES, true))
 			{
 				m_userSiteCache = cacheManager.getCache(USER_SITE_CACHE);
+				accessibleSiteIdsCache = cacheManager.getCache(USER_SITE_CACHE + ".accessibleIds");
 				// Local-only is sufficient for update()'s cache-clearing branches, since
 				// m_userSiteCache (and m_siteCache) are Ignite-shared - the synchronous local
 				// notification on whichever node handles the mutation already evicts the shared
@@ -958,11 +960,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			throw new IdUnusedException(site.getId());
 		}
 		
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
+		clearUserCacheForSite(site);
 		cacheSite(site);
 
 		try
@@ -995,11 +993,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			throw new IdUnusedException(site.getId());
 		}
 		
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
+		clearUserCacheForSite(site);
 		cacheSite(site);
 
 		try
@@ -1054,11 +1048,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		// complete the edit
 		m_storage.save(site);
 		
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
+		clearUserCacheForSite(site);
 		cacheSite(site);
 
 		// save any modified azgs
@@ -1527,11 +1517,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			advisor.removed(site);
 		}
 
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
+		clearUserCacheForSite(site);
 		
 		// complete the edit
 		m_storage.remove(site);
@@ -2101,6 +2087,28 @@ public abstract class BaseSiteService implements SiteService, Observer
 		return m_storage.getSiteTypes();
 	}
 
+	@Override
+	@SuppressWarnings("unchecked")
+	public List<String> getAccessibleSiteIds(String userId)
+	{
+		String id = StringUtils.isBlank(userId) ? sessionManager.getCurrentSessionUserId() : userId;
+		if (accessibleSiteIdsCache != null && id != null)
+		{
+			List<String> cached = accessibleSiteIdsCache.get(id, List.class);
+			if (cached != null)
+			{
+				return Collections.unmodifiableList(cached);
+			}
+		}
+
+		List<String> ids = new ArrayList<>(getSiteIds(SelectionType.ACCESS, null, null, null, null, SortType.TITLE_ASC, null, id));
+		if (accessibleSiteIdsCache != null && id != null)
+		{
+			accessibleSiteIdsCache.put(id, ids);
+		}
+		return Collections.unmodifiableList(ids);
+	}
+
 	/**
 	 * Convenience method to run the getSites() call common to all getUserSites* methods.
 	 * @param requireDescription when true, full descriptions will be included; when false, full descriptions may be omitted.
@@ -2240,10 +2248,14 @@ public abstract class BaseSiteService implements SiteService, Observer
 		{
 			m_userSiteCache.evict(userId);
 		}
+		if (accessibleSiteIdsCache != null && userId != null)
+		{
+			accessibleSiteIdsCache.evict(userId);
+		}
 	}
 
 	/**
-	 * Clear the user-site cache for all the members of this site.
+	 * Clear site lists for all members even when the site itself is no longer cached.
 	 *
 	 * This is provided to force retrieval of the user-site list for all members of an updated site.
 	 *
@@ -2255,7 +2267,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 	 */
 	protected void clearUserCacheForSite(Site site)
 	{
-		if (m_userSiteCache != null && site != null)
+		if ((m_userSiteCache != null || accessibleSiteIdsCache != null) && site != null)
 		{
 			for (Member member : site.getMembers())
 			{

@@ -305,6 +305,12 @@ public class MockSiteService implements SiteService
     }
 
     @Override
+    public List<String> getAccessibleSiteIds(String userId)
+    {
+        return Collections.emptyList();
+    }
+
+    @Override
     public List<String> getSiteIds( SelectionType type, Object ofType, String criteria, Map<String, String> propertyCriteria, SortType sort, PagingPosition page )
     {
         return Collections.emptyList();

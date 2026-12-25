@@ -15,7 +15,8 @@
  */
 package org.sakaiproject.profile2.impl;
 
-import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,7 +41,6 @@ import org.sakaiproject.profile2.api.MimeTypeByteArray;
 import org.sakaiproject.profile2.api.SakaiProxy;
 import org.sakaiproject.profile2.api.ProfileConstants;
 import org.sakaiproject.profile2.util.ProfileUtils;
-import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.user.api.User;
@@ -590,11 +590,12 @@ public class SakaiProxyImpl implements SakaiProxy {
         }
 
         try {
-            List<Site> sitesUser1 = siteService.getUserSites(false, userId1);
-            List<Site> sitesUser2 = siteService.getUserSites(false, userId2);
-            List<Site> coincidences = new ArrayList<>(sitesUser1);
-            coincidences.retainAll(sitesUser2);
-            return coincidences.size() > 0;
+            List<String> sitesUser1 = siteService.getAccessibleSiteIds(userId1);
+            List<String> sitesUser2 = siteService.getAccessibleSiteIds(userId2);
+            if (sitesUser1.isEmpty() || sitesUser2.isEmpty()) {
+                return false;
+            }
+            return !Collections.disjoint(new HashSet<>(sitesUser1), sitesUser2);
         } catch (Exception ex) {
             return false;
         }
