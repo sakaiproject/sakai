@@ -4180,10 +4180,10 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIForm form = UIForm.make(tofill, "add-twitter-form");
 		makeCsrf(form, "csrf13");
 		UIInput.make(form, "twitterEditId", "#{simplePageBean.itemId}");
-		UIInput.make(form, "twitter-addBefore", "#{simplePageBean.addBefore}");
-		UIInput.make(form, "twitter-username", "#{simplePageBean.twitterUsername}");
+		UIInput.make(form, "twitter-addBefore", "#{simplePageBean.addBefore}", "");
+		UIInput.make(form, "twitter-username", "#{simplePageBean.twitterUsername}", "");
 		UIOutput.make(form, "twitter-username-label", messageLocator.getMessage("simplepage.twitter-username"));
-		UIInput.make(form, "widget-height", "#{simplePageBean.twitterWidgetHeight}");
+		UIInput.make(form, "widget-height", "#{simplePageBean.twitterWidgetHeight}", "");
 		UIOutput.make(form, "height-label", messageLocator.getMessage("simplepage.twitter.height_label"));
 		//Adding default values for tweet number dropdown
 		String[] options = {"5","10","25","50","100","1000"};
@@ -4292,7 +4292,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIOutput.make(form, "forumNumberDropdownLabel", messageLocator.getMessage("simplepage.forum-number-dropdown-label"));
 		UISelect.make(form, "forumNumberDropdown", options, labels, "#{simplePageBean.forumSummaryDropDown}", "5");
 		UICommand.make(form, "forum-summary-add-item", messageLocator.getMessage("simplepage.save_message"), "#{simplePageBean.addForumSummary}");
-		UIInput.make(form, "forum-summary-add-before", "#{simplePageBean.addBefore}");
+		UIInput.make(form, "forum-summary-add-before", "#{simplePageBean.addBefore}", "");
 		UICommand.make(form, "forum-summary-cancel", messageLocator.getMessage("simplepage.cancel"), null);
 		UICommand.make(form, "delete-forum-summary-item", messageLocator.getMessage("simplepage.delete"), "#{simplePageBean.deleteItem}");
 	}
@@ -4370,7 +4370,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 			UIOutput.make(tofill, "calendar-li");
 			UIOutput.make(tofill, "calendar-link").decorate(new UITooltipDecorator(messageLocator.getMessage("simplepage.calendar-descrip")));
 			UIForm form = UIForm.make(tofill, "add-calendar-form");
-			UIInput.make(form, "calendar-addBefore", "#{simplePageBean.addBefore}");
+			UIInput.make(form, "calendar-addBefore", "#{simplePageBean.addBefore}", "");
 			makeCsrf(form, "csrf29");
 			UICommand.make(form, "add-calendar", "#{simplePageBean.addCalendar}");
 		    }		    
@@ -4405,14 +4405,14 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		    UIOutput.make(tofill, "student-li");
 		    UIOutput.make(tofill, "add-comments-link").	decorate(new UITooltipDecorator(messageLocator.getMessage("simplepage.comments.tooltip")));
 		    UIForm form = UIForm.make(tofill, "add-comments-form");
-		    UIInput.make(form, "comments-addBefore", "#{simplePageBean.addBefore}");
+		    UIInput.make(form, "comments-addBefore", "#{simplePageBean.addBefore}", "");
 		    makeCsrf(form, "csrf25");
 		    UICommand.make(form, "add-comments", "#{simplePageBean.addCommentsSection}");
 
 		    UIOutput.make(tofill, "studentcontent-li");
 		    UIOutput.make(tofill, "add-student-link").	decorate(new UITooltipDecorator(messageLocator.getMessage("simplepage.student-descrip")));
 		    form = UIForm.make(tofill, "add-student-form");
-		    UIInput.make(form, "add-student-addBefore", "#{simplePageBean.addBefore}");
+		    UIInput.make(form, "add-student-addBefore", "#{simplePageBean.addBefore}", "");
 		    makeCsrf(form, "csrf26");
 		    UICommand.make(form, "add-student", "#{simplePageBean.addStudentContentSection}");
 
@@ -4491,7 +4491,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		makeCsrf(form, "csrf7");
 
 		UIOutput.make(form, "subpage-label", messageLocator.getMessage("simplepage.pageTitle_label"));
-		UIInput.make(form, "subpage-title", "#{simplePageBean.subpageTitle}");
+		UIInput.make(form, "subpage-title", "#{simplePageBean.subpageTitle}", "");
 
 		GeneralViewParameters view = new GeneralViewParameters(PagePickerProducer.VIEW_ID);
 		view.setSendingPage(currentPage.getPageId());
@@ -4505,7 +4505,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 
 		UISelect buttonColors = UISelect.make(form, "subpage-btncolor", SimplePageBean.NewColors, simplePageBean.getNewColorLabelsI18n(), "#{simplePageBean.buttonColor}", SimplePageBean.NewColors[0]);
 
-		UIInput.make(form, "subpage-add-before", "#{simplePageBean.addBefore}");
+		UIInput.make(form, "subpage-add-before", "#{simplePageBean.addBefore}", "");
 		UICommand.make(form, "create-subpage", messageLocator.getMessage("simplepage.create"), "#{simplePageBean.createSubpage}");
 		UICommand.make(form, "cancel-subpage", messageLocator.getMessage("simplepage.cancel"), null);
 
@@ -4621,7 +4621,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIInput.make(form, "edit-height-value", "#{simplePageBean.height}");
 
 		UISelect.make(form, "assignment-dropdown", SimplePageBean.GRADES, "#{simplePageBean.dropDown}", SimplePageBean.GRADES[0]);
-		UIInput.make(form, "assignment-points", "#{simplePageBean.points}");
+		UIInput.make(form, "assignment-points", "#{simplePageBean.points}", "");
 
 		LessonConditionUtil.makeConditionEditor(simplePageBean, form, "common-condition-editor");
 		LessonConditionUtil.makeConditionPicker(simplePageBean, form, "common-condition-picker");
@@ -4724,7 +4724,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIOutput.make(form, "announcementsNumberDropdownLabel", messageLocator.getMessage("simplepage.announcements-number-dropdown-label"));
 		UISelect.make(form, "announcementsNumberDropdown", options, labels, "#{simplePageBean.announcementsDropdown}","5");
 		UICommand.make(form, "announcements-add-item", messageLocator.getMessage("simplepage.save_message"), "#{simplePageBean.addAnnouncements}");
-		UIInput.make(form, "announcements-add-before", "#{simplePageBean.addBefore}");
+		UIInput.make(form, "announcements-add-before", "#{simplePageBean.addBefore}", "");
 		UICommand.make(form, "announcements-cancel", messageLocator.getMessage("simplepage.cancel"), null);
 		UICommand.make(form, "delete-announcements-item", messageLocator.getMessage("simplepage.delete"), "#{simplePageBean.deleteItem}");
 	}
@@ -4750,11 +4750,11 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		makeCsrf(form, "csrf9");
 
 		UIInput.make(form, "mm-name", "#{simplePageBean.name}");
-		UIInput.make(form, "mm-names", "#{simplePageBean.names}");
+		UIInput.make(form, "mm-names", "#{simplePageBean.names}", "");
 		UIOutput.make(form, "mm-file-label", messageLocator.getMessage("simplepage.upload_label"));
 
 		UIOutput.make(form, "mm-url-label", messageLocator.getMessage("simplepage.addLink_label"));
-		UIInput.make(form, "mm-url", "#{simplePageBean.mmUrl}");
+		UIInput.make(form, "mm-url", "#{simplePageBean.mmUrl}", "");
 		UIInput.make(form, "mm-mime-type", "#{simplePageBean.multimediaMimeType}", "");
 
 		FilePickerViewParameters fileparams = new FilePickerViewParameters();
@@ -4774,9 +4774,9 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIOutput.make(form, "mm-test-tryother").decorate(new UIFreeAttributeDecorator("value", messageLocator.getMessage("simplepage.mm-test-tryother")));
 		UIOutput.make(form, "mm-test-start-over").decorate(new UIFreeAttributeDecorator("value", messageLocator.getMessage("simplepage.mm-test-start-over")));
 		UIInput.make(form, "mm-item-id", "#{simplePageBean.itemId}");
-		UIInput.make(form, "mm-add-before", "#{simplePageBean.addBefore}");
+		UIInput.make(form, "mm-add-before", "#{simplePageBean.addBefore}", "");
 		UIInput.make(form, "mm-is-mm", "#{simplePageBean.isMultimedia}");
-		UIInput.make(form, "mm-display-type", "#{simplePageBean.multimediaDisplayType}");
+		UIInput.make(form, "mm-display-type", "#{simplePageBean.multimediaDisplayType}", "");
 		UIInput.make(form, "mm-is-website", "#{simplePageBean.isWebsite}");
 		UIInput.make(form, "mm-is-caption", "#{simplePageBean.isCaption}");
 		UICommand.make(form, "mm-cancel", messageLocator.getMessage("simplepage.cancel"), null);
@@ -4981,8 +4981,8 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 
 		UIForm form = UIForm.make(tofill, "youtube-form");
 		makeCsrf(form, "csrf17");
-		UIInput.make(form, "youtubeURL", "#{simplePageBean.youtubeURL}");
-		UIInput.make(form, "youtubeEditId", "#{simplePageBean.youtubeId}");
+		UIInput.make(form, "youtubeURL", "#{simplePageBean.youtubeURL}", "");
+		UIInput.make(form, "youtubeEditId", "#{simplePageBean.youtubeId}", "");
 		UIInput.make(form, "youtubeHeight", "#{simplePageBean.height}");
 		UIInput.make(form, "youtubeWidth", "#{simplePageBean.width}");
 		UIOutput.make(form, "description4-label", messageLocator.getMessage("simplepage.description_label"));
@@ -5008,7 +5008,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIInput.make(form, "movieEditId", "#{simplePageBean.itemId}");
 		UIOutput.make(form, "description3-label", messageLocator.getMessage("simplepage.description_label"));
 		UIInput.make(form, "description3", "#{simplePageBean.description}");
-		UIInput.make(form, "mimetype4", "#{simplePageBean.mimetype}");
+		UIInput.make(form, "mimetype4", "#{simplePageBean.mimetype}", "");
 
 		FilePickerViewParameters fileparams = new FilePickerViewParameters();
 		fileparams.setSender(currentPage.getPageId());
@@ -5132,7 +5132,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 			}
 			
 			// cssLink is set above to the actual CSS resource that's active for the page
-			String currentCss = (cssLink == null ? null : cssLink.getId());
+			String currentCss = (cssLink == null ? "" : cssLink.getId());
 
 			UIOutput.make(form, "cssDropdownLabel", messageLocator.getMessage("simplepage.css-dropdown-label"));
 			UISelect.make(form, "cssDropdown", options, labels, "#{simplePageBean.dropDown}", currentCss);
@@ -5213,9 +5213,9 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIForm form = UIForm.make(tofill, "new-page-form");
 		makeCsrf(form, "csrf15");
 
-		UIInput.make(form, "newPage", "#{simplePageBean.newPageTitle}");
+		UIInput.make(form, "newPage", "#{simplePageBean.newPageTitle}", "");
 
-		UIInput.make(form, "new-page-number", "#{simplePageBean.numberOfPages}");
+		UIInput.make(form, "new-page-number", "#{simplePageBean.numberOfPages}", "");
 
 		UIBoundBoolean.make(form, "new-page-copy", "#{simplePageBean.copyPage}", false);
 		
@@ -5274,8 +5274,8 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIBoundBoolean.make(form, "comments-graded", "#{simplePageBean.graded}");
 		UIInput.make(form, "comments-max", "#{simplePageBean.maxPoints}");
 
-		UIBoundBoolean.make(form, "comments-required", "#{simplePageBean.required}");
-		UIBoundBoolean.make(form, "comments-prerequisite", "#{simplePageBean.prerequisite}");
+		UIBoundBoolean.make(form, "comments-required", "#{simplePageBean.required}", false);
+		UIBoundBoolean.make(form, "comments-prerequisite", "#{simplePageBean.prerequisite}", false);
 
 		LessonConditionUtil.makeConditionPicker(simplePageBean, form, "comments-condition-picker");
 
@@ -5295,16 +5295,16 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIBoundBoolean.make(form, "student-anonymous", "#{simplePageBean.anonymous}");
 		UIBoundBoolean.make(form, "student-comments", "#{simplePageBean.comments}");
 		UIBoundBoolean.make(form, "student-comments-anon", "#{simplePageBean.forcedAnon}");
-		UIBoundBoolean.make(form, "student-required", "#{simplePageBean.required}");
-		UIBoundBoolean.make(form, "student-prerequisite", "#{simplePageBean.prerequisite}");
+		UIBoundBoolean.make(form, "student-required", "#{simplePageBean.required}", false);
+		UIBoundBoolean.make(form, "student-prerequisite", "#{simplePageBean.prerequisite}", false);
 
 		LessonConditionUtil.makeConditionPicker(simplePageBean, form, "student-condition-picker");
 		
 		UIOutput.make(form, "peer-evaluation-creation");
 		
-		UIBoundBoolean.make(form, "peer-eval-check", "#{simplePageBean.peerEval}");
-		UIInput.make(form, "peer-eval-input-title", "#{simplePageBean.rubricTitle}");
-		UIInput.make(form, "peer-eval-input-row", "#{simplePageBean.rubricRow}");
+		UIBoundBoolean.make(form, "peer-eval-check", "#{simplePageBean.peerEval}", false);
+		UIInput.make(form, "peer-eval-input-title", "#{simplePageBean.rubricTitle}", "");
+		UIInput.make(form, "peer-eval-input-row", "#{simplePageBean.rubricRow}", "");
 
 		UIOutput.make(form, "peer_eval_open_date_label", messageLocator.getMessage("simplepage.peer-eval.open_date"));
        
@@ -5362,8 +5362,8 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		UIOutput.make(form, "question-mc-del").decorate(new UIFreeAttributeDecorator("alt", messageLocator.getMessage("simplepage.delete")));
 		UIInput.make(form, "questionEditId", "#{simplePageBean.itemId}");
 		
-		UIBoundBoolean.make(form, "question-required", "#{simplePageBean.required}");
-		UIBoundBoolean.make(form, "question-prerequisite", "#{simplePageBean.prerequisite}");
+		UIBoundBoolean.make(form, "question-required", "#{simplePageBean.required}", false);
+		UIBoundBoolean.make(form, "question-prerequisite", "#{simplePageBean.prerequisite}", false);
 
 		UIInput questionInput = UIInput.make(form, "question-text-area-evolved:", "#{simplePageBean.questionText}");
 		questionInput.decorate(new UIFreeAttributeDecorator("height", "175"));
@@ -5386,7 +5386,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 
 		UIInput.make(form, "multi_gradebook", String.valueOf(gradebookIfc.isGradebookGroupEnabled(simplePageBean.getCurrentSiteId())));
 
-		UIInput.make(form, "question-multiplechoice-answer-complete", "#{simplePageBean.addAnswerData}");
+		UIInput.make(form, "question-multiplechoice-answer-complete", "#{simplePageBean.addAnswerData}", "");
 		UIInput.make(form, "question-multiplechoice-answer-id", null);
 		UIBoundBoolean.make(form, "question-multiplechoice-answer-correct");
 		UIInput.make(form, "question-multiplechoice-answer", null);
@@ -5394,7 +5394,7 @@ public class ShowPageProducer implements ViewComponentProducer, DefaultView, Nav
 		
 		UIInput.make(form, "question-correct-text", "#{simplePageBean.questionCorrectText}");
 		UIInput.make(form, "question-incorrect-text", "#{simplePageBean.questionIncorrectText}");
-		UIInput.make(form, "question-addBefore", "#{simplePageBean.addBefore}");
+		UIInput.make(form, "question-addBefore", "#{simplePageBean.addBefore}", "");
 		
 		UICommand.make(form, "delete-question-item", messageLocator.getMessage("simplepage.delete"), "#{simplePageBean.deleteItem}");
 		UICommand.make(form, "update-question", messageLocator.getMessage("simplepage.save"), "#{simplePageBean.updateQuestion}");
