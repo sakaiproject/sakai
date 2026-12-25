@@ -95,18 +95,14 @@ public class SakaiCacheManager implements CacheManager {
         return Collections.unmodifiableMap(localCaches);
     }
 
-    /** Database replay must never rebroadcast the change. */
-    public void invalidateAuthorizationLocally(String realm) {
-        new AuthorizationInvalidation(realm).apply(localCaches);
-    }
-
-    public void broadcastAuthorizationChange(String realm) {
-        for (String name : AuthorizationInvalidation.NAMES) {
-            if (isDistributed(name)) {
-                igniteCacheManager.getCache(name).clear();
+    void broadcastAuthorizationChange(AuthorizationCacheInvalidator.Change change) {
+        // A per-cache mode override can still route an authorization cache to shared Ignite.
+        for (AuthorizationCache type : AuthorizationCache.values()) {
+            if (isDistributed(type.name)) {
+                type.get(igniteCacheManager).clear();
             }
         }
-        cacheInvalidator.acknowledge(new AuthorizationInvalidation(realm));
+        cacheInvalidator.acknowledge(change);
     }
 
     boolean isDistributed(String cacheName) {

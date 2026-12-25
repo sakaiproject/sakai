@@ -16,6 +16,7 @@
 package org.sakaiproject.ignite;
 
 import java.io.Serializable;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -54,5 +55,17 @@ public final class CacheInvalidationMessage implements Serializable {
 
     public boolean isClearAll() {
         return clearAll;
+    }
+
+    void applyTo(Map<String, InvalidatingCaffeineCache> caches) {
+        InvalidatingCaffeineCache cache = caches.get(cacheName);
+        if (cache == null) {
+            return;
+        }
+        if (clearAll) {
+            cache.evictAllLocal();
+        } else {
+            cache.evictLocal(key);
+        }
     }
 }

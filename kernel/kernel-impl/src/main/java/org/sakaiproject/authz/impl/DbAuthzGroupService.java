@@ -37,14 +37,16 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Observable;
 import java.util.Observer;
 import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import org.apache.commons.lang3.StringUtils;
-import org.sakaiproject.ignite.SakaiCacheManager;
+import org.sakaiproject.ignite.AuthorizationCache;
+import org.sakaiproject.ignite.AuthorizationCacheInvalidator;
+import org.sakaiproject.ignite.AuthorizationCacheInvalidator.Change;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
 import org.sakaiproject.authz.api.GroupFullException;
@@ -80,7 +82,7 @@ import lombok.extern.slf4j.Slf4j;
  * </p>
  */
 @Slf4j
-public class DbAuthzGroupService extends BaseAuthzGroupService implements Observer, SmartInitializingSingleton {
+public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartInitializingSingleton {
 	/** To avoide the dreaded ORA-01795 and the like, we need to limit to <1000 the items in each in(?, ?, ...) clause, connecting them with ORs. */
 	protected final static int MAX_IN_CLAUSE = 999;
 	/** All the event functions we know exist on the db. */
@@ -237,11 +239,12 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 
 		try
 		{
-			// Clear realm caches before the role-group watcher reads membership.
-			eventTrackingService.addPriorityObserver(this);
-			if (cacheManager instanceof SakaiCacheManager) {
-				eventTrackingService.addLocalObserver(broadcastRealmChange);
-			}
+			AuthorizationCacheInvalidator invalidator = new AuthorizationCacheInvalidator(cacheManager);
+			// Priority observers also see database replay. Only the origin contacts peers.
+			localRealmChange = realmObserver(invalidator::invalidateLocally);
+			broadcastRealmChange = realmObserver(invalidator::broadcast);
+			eventTrackingService.addPriorityObserver(localRealmChange);
+			eventTrackingService.addLocalObserver(broadcastRealmChange);
 
 			// if we are auto-creating our schema, check and create
 			if (m_autoDdl)
@@ -256,9 +259,9 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			cacheRoleNames();
 			cacheFunctionNames();
 
-			m_realmRoleGRCache = cacheManager.getCache("org.sakaiproject.authz.impl.DbAuthzGroupService.realmRoleGroupCache");
-			authzUserGroupIdsCache = cacheManager.getCache("org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache");
-			realmLocksCache = cacheManager.getCache("org.sakaiproject.authz.impl.DbAuthzGroupService.realmLocksCache");
+			m_realmRoleGRCache = AuthorizationCache.GRANTS.get(cacheManager);
+			authzUserGroupIdsCache = AuthorizationCache.GROUPS.get(cacheManager);
+			realmLocksCache = AuthorizationCache.LOCKS.get(cacheManager);
 
             refreshTaskInterval = initConfig(REFRESH_INTERVAL_PROPKEY, serverConfigurationService.getString(REFRESH_INTERVAL_PROPKEY), refreshTaskInterval);
             refreshMaxTime = initConfig(REFRESH_MAX_TIME_PROPKEY, serverConfigurationService.getString(REFRESH_MAX_TIME_PROPKEY), refreshMaxTime);
@@ -305,7 +308,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 	public void destroy()
 	{
 		// done with event watching
-		eventTrackingService.deleteObserver(this);
+		eventTrackingService.deleteObserver(localRealmChange);
 		eventTrackingService.deleteObserver(broadcastRealmChange);
 
 		log.info(this +".destroy()");
@@ -604,57 +607,27 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 	
 	private static final String PROVIDER_GRANTS_CHANGED = "authz.provider.grants.changed";
 
-	// Priority observers run for both local changes and database replay. Only
-	// the originating server sends a compute job to the rest of the cluster.
-	private final Observer broadcastRealmChange = (source, arg) -> handleRealmChange(arg, true);
+	private Observer localRealmChange;
+	private Observer broadcastRealmChange;
 
-	@Override
-	public void update(Observable source, Object arg) {
-		handleRealmChange(arg, false);
-	}
-
-	private void handleRealmChange(Object arg, boolean broadcast) {
-		if (!(arg instanceof Event event)) {
-			return;
-		}
-		String function = event.getEvent();
-		String realm;
-		if (SECURE_UPDATE_AUTHZ_GROUP.equals(function)
-				|| SECURE_UPDATE_OWN_AUTHZ_GROUP.equals(function)
-				|| SECURE_REMOVE_AUTHZ_GROUP.equals(function)
-				|| SECURE_JOIN_AUTHZ_GROUP.equals(function)
-				|| SECURE_UNJOIN_AUTHZ_GROUP.equals(function)
-				|| SECURE_ADD_AUTHZ_GROUP.equals(function)) {
-			realm = extractEntityId(event.getResource());
-			if (realm == null) {
-				log.warn("Unable to identify changed realm for {}", event.getResource());
+	private Observer realmObserver(Consumer<Change> invalidate) {
+		return (source, arg) -> {
+			if (!(arg instanceof Event event) || event.getEvent() == null) {
 				return;
 			}
-		} else if (PROVIDER_GRANTS_CHANGED.equals(function)) {
-			realm = null; // A provider refresh can span many realms.
-		} else {
-			return;
-		}
-		if (cacheManager instanceof SakaiCacheManager manager) {
-			if (broadcast) {
-				manager.broadcastAuthorizationChange(realm);
-			} else {
-				manager.invalidateAuthorizationLocally(realm);
+			switch (event.getEvent()) {
+				case SECURE_UPDATE_AUTHZ_GROUP, SECURE_UPDATE_OWN_AUTHZ_GROUP, SECURE_REMOVE_AUTHZ_GROUP,
+						SECURE_JOIN_AUTHZ_GROUP, SECURE_UNJOIN_AUTHZ_GROUP, SECURE_ADD_AUTHZ_GROUP -> {
+					String realm = event.getResource() == null ? null : extractEntityId(event.getResource());
+					if (realm == null) {
+						log.warn("Unable to identify changed realm for {}", event.getResource());
+						return;
+					}
+					invalidate.accept(new AuthorizationCacheInvalidator.Realm(realm));
+				}
+				case PROVIDER_GRANTS_CHANGED -> invalidate.accept(AuthorizationCacheInvalidator.All.INSTANCE);
 			}
-		} else {
-			// A removed user cannot be enumerated from the post-save membership.
-			authzUserGroupIdsCache.clear();
-			if (securityService instanceof SakaiSecurity security) {
-				security.invalidateMembershipPermissions(realm);
-			}
-			if (realm == null) {
-				m_realmRoleGRCache.clear();
-				realmLocksCache.clear();
-			} else {
-				m_realmRoleGRCache.evict(realm);
-				realmLocksCache.evict(realm);
-			}
-		}
+		};
 	}
 
 	/**
@@ -1602,16 +1575,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 				fields[2] = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleFunction3Sql(), raf.function);
 				m_sql.dbWrite(sql, fields);
 			}
-
-            // KNL-1230 need to be able to tell when changes occur in the AZG
-            HashSet<RoleAndFunction> lastChanged = new HashSet<RoleAndFunction>();
-            if (!toAdd.isEmpty()) {
-                lastChanged.addAll(toAdd);
-            }
-            if (!toDelete.isEmpty()) {
-                lastChanged.addAll(toDelete);
-            }
-            ((BaseAuthzGroup) azg).m_lastChangedRlFn = lastChanged;
 		}
 
 		protected void save_REALM_RL_GR(AuthzGroup azg)

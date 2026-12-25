@@ -54,10 +54,6 @@
  		<property name="cacheManager" ref="org.sakaiproject.ignite.SakaiCacheManager" />
  		<property name="entityManager" ref="org.sakaiproject.entity.api.EntityManager" />
 		<property name="sessionManager" ref="org.sakaiproject.tool.api.SessionManager" />
-		<property name="eventTrackingService" ref="org.sakaiproject.event.api.EventTrackingService" />
-		<property name="siteService" ref="org.sakaiproject.site.api.SiteService"/>
-		<property name="functionManager" ref="org.sakaiproject.authz.api.FunctionManager" />
-		<property name="toolManager" ref="org.sakaiproject.tool.api.ToolManager" />
 		<property name="serverConfigurationService" ref="org.sakaiproject.component.api.ServerConfigurationService"/>
 		<property name="cacheMinutes"><value>5</value></property>
 	</bean>

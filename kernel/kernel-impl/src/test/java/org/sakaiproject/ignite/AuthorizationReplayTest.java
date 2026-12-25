@@ -67,23 +67,23 @@ public class AuthorizationReplayTest extends SakaiKernelTestBase {
         });
 
         SakaiCacheManager manager = getService(SakaiCacheManager.class);
-        for (String name : AuthorizationInvalidation.NAMES) {
-            manager.getCache(name).put(realm, name.equals(AuthorizationInvalidation.GROUPS)
+        for (AuthorizationCache type : AuthorizationCache.values()) {
+            type.get(manager).put(realm, type == AuthorizationCache.GROUPS
                     ? Map.of(Set.of(realm), Set.of(realm)) : Boolean.TRUE);
         }
         origin.post(origin.newEvent(AuthzGroupService.SECURE_UPDATE_AUTHZ_GROUP, "/realm/" + realm, true));
         String threadName = Thread.currentThread().getName();
         try {
             origin.run();
-            for (String name : AuthorizationInvalidation.NAMES) {
-                assertNotNull(name, manager.getCache(name).get(realm));
+            for (AuthorizationCache type : AuthorizationCache.values()) {
+                assertNotNull(type.name, type.get(manager).get(realm));
             }
             peer.run();
         } finally {
             Thread.currentThread().setName(threadName);
         }
-        for (String name : AuthorizationInvalidation.NAMES) {
-            assertNull(name, manager.getCache(name).get(realm));
+        for (AuthorizationCache type : AuthorizationCache.values()) {
+            assertNull(type.name, type.get(manager).get(realm));
         }
     }
 }

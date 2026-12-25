@@ -73,9 +73,22 @@ permissions.
   provide transactional consistency. Set a finite expiry for data with no
   local change notification.
 
-Authorization changes use one synchronous Ignite compute broadcast per realm
-event. Each peer clears affected entries and returns its node ID. A missing
-acknowledgement raises an error, which Sakai logs when dispatching events.
+### Authorization changes
+
+`AuthorizationCache` names the six caches. `DbAuthzGroupService` translates
+realm events into changes. Its priority observer applies each change locally
+before other observers read membership. Only the originating node broadcasts
+the change. Each peer runs the same `AuthorizationCacheInvalidator` rules
+before returning its node ID.
+
+* A realm change evicts that realm's grants and locks, and group queries that
+  include it. This covers cached misses and users who have just left the realm.
+* Site and content decisions can depend on inherited permissions or a swapped
+  role, so a realm change clears both decision caches. Only a change to
+  `/site/!admin` clears superuser decisions for a single realm event.
+* Provider refreshes spanning multiple realms clear all six caches.
+
+A missing acknowledgement raises an error, which Sakai logs during dispatch.
 A successful save can therefore leave a peer serving a revoked grant. Monitor
 for "Authorization invalidation unconfirmed" and take affected nodes out of
 service until their authorization caches have been cleared. Restarting the
@@ -85,8 +98,10 @@ Database replay is best effort. By default the origin flushes queued events
 and peers poll every five seconds. A peer evicts locally without rebroadcasting.
 A failed batch write discards the batch, and a reader advances its cursor
 before observer delivery. Waiting another poll interval cannot guarantee recovery.
-Provider changes spanning multiple realms reset all six caches. Nodes discard
-cached authorization data on cluster membership changes and client reconnects.
+Nodes discard cached authorization data on cluster membership changes and
+client reconnects.
+
+### Administration and deployment
 
 Administrator resets use synchronous Ignite compute jobs. Each node lists or
 clears its own caches, including caches that the requesting node has never used.

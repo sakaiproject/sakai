@@ -23,38 +23,23 @@ package org.sakaiproject.authz.impl;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Observable;
-import java.util.Observer;
-import java.util.Set;
 import java.util.Stack;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
-import org.sakaiproject.ignite.SakaiCacheManager;
-import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroupService;
-import org.sakaiproject.authz.api.FunctionManager;
-import org.sakaiproject.authz.api.GroupNotDefinedException;
-import org.sakaiproject.authz.api.Member;
-import org.sakaiproject.authz.api.Role;
 import org.sakaiproject.authz.api.SecurityAdvisor;
 import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.component.api.ServerConfigurationService;
-import org.sakaiproject.entity.api.Entity;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.Reference;
-import org.sakaiproject.event.api.Event;
-import org.sakaiproject.event.api.EventTrackingService;
-import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.exception.IllegalSecurityAdvisorException;
-import org.sakaiproject.site.api.Site;
+import org.sakaiproject.ignite.AuthorizationCache;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.thread_local.api.ThreadLocalManager;
 import org.sakaiproject.tool.api.SessionManager;
-import org.sakaiproject.tool.api.ToolManager;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
 
@@ -87,50 +72,20 @@ import lombok.extern.slf4j.Slf4j;
  * <p>Thread-local storage is used to maintain security advisor stacks, allowing temporary 
  * permission modifications within specific execution contexts.
  *
- * <p><strong>Cache Expiration Strategy:</strong>
- * <ul>
- * <li>If user.template, site.helper, etc. change: clear entire security cache</li>
- * <li>If permissions in a site change: loop through all possible site users and the changed 
- *     permissions and remove all those entries from the cache (including the entry for the 
- *     anonymous user - e.g. unlock@@...)</li>
- * <li>If permissions for a user change: same as site permissions but all the user sites and 
- *     the changed permissions</li>
- * <li>If a user is added/removed from super user status: update the cache entry (easiest to 
- *     simply make sure we update the cache when this happens rather than invalidating)</li>
- * </ul>
- *
- * <p><strong>Cache Implementation Notes:</strong>
- * <ul>
- * <li>Cache keys are: unlock@{userId}@{perm}@{realm} AND super@{userId}</li>
- * <li>This strategy eliminates the need to store the invalidation keys and is much simpler to code</li>
- * <li>There is a very good chance many of those would not be in the cache but that should not 
- *     cause a problem (however if it proves to be problematic we could do key checks to cut those 
- *     down, but I don't think that is actually more efficient)</li>
- * <li>Getting all possible permissions is cheap, that's in memory already</li>
- * <li>Getting all the site IDs for a user or all the user IDs for a site might be a little more 
- *     costly, but the idea is that this is a rare case</li>
- * <li>Super user change is event: SiteService.SECURE_UPDATE_SITE_MEMBERSHIP with context !/site/admin</li>
- * </ul>
- *
- * <p>Implements Observer to receive notifications about realm changes and update caches accordingly.
+ * <p>DbAuthzGroupService observes realm changes and invalidates the authorization caches.
  */
 @Slf4j
-public class SakaiSecurity implements SecurityService, Observer {
+public class SakaiSecurity implements SecurityService {
     protected final static String ADVISOR_STACK = "SakaiSecurity.advisor.stack"; // ThreadLocalManager key for our SecurityAdvisor Stack
-    protected final static String EVENT_ROLESWAP_CLEAR = "realm.clear.cache"; // The update event to post to clear cached security lookups involving the authz group
     protected static final String ROLE_VIEW = "role.view";
 
     @Setter protected AuthzGroupService authzGroupService;
     @Setter protected EntityManager entityManager;
-    @Setter protected EventTrackingService eventTrackingService;
     @Setter protected CacheManager cacheManager;
     @Setter protected SessionManager sessionManager;
     @Setter protected ThreadLocalManager threadLocalManager;
     @Setter protected UserDirectoryService userDirectoryService;
-    @Setter protected FunctionManager functionManager;
     @Setter protected ServerConfigurationService serverConfigurationService;
-    @Setter protected SiteService siteService;
-    @Setter protected ToolManager toolManager;
 
     protected Cache m_callCache = null; // A cache of calls to the service and the results
     private Cache m_contentCache; // holds the content authz check cached results
@@ -138,7 +93,6 @@ public class SakaiSecurity implements SecurityService, Observer {
     protected int m_cacheMinutes = 3; // The # minutes to cache the security answers. 0 disables the cache
     boolean cacheDebug = false; // Enable cache debugging output in the logs [memory.SecurityService.debug=true]
     boolean cacheDebugDetailed = false; // Show extra details in the debugging including hits and misses, adds, ref conversions, all current entries data [memory.SecurityService.debugDetails=true]
-    private Set<String> svRoles;
     private List<SecurityAdvisor> registeredSecurityAdvisors = new CopyOnWriteArrayList<>();
 
     public void init() {
@@ -152,19 +106,9 @@ public class SakaiSecurity implements SecurityService, Observer {
                 cacheDebugDetailed = false;
             }
 
-            String[] externalRoles = serverConfigurationService.getString("studentview.roles", "").split(","); // get the roles that can be swapped to
-            svRoles = new HashSet<>();
-            for (String externalRole : externalRoles) {
-                svRoles.add(externalRole.trim());
-            }
-
-            m_callCache = cacheManager.getCache("org.sakaiproject.authz.api.SecurityService.cache");
-            m_superCache = cacheManager.getCache("org.sakaiproject.authz.api.SecurityService.superCache");
-            m_contentCache = cacheManager.getCache("org.sakaiproject.authz.api.SecurityService.contentCache");
-        }
-        // DbAuthzGroupService already handles realm changes for SakaiCacheManager.
-        if (!(cacheManager instanceof SakaiCacheManager)) {
-            eventTrackingService.addLocalObserver(this);
+            m_callCache = AuthorizationCache.PERMISSIONS.get(cacheManager);
+            m_superCache = AuthorizationCache.SUPER.get(cacheManager);
+            m_contentCache = AuthorizationCache.CONTENT.get(cacheManager);
         }
     }
 
@@ -178,275 +122,27 @@ public class SakaiSecurity implements SecurityService, Observer {
         m_cacheMinutes = Integer.parseInt(time);
     }
 
-    /**
-     * Get a permission check from the cache
-     * @param key the cache key (generated using makeCacheKey)
-     * @param isSuper true if this is a superuser cache entry
-     * @return boolean value if found, null if not found in the cache
-     */
-    Boolean getFromCache(String key, boolean isSuper) {
-        Boolean result = null;
-        if (m_callCache != null) {
-            if (isSuper) {
-                result = m_superCache.get(key, Boolean.class);
-            } else {
-                if (key.contains("@/content")) {
-                    result = m_contentCache.get(key, Boolean.class);
-                } else {
-                    result = m_callCache.get(key, Boolean.class);
-                }
-            }
-            // see the note below about forced cache expiration
-        }
-        if (cacheDebugDetailed) {
-            if (result != null) {
-                log.info("SScache:hit:{}:val={}", key, result);
-            } else {
-                log.info("SScache:MISS: {}", key);
-            }
-        }
-        return result;
-    }
-
-    /**
-     * Add a permission check to the cache
-     *
-     * @param key the cache key (generated using makeCacheKey)
-     * @param payload true if the permission is granted, false if not
-     * @param isSuper true if this is a superuser cache entry
-     */
-    void addToCache(String key, Boolean payload, boolean isSuper) {
-        if (m_callCache != null && key != null) {
-            if (isSuper) {
-                m_superCache.put(key, payload);
-                if (cacheDebugDetailed) {
-                    log.info("SScache:ADD->super:{}=>{}", key, payload);
-                }
-            } else {
-                if (key.contains("@/content")) {
-                    m_contentCache.put(key, payload);
-                    if (cacheDebugDetailed) {
-                        log.info("SScache:ADD->content:{}=>{}", key, payload);
-                    }
-                } else {
-                    m_callCache.put(key, payload);
-                }
-            }
-            // see the note below about forced cache expiration
-        }
-    }
-
-    /**
-     * Called when realms are changed (like a realm.upd Event), should handle inputs outside the range
-     * @param azgReference should be the value from Event.ref
-     * @param roles a set of roles that changed (maybe null or empty)
-     * @param permissions a set of permissions that changed (maybe null or empty)
-     * @return true if this was a realm and case we handle, and we took action, false otherwise
-     */
-    public boolean notifyRealmChanged(String azgReference, Set<String> roles, Set<String> permissions) {
-        if (m_callCache == null) return false; // do nothing, no cache in use
-        if (azgReference != null) {
-            String ref = convertRealmRefToRef(azgReference); // strip off /realm/ from the start
-            if ("!site.helper".equals(ref)
-                    || ref.startsWith("!user.template")
-                //|| "/site/!site".equals(ref) // we might not need this one
-            ) {
-                if (permissions != null && !permissions.isEmpty()) {
-                    // when the !site.helper or !user.template change, then we need to just wipe the entire cache. This is a rare event
-                    m_callCache.clear();
-                    if (cacheDebug) log.info("SScache:changed template:CLEAR:{}", ref);
-                    return true;
-                }
-
-            } else if ("/site/!admin".equals(ref)) {
-                // when the superuser realm (!admin, also the event context) changes (realm.upd) then we wipe this cache out
-                if (m_superCache != null) {
-                    m_superCache.clear();
-                    if (cacheDebug) log.info("SScache:changed !admin:CLEAR SUPER:{}", ref);
-                }
-                return true;
-
-            } else if (ref.startsWith("/content")) {
-                // content realms require special handling
-                // WARNING: this is handled in a simple but not very efficient way, should be improved later
-                m_contentCache.clear();
-                if (cacheDebug) log.info("SScache:changed content:CLEAR CONTENT:{}", ref);
-                return true;
-
-            } else {
-                if (permissions != null && !permissions.isEmpty()) {
-                    // we only process the event change when there are changed permissions
-                    cacheRealmPermsChanged(ref, roles, permissions);
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Called when realms are removed (like a realm.del Event)
-     * @param azgReference should be the value from Event.ref
-     * @return true if this was a realm and case we handle, and we took action, false otherwise
-     */
-    public boolean notifyRealmRemoved(String azgReference) {
-        if (m_callCache == null || azgReference == null) {
-            return false;
-        }
-        invalidateMembershipPermissions(convertRealmRefToRef(azgReference));
-        return true;
-    }
-
-    void invalidateMembershipPermissions(String realmId) {
-        if (m_callCache == null) {
-            return;
-        }
-        // A removed grant can affect any function, swapped role or child resource.
-        // The remaining members cannot enumerate those decisions on peer nodes.
-        if (realmId == null || !realmId.startsWith("/content")) {
-            m_callCache.clear();
-        }
-        m_contentCache.clear();
-        if (realmId == null || "/site/!admin".equals(realmId)) {
-            m_superCache.clear();
-        }
-    }
-
-    /**
-     * Flush out check caches based on changes to the permissions in an AuthzGroup
-     * @param realmRef an AuthzGroup realm reference (e.g., /site/123123-as-sda21-213-1-33233)
-     * @param roles a set of roles that changed (maybe null or empty)
-     * @param permissions a set of permissions that changed (maybe null or empty)
-     */
-    protected void cacheRealmPermsChanged(String realmRef, Set<String> roles, Set<String> permissions) {
-        if (m_callCache == null) return; // do nothing if no cache in use
-        String azgRef = convertRealmRefToRef(realmRef);
-        if (permissions == null || permissions.isEmpty()) {
-            List<String> allPerms = functionManager.getRegisteredFunctions();
-            permissions = new HashSet<>(allPerms);
-        }
-        HashSet<String> keysToInvalidate = new HashSet<>();
-        // changed permissions for a role in an AZG
-        AuthzGroup azg;
-        try {
-            azg = authzGroupService.getAuthzGroup(azgRef);
-        } catch (GroupNotDefinedException e) {
-            // no group found, so no invalidation needed
-            if (cacheDebug) log.warn("SScache:changed FAIL: AZG realm not found:{} from ", azgRef, realmRef);
-            return; // SHORT CIRCUIT
-        }
-        if (roles == null || roles.isEmpty()) {
-            Set<Role> allGroupRoles = azg.getRoles();
-            roles = new HashSet<>();
-            for (Role role : allGroupRoles) {
-                roles.add(role.getId());
-            }
-        }
-        // first handle the .anon and .auth (maybe only needed for special cases?)
-        if (roles.contains(AuthzGroupService.AUTH_ROLE)) {
-            /* .auth (AUTH_ROLE) is a special case,
-             * it could mean any possible user in the system, so we cannot know which keys to invalidate.
-             * We have to just flush the entire cache
-             */
-            m_callCache.clear();
-            if (cacheDebug) log.info("SScache:changed .auth:CLEAR and DONE");
-            return; // SHORT CIRCUIT
-        }
-        boolean anon = roles.contains(AuthzGroupService.ANON_ROLE);
-        if (!anon) {
-            Set<Role> azgRoles = azg.getRoles();
-            for (Role role : azgRoles) {
-                if (AuthzGroupService.ANON_ROLE.equals(role.getId())) {
-                    anon = true;
-                    break;
-                }
-            }
-        }
-        if (anon) {
-            // anonymous user access (ANON_ROLE) needs to force reset on anonymous changes in the site
-            if (cacheDebug) log.info("SScache:changed .anon:found in {}", azgRef);
-            for (String perm : permissions) {
-                if (perm != null) {
-                    keysToInvalidate.add(makeCacheKey(null, null, perm, azgRef, false));
-                }
-            }
-        }
-
-        keysToInvalidate.forEach(m_callCache::evict);
-
-        // now handle all the real users
-        // clear both normal and swapped users
-        // start with a set of all roles to which one can swap
-        Set<String> svRolesFinal = new HashSet<>(svRoles);
-        svRolesFinal.retainAll(roles);
-
-        Set<Member> members = azg.getMembers();
-        if (members != null && !members.isEmpty()) {
-            for (String perm : permissions) {
-                if (perm != null) {
-                    HashSet<String> permKeysToInvalidate = new HashSet<>();
-                    for (Member member : members) {
-                        if (member != null && member.isActive() && member.getUserId() != null) {
-                            boolean canSwap = member.getRole().isAllowed(SiteService.SITE_ROLE_SWAP);
-                            permKeysToInvalidate.add(makeCacheKey(member.getUserId(), null, perm, azgRef, false));
-                            // Only invalidate swapped roles if the user can swap
-                            // This is an approximation. If a user is swapped and their permission to swap is removed
-                            // or the role they are swapped to has been removed from the site, 
-                            // we will not invalidate their data. Their info may wait until the expiration time to sync up
-                            if (canSwap) {
-                                for (String invRole : svRolesFinal) {
-                                    permKeysToInvalidate.add(makeCacheKey(member.getUserId(), invRole, perm, azgRef, false));
-                                }
-                            }
-                        }
-                    }
-                    // invalidate all keys (do this as a batch)
-                    if (cacheDebug) log.info("SScache:changed {}:keys={}", azgRef, keysToInvalidate);
-                    permKeysToInvalidate.forEach(m_callCache::evict);
-                }
-            }
-        }
-    }
-
-    /**
-     * Convert a realm reference in to a standard reference
-     * @param realmRef a realm specific ref (e.g. /realm//site/123123-as-sda21-213-1-33233)
-     * @return a standard ref (e.g., /site/123123-as-sda21-213-1-33233)
-     */
-    private String convertRealmRefToRef(String realmRef) {
-        String rv = null;
-        if (realmRef != null) {
-            // strip off the leading /realm or /realm/
-            if (realmRef.startsWith("/realm/")) {
-                rv = realmRef.substring(7);
-            } else if (realmRef.startsWith("/realm")) {
-                rv = realmRef.substring(6);
-            } else {
-                rv = realmRef;
-            }
-        }
-        return rv;
-    }
-
-    /**
-     * Make a cache key for security caching
-     * @param userId the internal sakai user ID (can be null)
-     * @param function the permission
-     * @param reference the realm reference
-     * @param isSuperKey if true, this is a key for tracking superusers, else generate a normal realm key
-     * @return the key OR null if one cannot be properly made from these params
-     */
-    private String makeCacheKey(String userId, String role, String function, String reference, boolean isSuperKey) {
-        if (isSuperKey) {
-            if (userId != null) {
-                return "super@" + userId;
-            } else {
-                return null;
-            }
-        }
-        if (function == null || reference == null) {
+    private Boolean cachedDecision(Cache cache, String key) {
+        if (cache == null) {
             return null;
         }
+        Boolean decision = cache.get(key, Boolean.class);
+        if (cacheDebugDetailed) {
+            log.info("Security cache lookup for {} returned {}", key, decision);
+        }
+        return decision;
+    }
+
+    private void cacheDecision(Cache cache, String key, boolean decision) {
+        if (cache != null) {
+            cache.put(key, decision);
+            if (cacheDebugDetailed) {
+                log.info("Cached security decision for {} as {}", key, decision);
+            }
+        }
+    }
+
+    private String permissionKey(String userId, String role, String function, String reference) {
         if (role == null) role = "";
         // SPECIAL conversion to reduce duplicate caching data
         if (!reference.startsWith("/site") && !reference.startsWith("/content")) {
@@ -483,11 +179,9 @@ public class SakaiSecurity implements SecurityService, Observer {
         if ((userId == null) || (userId.isEmpty())) return false;
 
         // check the cache
-        String command = makeCacheKey(userId, null, null, null, true);
-        if (m_callCache != null) {
-            final Boolean value = getFromCache(command, true);
-            if (value != null) return value;
-        }
+        String key = "super@" + userId;
+        Boolean cached = cachedDecision(m_superCache, key);
+        if (cached != null) return cached;
 
         boolean rv = false;
 
@@ -504,11 +198,7 @@ public class SakaiSecurity implements SecurityService, Observer {
         }
 
         // cache
-        if (m_callCache != null) {
-            Collection<String> azgIds = new HashSet<>();
-            azgIds.add("/site/!admin");
-            addToCache(command, rv, true);
-        }
+        cacheDecision(m_superCache, key, rv);
 
         return rv;
     }
@@ -583,18 +273,14 @@ public class SakaiSecurity implements SecurityService, Observer {
         String roleswap = getUserEffectiveRole();
 
         // check the cache
-        String command = makeCacheKey(userId, roleswap, function, entityRef, false);
+        String key = permissionKey(userId, roleswap, function, entityRef);
+        Cache cache = key.contains("@/content") ? m_contentCache : m_callCache;
+        Boolean cached = cachedDecision(cache, key);
+        if (cached != null) return cached;
 
-        if (m_callCache != null) {
-            final Boolean value = getFromCache(command, false);
-            if (value != null) return value;
-        }
-
-        boolean rv = authzGroupService.isAllowed(userId, function, azgs);
-
-        addToCache(command, rv, false);
-
-        return rv;
+        boolean allowed = authzGroupService.isAllowed(userId, function, azgs);
+        cacheDecision(cache, key, allowed);
+        return allowed;
     }
 
     /**
@@ -761,41 +447,6 @@ public class SakaiSecurity implements SecurityService, Observer {
     @Override
     public String getUserEffectiveRole() {
         return (String) sessionManager.getCurrentSession().getAttribute(ROLE_VIEW);
-    }
-
-    /**
-     * Clear the results of security lookups involving the given authz group from the security lookup cache.
-     *
-     * @param azGroupId
-     *        The authz group id.
-     */
-    protected void resetSecurityCache(String azGroupId) {
-        // This will clear all cached security lookups involving this realm, thereby forcing the permissions to be rechecked.
-        // We could turn this into a SessionStateBindingListener, so it gets called automatically when
-        // the session is cleared.
-        String realmRef = org.sakaiproject.authz.api.AuthzGroupService.REFERENCE_ROOT + Entity.SEPARATOR + azGroupId;
-        eventTrackingService.post(eventTrackingService.newEvent(EVENT_ROLESWAP_CLEAR, realmRef, true));
-
-        cacheRealmPermsChanged(realmRef, null, null);
-    }
-
-    @Override
-    public void update(Observable o, Object obj) {
-        if (!(obj instanceof Event event)) {
-            return;
-        }
-
-        if (SiteService.EVENT_SITE_USER_INVALIDATE.equals(event.getEvent())) {
-            Site site = null;
-            try {
-                site = siteService.getSite(event.getResource());
-            } catch (IdUnusedException e) {
-                log.warn("Security invalidation error when handling an event ({}), for site {}", event.getEvent(), event.getResource());
-            }
-            if (site != null) {
-                resetSecurityCache(site.getReference());
-            }
-        }
     }
 
     @Override

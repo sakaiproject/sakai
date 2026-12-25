@@ -33,7 +33,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.Vector;
 
-import org.sakaiproject.ignite.SakaiCacheManager;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
 import org.sakaiproject.authz.api.AuthzGroupAdvisor;
@@ -611,34 +610,10 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		// track it
 		String event = ((BaseAuthzGroup) azGroup).getEvent();
 		if (event == null) event = SECURE_UPDATE_AUTHZ_GROUP;
-        // KNL-1230 handle changes to authzgroups by processing caching changes
-        if (!(cacheManager instanceof SakaiCacheManager) && SECURE_UPDATE_AUTHZ_GROUP.equals(event)) {
-            // we only care about update events here
-            try {
-                HashSet<String> roles = null;
-                HashSet<String> permissions = null;
-                Set<DbAuthzGroupService.DbStorage.RoleAndFunction> lastChangedPerms = ((BaseAuthzGroup) azGroup).m_lastChangedRlFn;
-                if (lastChangedPerms != null && !lastChangedPerms.isEmpty()) {
-                    roles = new HashSet<String>();
-                    permissions = new HashSet<String>(lastChangedPerms.size());
-                    for (DbAuthzGroupService.DbStorage.RoleAndFunction rf : lastChangedPerms) {
-                        permissions.add(rf.function);
-                        roles.add(rf.role);
-                    }
-                    if (log.isDebugEnabled()) {
-                        log.debug("Changed permissions for roles (" + roles + ") in " + azGroup.getId() + ": " + permissions);
-                    }
-                }
-                ((SakaiSecurity) securityService).notifyRealmChanged(azGroup.getId(), roles, permissions);
-            } catch (Exception e) {
-                log.warn("Failure while trying to notify SS about realm changes for AZG(" + azGroup.getId() + "): " + e, e);
-            }
-        } // End KNL-1230
 		eventTrackingService.post(eventTrackingService.newEvent(event, azGroup.getReference(), true));
 
 		// close the azGroup object
 		((BaseAuthzGroup) azGroup).closeEdit();
-        ((BaseAuthzGroup) azGroup).m_lastChangedRlFn = null; // cleanup
 
 		// update the db with latest provider, and site security with the latest changes, using the updated azGroup
 		BaseAuthzGroup updatedRealm = (BaseAuthzGroup) m_storage.get(azGroup.getId());
@@ -873,10 +848,6 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 			}
 		}
 		m_storage.remove(azGroup);
-		if (!(cacheManager instanceof SakaiCacheManager) && securityService instanceof SakaiSecurity security) {
-			security.notifyRealmRemoved(azGroup.getId());
-		}
-
 		// track it
 		eventTrackingService.post(eventTrackingService.newEvent(SECURE_REMOVE_AUTHZ_GROUP, azGroup.getReference(), true));
 

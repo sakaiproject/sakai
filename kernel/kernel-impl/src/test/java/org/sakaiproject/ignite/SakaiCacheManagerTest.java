@@ -75,14 +75,8 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
             assertTrue(name, cacheManager.getCache(name).getNativeCache() instanceof IgniteCache<?, ?>);
         }
 
-        for (String name : new String[] {
-                "org.sakaiproject.authz.api.SecurityService.cache",
-                "org.sakaiproject.authz.api.SecurityService.contentCache",
-                "org.sakaiproject.authz.api.SecurityService.superCache",
-                "org.sakaiproject.authz.impl.DbAuthzGroupService.realmRoleGroupCache",
-                "org.sakaiproject.authz.impl.DbAuthzGroupService.realmLocksCache",
-                "org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache" }) {
-            assertTrue(name, cacheManager.getCache(name) instanceof InvalidatingCaffeineCache);
+        for (AuthorizationCache type : AuthorizationCache.values()) {
+            assertTrue(type.name, type.get(cacheManager) instanceof InvalidatingCaffeineCache);
         }
 
         Cache siteCache = cacheManager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
