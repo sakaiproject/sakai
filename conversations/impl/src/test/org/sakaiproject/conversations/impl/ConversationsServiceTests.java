@@ -60,6 +60,7 @@ import org.sakaiproject.event.api.Event;
 import org.sakaiproject.event.api.EventTrackingService;
 import org.sakaiproject.event.api.NotificationService;
 import org.sakaiproject.grading.api.Assignment;
+import org.sakaiproject.grading.api.GradeDefinition;
 import org.sakaiproject.grading.api.GradingService;
 import org.springframework.cache.Cache;
 import org.springframework.cache.concurrent.ConcurrentMapCache;
@@ -2417,6 +2418,40 @@ public class ConversationsServiceTests extends AbstractTransactionalJUnit4Spring
         TopicTransferBean reloaded = conversationsService.getTopicsForSite(site1Id).get(0);
         assertTrue(reloaded.viewed);
         assertEquals(0, reloaded.numberOfUnreadPosts);
+    }
+
+    @Test
+    public void cachedPostsRespectChangesToGradingPermission() throws Exception {
+
+        switchToUser1();
+        TopicTransferBean topic = createTopic(true);
+        PostTransferBean reply = new PostTransferBean();
+        reply.siteId = site1Id;
+        reply.topic = topic.id;
+        reply.setMessage("Graded reply");
+        conversationsService.savePost(reply, true);
+        ConversationsTopic stored = topicRepository.findById(topic.id).orElseThrow();
+        stored.setGradingItemId(276L);
+        topicRepository.save(stored);
+
+        switchToUser2();
+        GradeDefinition grade = new GradeDefinition();
+        grade.setStudentUid(user1);
+        grade.setGrade("85");
+        when(gradingService.getGradesForStudentsForItem(eq(site1Id), eq(site1Id), eq(276L), eq(List.of(user1)))).thenReturn(List.of(grade));
+        when(securityService.unlock(Permissions.GRADE.label, site1Ref)).thenReturn(true);
+        PostTransferBean graded = conversationsService.getPostsByTopicId(site1Id, topic.id, 0, null, null).iterator().next();
+        assertTrue(graded.canGrade);
+        assertEquals("85", graded.grade.getGrade());
+
+        when(securityService.unlock(Permissions.GRADE.label, site1Ref)).thenReturn(false);
+        PostTransferBean ungraded = conversationsService.getPostsByTopicId(site1Id, topic.id, 0, null, null).iterator().next();
+        assertFalse(ungraded.canGrade);
+        assertNull(ungraded.grade);
+
+        when(securityService.unlock(Permissions.GRADE.label, site1Ref)).thenReturn(true);
+        PostTransferBean restored = conversationsService.getPostsByTopicId(site1Id, topic.id, 0, null, null).iterator().next();
+        assertEquals("85", restored.grade.getGrade());
     }
 
     @Test

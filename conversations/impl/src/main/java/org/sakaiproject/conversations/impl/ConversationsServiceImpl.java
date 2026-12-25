@@ -1387,19 +1387,26 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
             }
         }
 
+        // Gradebook access can change independently of the topic. Never cache a grader's list.
+        Long gradingItemId = topic.getGradingItemId();
+        boolean canGrade = gradingItemId != null && securityService.unlock(Permissions.GRADE.label, siteService.siteReference(siteId));
+
         // Evicting the topic marker invalidates every reader without loading their lists.
         // Keep a stable key per reader so a refresh replaces the previous version.
         String readerKey = readerPostsKey(topicId, currentUserId);
-        String version = postsCache.get(topicId, String.class);
+        String version = null;
         PostSort pSort = postSort != null ? postSort : PostSort.NEWEST;
         List<PostTransferBean> fullList = null;
-        if (version == null) {
-            version = UUID.randomUUID().toString();
-            postsCache.put(topicId, version);
-        } else if (StringUtils.isBlank(requestedPostId)) {
-            Map<String, Object> cached = postsCache.get(readerKey, Map.class);
-            if (cached != null && version.equals(cached.get("version")) && pSort == cached.get("sort")) {
-                fullList = (List<PostTransferBean>) cached.get("posts");
+        if (!canGrade) {
+            version = postsCache.get(topicId, String.class);
+            if (version == null) {
+                version = UUID.randomUUID().toString();
+                postsCache.put(topicId, version);
+            } else if (StringUtils.isBlank(requestedPostId)) {
+                Map<String, Object> cached = postsCache.get(readerKey, Map.class);
+                if (cached != null && version.equals(cached.get("version")) && pSort == cached.get("sort")) {
+                    fullList = (List<PostTransferBean>) cached.get("posts");
+                }
             }
         }
 
@@ -1434,17 +1441,11 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
 
             Settings settings = getSettingsForSite(siteId);
 
-            // Load up the grade map for the posters to this topic.
-            List<String> creatorIds
-                = postRepository.findByTopicId(topicId).stream()
-                    .map(p -> p.getMetadata().getCreator()).collect(Collectors.toList());
-
             Map<String, GradeDefinition> posterGrades = Collections.emptyMap();
-            Long gradingItemId = topic.getGradingItemId();
-            String siteRef = siteService.siteReference(siteId);
-            // Check permissions before attempting to get grades to prevent GradingSecurityException
-            // Students who don't have the conversations.grade permission should skip this call
-            if (gradingItemId != null && securityService.unlock(Permissions.GRADE.label, siteRef)) {
+            if (canGrade) {
+                // GradingService filters the supplied list in place.
+                List<String> creatorIds = posts.stream().map(p -> p.getMetadata().getCreator())
+                    .distinct().collect(Collectors.toCollection(ArrayList::new));
                 try {
                     posterGrades = gradingService.getGradesForStudentsForItem(siteId, siteId, gradingItemId, creatorIds)
                         .stream().collect(Collectors.toMap(GradeDefinition::getStudentUid, gd -> gd));
@@ -1514,11 +1515,13 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
                     return 0;
                 });
             }
-            Map<String, Object> userMap = new HashMap<>();
-            userMap.put("posts", fullList);
-            userMap.put("sort", pSort);
-            userMap.put("version", version);
-            postsCache.put(readerKey, userMap);
+            if (!canGrade) {
+                Map<String, Object> userMap = new HashMap<>();
+                userMap.put("posts", fullList);
+                userMap.put("sort", pSort);
+                userMap.put("version", version);
+                postsCache.put(readerKey, userMap);
+            }
         }
 
         int pageSize = serverConfigurationService.getInt(ConversationsService.PROP_THREADS_PAGE_SIZE, 10);
