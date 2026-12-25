@@ -25,8 +25,6 @@ import java.util.Collection;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.ignite.IgniteCache;
-import org.apache.ignite.binary.BinaryObject;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SitePage;
@@ -51,12 +49,15 @@ public class SiteCacheSafe implements SiteCache
     private static final String MAIN_CACHE_NAME = CACHE_PREFIX+"cache";
 
     /**
-     * Cache of site ref -> Site object (or Boolean which indicates the site exists)
+     * Cache of site ref -> Site object
      */
     protected Cache m_cache;
-    private final IgniteCache<String, Object> binarySites;
 
-    // the supporting caches - these only store keys, everything refers back to the site cache for actual data
+    // the supporting caches - these only store small values/keys, everything refers back to the site cache for full Site data
+    /**
+     * Cache of site ref -> Boolean indicating whether the site exists (including negative misses)
+     */
+    protected Cache m_cacheExists;
     /**
      * Cache of tool id -> site ref
      */
@@ -87,7 +88,7 @@ public class SiteCacheSafe implements SiteCache
      */
     public SiteCacheSafe(CacheManager cacheManager, BaseSiteService siteService) {
         m_cache = cacheManager.getCache(MAIN_CACHE_NAME);
-        binarySites = m_cache.getNativeCache() instanceof IgniteCache<?, ?> ignite ? ignite.withKeepBinary() : null;
+        m_cacheExists = cacheManager.getCache(CACHE_PREFIX+"cacheExists");
         m_cacheTools = cacheManager.getCache(CACHE_PREFIX+"cacheTools");
         m_cachePages = cacheManager.getCache(CACHE_PREFIX+"cachePages");
         m_cacheGroups = cacheManager.getCache(CACHE_PREFIX+"cacheGroups");
@@ -106,25 +107,25 @@ public class SiteCacheSafe implements SiteCache
 
     @Override
     public void put(String key, Object payload) {
+        if (payload instanceof Boolean) {
+            m_cacheExists.put(key, payload);
+            return;
+        }
         m_cache.put(key, payload);
         if (payload instanceof Site) {
+            m_cacheExists.put(key, Boolean.TRUE);
             notifyCachePut(key, (Site) payload);
         }
     }
 
     @Override
     public boolean containsKey(String key) {
-        return siteExists(key) != null;
+        return siteExists(key) != null || m_cache.get(key) != null;
     }
 
     @Override
     public Boolean siteExists(String key) {
-        // Both positive and negative markers share this cache with complete sites.
-        Object value = binarySites != null ? binarySites.get(key) : get(key);
-        if (value instanceof Boolean exists) {
-            return exists;
-        }
-        return value instanceof BinaryObject || value instanceof Site ? Boolean.TRUE : null;
+        return m_cacheExists.get(key, Boolean.class);
     }
 
     @Override
@@ -136,6 +137,7 @@ public class SiteCacheSafe implements SiteCache
     @Override
     public void clear() {
         m_cache.clear();
+        m_cacheExists.clear();
         m_cacheGroups.clear();
         m_cachePages.clear();
         m_cacheTools.clear();
@@ -144,12 +146,14 @@ public class SiteCacheSafe implements SiteCache
     @Override
     public boolean remove(String key) {
         Object old = get(key);
+        boolean existed = m_cacheExists.get(key, Boolean.class) != null;
         m_cache.evict(key);
+        m_cacheExists.evict(key);
         Site site = rehydrate(old);
         if (site != null) {
             notifyCacheRemove(site);
         }
-        return old != null;
+        return old != null || existed;
     }
 
     @Override

@@ -79,26 +79,33 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		SiteService sites = getService(SiteService.class);
 		CacheManager manager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
 		Cache cache = manager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
+		Cache existsCache = manager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cacheExists");
 		String id = UUID.randomUUID().toString();
 		String ref = sites.siteReference(id);
 		Assert.assertFalse(sites.siteExists(null));
 		Assert.assertFalse(sites.siteExists(id));
-		Assert.assertEquals(Boolean.FALSE, cache.get(ref, Boolean.class));
+		Assert.assertEquals(Boolean.FALSE, existsCache.get(ref, Boolean.class));
+		Assert.assertNull(cache.get(ref));
 		Assert.assertFalse(sites.siteExists(id));
 
 		Site site = sites.addSite(id, "test");
 		site.setTitle("Existence check");
 		sites.save(site);
 		Assert.assertNotNull(cache.get(ref, Site.class));
+		Assert.assertEquals(Boolean.TRUE, existsCache.get(ref, Boolean.class));
 		Assert.assertTrue(sites.siteExists(id));
 		cache.evict(ref);
+		existsCache.evict(ref);
 		Assert.assertTrue(sites.siteExists(id));
-		Assert.assertEquals(Boolean.TRUE, cache.get(ref, Boolean.class));
+		Assert.assertEquals(Boolean.TRUE, existsCache.get(ref, Boolean.class));
+		Assert.assertNull(cache.get(ref));
 		Assert.assertTrue(sites.siteExists(id));
 		Assert.assertEquals("Existence check", sites.getSite(id).getTitle());
 
 		sites.removeSite(site, true);
+		Assert.assertNull(existsCache.get(ref));
 		Assert.assertFalse(sites.siteExists(id));
+		Assert.assertEquals(Boolean.FALSE, existsCache.get(ref, Boolean.class));
 	}
 
 	@Test
