@@ -104,8 +104,7 @@ public abstract class SakaiStatefulService implements LearningManagementSystem
 			return canLaunchAttemptInternal(contentPackage, 1);
 		}
 
-		// Suspended or abandoned attempts are resumed, properly exited attempts create new attempt
-		long attemptNumber = (latestAttempt.isSuspended() || latestAttempt.isNotExited())
+		long attemptNumber = latestAttempt.canReuseForLaunch(numberOfTries)
 			? latestAttempt.getAttemptNumber()
 			: latestAttempt.getAttemptNumber() + 1;
 

@@ -440,24 +440,13 @@ public class ScormLaunchServiceImpl implements ScormLaunchService
 
             if (latestAttempt != null)
             {
-                if (latestAttempt.isSuspended())
+                if (latestAttempt.canReuseForLaunch(contentPackage.getNumberOfTries()))
                 {
                     attemptNumber = latestAttempt.getAttemptNumber();
                     sessionBean.setAttempt(latestAttempt);
-                    navRequest = SeqNavRequests.NAV_RESUMEALL;
-                }
-                else if (latestAttempt.isNotExited())
-                {
-                    int numberOfTries = contentPackage.getNumberOfTries();
-
-                    if (numberOfTries != -1 && latestAttempt.getAttemptNumber() >= numberOfTries)
+                    if (latestAttempt.isSuspended())
                     {
-                        attemptNumber = latestAttempt.getAttemptNumber() + 1;
-                    }
-                    else
-                    {
-                        attemptNumber = latestAttempt.getAttemptNumber();
-                        sessionBean.setAttempt(latestAttempt);
+                        navRequest = SeqNavRequests.NAV_RESUMEALL;
                     }
                 }
                 else

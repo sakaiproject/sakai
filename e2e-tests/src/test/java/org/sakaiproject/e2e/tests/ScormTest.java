@@ -18,9 +18,11 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import com.microsoft.playwright.FileChooser;
+import com.microsoft.playwright.FrameLocator;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.SelectOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -70,5 +72,37 @@ class ScormTest extends SakaiUiTestBase {
         sakai.toolClick("SCORM Player");
 
         assertThat(page.locator("body")).containsText(Pattern.compile("Golf Explained|RuntimeBasicCalls|SCORM", Pattern.CASE_INSENSITIVE));
+    }
+
+    @Test
+    @Order(4)
+    void disablesLaunchAfterAbandoningLastAttempt() {
+        sakai.login("instructor1");
+        page.navigate(sakaiUrl);
+        sakai.toolClick("SCORM Player");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Configure")).click();
+        page.getByLabel("Number Of Attempts Allowed").selectOption(new SelectOption().setLabel("1"));
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Update")).click();
+
+        sakai.login("student0011");
+        page.navigate(sakaiUrl);
+        sakai.toolClick("SCORM Player");
+        String title = "Golf Explained - Run-time Basic Calls";
+        Locator launchLink = page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true));
+        Page player = page.waitForPopup(launchLink::click);
+        assertThat(player.frameLocator("iframe[title='SCORM content']").frameLocator("#contentFrame")
+            .getByRole(AriaRole.HEADING, new FrameLocator.GetByRoleOptions().setName("Play of the game"))).isVisible();
+
+        // Lose the connection before closing so the SCO cannot suspend or terminate the attempt.
+        context.setOffline(true);
+        try {
+            player.close();
+        } finally {
+            context.setOffline(false);
+        }
+
+        page.reload();
+        assertThat(page.getByText(title, new Page.GetByTextOptions().setExact(true)).first()).isVisible();
+        assertThat(launchLink).hasCount(0);
     }
 }

@@ -59,6 +59,11 @@ public class Attempt implements Serializable
 		this.scoDataManagerMap = new HashMap<>();
 	}
 
+	public boolean canReuseForLaunch(int numberOfTries)
+	{
+		return isSuspended || (isNotExited && (numberOfTries == -1 || attemptNumber < numberOfTries));
+	}
+
 	@Override
 	public boolean equals(Object obj)
 	{
