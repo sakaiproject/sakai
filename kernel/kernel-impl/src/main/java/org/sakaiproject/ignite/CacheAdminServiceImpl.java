@@ -64,7 +64,7 @@ public class CacheAdminServiceImpl implements CacheAdminService {
     // Admin operations wait for the nodes to finish. Ordinary evictions use messaging.
     private Map<String, Long> visitLocalCaches(String name, boolean clear) {
         Map<String, Long> sizes = new HashMap<>();
-        for (Map<String, Long> result : sakaiIgnite.compute().withNoFailover().broadcast(new LocalCacheOperation(name, clear))) {
+        for (Map<String, Long> result : sakaiIgnite.compute(sakaiIgnite.cluster()).withNoFailover().broadcast(new LocalCacheOperation(name, clear))) {
             result.forEach((key, value) -> sizes.merge(key, value, Long::sum));
         }
         return sizes;

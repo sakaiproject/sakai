@@ -58,6 +58,7 @@ public class IgniteCacheInvalidatorClusterTest {
     private static SakaiCacheManager managerA;
     private static SakaiCacheManager managerB;
     private static Map<String, String> configOverrides;
+    private static TcpDiscoveryVmIpFinder sharedIpFinder;
     private static Path workDirA;
     private static Path workDirB;
 
@@ -67,7 +68,7 @@ public class IgniteCacheInvalidatorClusterTest {
         System.setProperty("IGNITE_QUIET", "true");
         System.setProperty("IGNITE_PERFORMANCE_SUGGESTIONS_DISABLED", "true");
 
-        TcpDiscoveryVmIpFinder sharedIpFinder = new TcpDiscoveryVmIpFinder(true);
+        sharedIpFinder = new TcpDiscoveryVmIpFinder(true);
         sharedIpFinder.setAddresses(Collections.singletonList("127.0.0.1:47500..47509"));
 
         workDirA = Files.createTempDirectory("ignite-l1-nodeA");
@@ -186,6 +187,40 @@ public class IgniteCacheInvalidatorClusterTest {
         peer.put("super@user", true);
         local.evict("super@user");
         assertNull(peer.get("super@user"));
+    }
+
+    @Test
+    public void administrativeResetsIncludeClientNodes() throws Exception {
+        Path workDir = Files.createTempDirectory("ignite-l1-client");
+        try (Ignite client = Ignition.start(nodeConfig("l1-client-" + UUID.randomUUID(), sharedIpFinder, workDir).setClientMode(true))) {
+            IgniteCacheInvalidator invalidator = new IgniteCacheInvalidator();
+            invalidator.setSakaiIgnite(client);
+            invalidator.init();
+            try {
+                SakaiCacheManager manager = new SakaiCacheManager();
+                manager.setCacheInvalidator(invalidator);
+                manager.setServerConfigurationService(mockConfig(configOverrides));
+                CacheAdminServiceImpl admin = new CacheAdminServiceImpl();
+                admin.setSakaiIgnite(igniteA);
+                admin.setSakaiCacheManager(managerA);
+                Cache serverCache = managerA.getCache("shared." + UUID.randomUUID());
+                Cache clientCache = manager.getCache(serverCache.getName());
+                serverCache.put("key", "server");
+                clientCache.put("key", "client");
+                assertEquals(Long.valueOf(2), admin.getLocalCacheSizes().get(serverCache.getName()));
+                assertTrue(admin.clearLocalCache(serverCache.getName()));
+                assertNull(serverCache.get("key"));
+                assertNull(clientCache.get("key"));
+
+                serverCache.put("key", "server");
+                clientCache.put("key", "client");
+                admin.clearAllCaches();
+                assertNull(serverCache.get("key"));
+                assertNull(clientCache.get("key"));
+            } finally {
+                invalidator.destroy();
+            }
+        }
     }
 
     @Test
