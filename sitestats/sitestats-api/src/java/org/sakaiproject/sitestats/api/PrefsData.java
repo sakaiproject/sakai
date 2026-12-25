@@ -48,6 +48,18 @@ public class PrefsData implements Serializable {
 		showOwnStatisticsToStudents = true;
 	}
 
+	public PrefsData(PrefsData source) {
+		this();
+		this.showOwnStatisticsToStudents = source.showOwnStatisticsToStudents;
+		this.gradesThreshold = source.gradesThreshold;
+		this.useAllTools = source.useAllTools;
+		this.listToolEventsOnlyAvailableInSite = source.listToolEventsOnlyAvailableInSite;
+		this.chartIn3D = source.chartIn3D;
+		this.chartTransparency = source.chartTransparency;
+		this.itemLabelsVisible = source.itemLabelsVisible;
+		source.toolEventsDef.forEach(tool -> toolEventsDef.add(tool.clone()));
+	}
+
 	public List<ToolInfo> getToolEventsDef() {
 		return toolEventsDef;
 	}

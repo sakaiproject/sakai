@@ -815,7 +815,10 @@ public class ReportManagerTest extends AbstractTransactionalJUnit4SpringContextT
 		assertNull(reportManager.getReportDefinition(100));
 		// normal
 		assertTrue(reportManager.saveReportDefinition(rd));
-		assertNotNull(reportManager.getReportDefinition(rd.getId()));
+		ReportDef editable = reportManager.getReportDefinition(rd.getId());
+		String originalTitle = editable.getTitle();
+		editable.setTitle("Unsaved");
+		assertEquals(originalTitle, reportManager.getReportDefinition(rd.getId()).getTitle());
 		// hidden
 		ReportDef rd2 = new ReportDef();
 		rd2.setId(0);
@@ -848,6 +851,8 @@ public class ReportManagerTest extends AbstractTransactionalJUnit4SpringContextT
 		list = reportManager.getReportDefinitions(FakeData.SITE_A_ID, true, true);
 		assertNotNull(list);
 		assertEquals(3, list.size());
+		list.clear();
+		assertEquals(3, reportManager.getReportDefinitions(FakeData.SITE_A_ID, true, true).size());
 		list = reportManager.getReportDefinitions(FakeData.SITE_A_ID, true, false);
 		assertNotNull(list);
 		assertEquals(2, list.size());

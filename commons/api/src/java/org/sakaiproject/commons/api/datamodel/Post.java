@@ -65,6 +65,27 @@ public class Post implements Entity {
         releaseDate = now;
     }
 
+    public Post(Post source) {
+        this.content = source.content;
+        this.createdDate = source.createdDate;
+        this.creatorDisplayName = source.creatorDisplayName;
+        this.creatorUserName = source.creatorUserName;
+        this.creatorId = source.creatorId;
+        this.id = source.id;
+        this.modifiedDate = source.modifiedDate;
+        this.releaseDate = source.releaseDate;
+        this.numberOfComments = source.numberOfComments;
+        this.numberOfLikes = source.numberOfLikes;
+        this.embedder = source.embedder;
+        this.siteId = source.siteId;
+        this.commonsId = source.commonsId;
+        this.url = source.url;
+        this.priority = source.priority;
+        for (Comment comment : source.comments) {
+            comments.add(new Comment(comment, this));
+        }
+    }
+
     public Post(ResultSet rs) throws SQLException {
 
         this.setId(rs.getString("ID"));

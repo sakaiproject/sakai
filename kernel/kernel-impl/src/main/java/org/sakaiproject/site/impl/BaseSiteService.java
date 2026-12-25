@@ -2224,7 +2224,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			}
 			else
 			{
-				m_userSiteCache.put(userId, sites);
+				m_userSiteCache.put(userId, copyUserSites(sites));
 			}
 		}
 	}
@@ -2279,15 +2279,20 @@ public abstract class BaseSiteService implements SiteService, Observer
 			List<Site> cached = m_userSiteCache.get(userId, List.class);
 			if (cached != null)
 			{
-				// return fresh copies with live services re-attached, same as getCachedSite()
-				userSites = new ArrayList<>(cached.size());
-				for (Site site : cached)
-				{
-					userSites.add(new BaseSite(this, site, true));
-				}
+				userSites = copyUserSites(cached);
 			}
 		}
 		return userSites;
+	}
+
+	private List<Site> copyUserSites(List<Site> sites)
+	{
+		List<Site> copies = new ArrayList<>(sites.size());
+		for (Site site : sites)
+		{
+			copies.add(new BaseSite(this, site, true));
+		}
+		return copies;
 	}
 
 	/**

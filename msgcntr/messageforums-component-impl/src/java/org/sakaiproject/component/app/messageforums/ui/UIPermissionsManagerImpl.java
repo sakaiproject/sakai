@@ -853,7 +853,7 @@ public class UIPermissionsManagerImpl implements UIPermissionsManager {
             if (cachedGroupIds == null) {
                 Collection<Group> groups = site.getGroupsWithMember(userId);
                 groupIds = groups.stream().map(Group::getId).collect(Collectors.toSet());
-                userGroupMembershipCache.put(cacheKey, Collections.unmodifiableSet(groupIds));
+                userGroupMembershipCache.put(cacheKey, Set.copyOf(groupIds));
             } else {
                 groupIds.addAll(cachedGroupIds);
             }

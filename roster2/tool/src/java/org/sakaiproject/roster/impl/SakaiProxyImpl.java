@@ -567,20 +567,17 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
         //remove duplicates. Yes, its a Set but there can be dupes because its storing objects and from multiple groups.
         Set<String> check = new HashSet<>();
         List<RosterMember> cleanedMembers = new ArrayList<>();
-        for (RosterMember m : filtered) {
-            if (check.add(m.getUserId())) {
+        boolean canViewEmail = isAllowed(currentUserId, RosterFunctions.ROSTER_FUNCTION_VIEWEMAIL, site.getReference());
+        for (RosterMember member : filtered) {
+            if (check.add(member.getUserId())) {
+                RosterMember m = new RosterMember(member, canViewEmail);
                 cleanedMembers.add(m);
 
-                // Now strip out any unauthorised info
-                if (!isAllowed(currentUserId, RosterFunctions.ROSTER_FUNCTION_VIEWEMAIL, site.getReference())) {
-                    m.setEmail(null);
-                } else {
-                    if (StringUtils.isEmpty(m.getEmail())) {
-                        try {
-                            m.setEmail(userDirectoryService.getUser(m.getUserId()).getEmail());
-                        } catch (UserNotDefinedException unde) {
-                            log.debug("Unable to find user {} in directory service", m.getUserId());
-                        }
+                if (canViewEmail && StringUtils.isEmpty(m.getEmail())) {
+                    try {
+                        m.setEmail(userDirectoryService.getUser(m.getUserId()).getEmail());
+                    } catch (UserNotDefinedException unde) {
+                        log.debug("Unable to find user {} in directory service", m.getUserId());
                     }
                 }
             }
@@ -851,7 +848,6 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
 
         if (membersMap == null) {
             membersMap = new HashMap<>();
-            cache.put(siteId, membersMap);
         }
 
         if (membersMap.containsKey(enrollmentSetId + "#all")
@@ -903,16 +899,11 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             waiting.sort(memberComparator);
             enrolled.sort(memberComparator);
 
-            log.debug("Caching all enrollment set members on '{}#all' ...", enrollmentSetId);
+            // Publish all three lists together without editing a cached map.
+            membersMap = new HashMap<>(membersMap);
             membersMap.put(enrollmentSetId + "#all", members);
-            log.debug("Caching watlisted members on '{}#wait' ...", enrollmentSetId);
             membersMap.put(enrollmentSetId + "#wait", waiting);
-            log.debug("Caching enrolled members on '{}#enrolled' ...", enrollmentSetId);
             membersMap.put(enrollmentSetId + "#enrolled", enrolled);
-
-            // membersMap is a plain value pulled out of the cache; Ignite deserializes a fresh
-            // copy on get(), so the mutations above only reach the actual cache if we put the
-            // updated map back here.
             cache.put(siteId, membersMap);
         }
         return membersMap;

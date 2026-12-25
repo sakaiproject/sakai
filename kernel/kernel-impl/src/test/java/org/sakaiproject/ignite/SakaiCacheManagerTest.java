@@ -64,10 +64,33 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
         assertTrue("AuthenticationManager should remain Ignite-backed",
                 authCache.getNativeCache() instanceof IgniteCache<?, ?>);
 
+        for (String name : new String[] {
+                "org.sakaiproject.event.api.ActivityService.userActivityCache",
+                "org.sakaiproject.sitestats.impl.view.SiteStatsReportPreviewServiceImpl",
+                "org.sakaiproject.delegatedaccess.logic.ProjectLogic.restrictedAuthToolsCache",
+                "org.sakaiproject.delegatedaccess.logic.ProjectLogic.restrictedPublicToolsCache",
+                "org.sakaiproject.unboundid.UnboundidDirectoryProvider.negativeCache",
+                "org.sakaiproject.microsoft.impl.MicrosoftAuthorizationServiceImpl_cache",
+                "org.sakaiproject.microsoft.impl.MicrosoftCommonServiceImpl_cache" }) {
+            assertTrue(name, cacheManager.getCache(name).getNativeCache() instanceof IgniteCache<?, ?>);
+        }
+
         Cache siteCache = cacheManager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
         assertNotNull(siteCache);
         assertTrue("Site cache should use local Caffeine L1",
                 siteCache.getNativeCache() instanceof com.github.benmanes.caffeine.cache.Cache<?, ?>);
+    }
+
+    @Test
+    public void directoryUpdatesRequireAnExplicitPut() {
+        CacheManager manager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
+        Cache directory = manager.getCache("org.sakaiproject.microsoft.impl.MicrosoftCommonServiceImpl_cache");
+        Map<String, String> teams = new HashMap<>();
+        teams.put("team", "Original");
+        directory.put("teams", teams);
+        teams.clear();
+        directory.get("teams", Map.class).clear();
+        assertEquals("Original", directory.get("teams", Map.class).get("team"));
     }
 
     @Test

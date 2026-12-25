@@ -72,7 +72,6 @@ public class MicrosoftAuthorizationServiceImpl implements MicrosoftAuthorization
 	private Cache cache = null;
 	
 	private static final String CACHE_NAME = MicrosoftAuthorizationServiceImpl.class.getName() + "_cache";
-	private static final String CACHE_TOKENS = "key::tokens";
 
 	private Cache getCache() {
 		if(cache == null) {
@@ -230,74 +229,36 @@ public class MicrosoftAuthorizationServiceImpl implements MicrosoftAuthorization
 
 	@Override
 	public void saveAccessToken(MicrosoftAccessToken accessToken) {
-		log.debug("Saving token: sakaiUserId={}, mcUser={}, token={}, account={}", accessToken.getSakaiUserId(), accessToken.getMicrosoftUserId(), accessToken.getAccessToken(), accessToken.getAccount());
-		
 		if (microsoftAccessTokenRepository.exists(accessToken.getSakaiUserId())) {
 			microsoftAccessTokenRepository.merge(accessToken);
 		} else {
 			microsoftAccessTokenRepository.save(accessToken);
 		}
 
-		//update cache
-		Map<String, MicrosoftAccessToken> tokensMap = new HashMap<String, MicrosoftAccessToken>();
-		
-		Cache.ValueWrapper cachedValue = getCache().get(CACHE_TOKENS);
-		if(cachedValue != null) {
-			tokensMap = (Map<String, MicrosoftAccessToken>)cachedValue.get();
-		} 
-		tokensMap.put(accessToken.getSakaiUserId(), accessToken);
-		
-		log.debug("Storing access token (SAVE) in cache");
-		getCache().put(CACHE_TOKENS, tokensMap);
+		getCache().put(accessToken.getSakaiUserId(), accessToken);
 	}
 
 	@Override
 	public MicrosoftAccessToken getAccessToken(String userId) {
-		log.debug("Getting token for user: {}", userId);
-		
-		Cache.ValueWrapper cachedValue = getCache().get(CACHE_TOKENS);
-		if(cachedValue != null) {
-			Map<String, MicrosoftAccessToken> tokensMap = (Map<String, MicrosoftAccessToken>)cachedValue.get();
-			if(tokensMap.containsKey(userId)) {
-				log.debug("Access Token From CACHE!!!");
-				return tokensMap.get(userId);
+		MicrosoftAccessToken token = getCache().get(userId, MicrosoftAccessToken.class);
+		if (token == null) {
+			token = microsoftAccessTokenRepository.findBySakaiId(userId);
+			if (token != null) {
+				getCache().put(userId, token);
 			}
 		}
-		
-		log.debug("Access Token From DB!!!");
-		MicrosoftAccessToken ret = microsoftAccessTokenRepository.findBySakaiId(userId);
-		
-		if(ret != null) {
-			//update cache
-			Map<String, MicrosoftAccessToken> tokensMap = new HashMap<String, MicrosoftAccessToken>();
-			if(cachedValue != null) {
-				tokensMap = (Map<String, MicrosoftAccessToken>)cachedValue.get();
-			} 
-			tokensMap.put(ret.getSakaiUserId(), ret);
-			
-			getCache().put(CACHE_TOKENS, tokensMap);
-		}
-		
-		return ret;
+		return token;
 	}
-	
+
 	@Override
 	public boolean revokeAccessToken(String userId) {
 		try {
 			microsoftAccessTokenRepository.delete(microsoftAccessTokenRepository.findBySakaiId(userId));
 			
-			//update cache
-			Cache.ValueWrapper cachedValue = getCache().get(CACHE_TOKENS);
-			if(cachedValue != null) {
-				Map<String, MicrosoftAccessToken> tokensMap = (Map<String, MicrosoftAccessToken>)cachedValue.get();
-				tokensMap.remove(userId);
-				
-				getCache().put(CACHE_TOKENS, tokensMap);
-			}
-			
+			getCache().evict(userId);
 			return true;
 		}catch(Exception e) {
-			log.warn("Error removing Microsoft Access Token for user {}: {}", userId, e.getMessage());
+			log.warn("Error removing Microsoft access token for user {}", userId, e);
 		}
 		return false;
 	}

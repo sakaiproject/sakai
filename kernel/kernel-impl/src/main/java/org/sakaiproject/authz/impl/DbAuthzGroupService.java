@@ -1009,7 +1009,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			}
 
 			if (cachedRealmLock != null) {
-				realm.m_realmLocks = cachedRealmLock;
+				realm.m_realmLocks = copyLocks(cachedRealmLock);
 			} else {
 				String realmLocksSql = dbAuthzGroupSql.getSelectRealmLocksSql();
 				m_sql.dbRead(conn, realmLocksSql, new String[] {realm.getId()}, (SqlReader) result -> {
@@ -1025,7 +1025,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 					}
 					return null;
 				});
-				realmLocksCache.put(realm.getId(), realm.m_realmLocks);
+				realmLocksCache.put(realm.getId(), copyLocks(realm.m_realmLocks));
 			}
 		}
 
@@ -1085,16 +1085,11 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			if (authzGroupIds == null || userid == null || authzGroupIds.size() < 1)
 				return new ArrayList(); // empty list
 
-			// first consult the cache
-			UserAndGroups uag = authzUserGroupIdsCache.get(userid, UserAndGroups.class);
-			if (uag != null) {
-				List<String> result = uag.getRealmQuery(new HashSet<String>(authzGroupIds));
-				log.debug(uag.toString());
-				if (result != null) {
-					// hit
-					return result;
-				}
-				// miss
+			// Match exact realm sets while retaining per-user eviction.
+			Set<String> query = Set.copyOf(authzGroupIds);
+			Map<Set<String>, List<String>> cached = authzUserGroupIdsCache.get(userid, Map.class);
+			if (cached != null && cached.containsKey(query)) {
+				return new ArrayList<>(cached.get(query));
 			}
 
 			// not in the cache
@@ -1109,13 +1104,9 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 
 			List dbResult = sqlService.dbRead(statement, fields, null );
 
-			// no cache for user so create
-			if (uag == null) {
-				uag =  new UserAndGroups(userid);
-			}
-			// add to the users cache
-			uag.addRealmQuery(new HashSet<String>(authzGroupIds), dbResult);
-			authzUserGroupIdsCache.put(userid, uag);
+			Map<Set<String>, List<String>> updated = cached == null ? new HashMap<>() : new HashMap<>(cached);
+			updated.put(query, List.copyOf(dbResult));
+			authzUserGroupIdsCache.put(userid, updated);
 
 			return dbResult;
 		}
@@ -3146,84 +3137,10 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
             return new RealmLock(key, reference, lockMode);
         }
 
-		private static class UserAndGroups implements Serializable
-		{
-			String user;
-			long total;
-			long hit;
-			Map<Long, List<String>> realmsQuery;
-
-			public UserAndGroups(String userid) {
-				this.user = userid;
-				this.total = 0;
-				this.hit = 0;
-				this.realmsQuery = new HashMap<Long, List<String>>();
-			}
-
-			void addRealmQuery(Set<String> query, List<String> result) {
-				if (query == null || query.size() < 1) return;
-				total++;
-				Long queryHash = computeRealmQueryHash(query);
-
-				if (queryHash != null) {
-					if (result == null) result = Collections.emptyList();
-					realmsQuery.put(queryHash, result);
-				}
-			}
-
-			List<String> getRealmQuery(Set<String> query) {
-				if (query == null || query.size() < 1) return null;
-				List<String> result = null;
-
-				total++;
-				Long queryHash = computeRealmQueryHash(query);
-
-				if (queryHash != null) {
-					if (realmsQuery.containsKey(queryHash)) {
-						result = realmsQuery.get(queryHash);
-						hit++;
-					}
-				}
-				return result;
-			}
-
-			Long computeRealmQueryHash(Set<String> query) {
-
-				if (query == null || query.size() == 0) return null;
-
-				long hash = 0;
-				for (String q : query) {
-					hash += q.hashCode();
-				}
-
-				return Long.valueOf(hash);
-			}
-
-			@Override
-			public int hashCode() {
-				return user.hashCode();
-			}
-
-			@Override
-			public boolean equals(Object obj) {
-				if (obj == null) return false;
-				if (this == obj) return true;
-				if (getClass() != obj.getClass())
-					return false;
-				UserAndGroups other = (UserAndGroups) obj;
-				if (user == null) {
-					if (other.user != null)
-						return false;
-				} else if (!user.equals(other.user))
-					return false;
-				return true;
-			}
-
-			@Override
-			public String toString() {
-				return "UserAndGroups [" + (user != null ? "user=" + user : "") + "]" +
-					" size=" + realmsQuery.size() + ", total=" + total + ", hits=" + hit + ", hit ratio=" + (hit * 100) / (float) total;
-			}
+		private Set<RealmLock> copyLocks(Set<RealmLock> locks) {
+			Set<RealmLock> copy = new HashSet<>();
+			locks.forEach(lock -> copy.add(new RealmLock(lock)));
+			return copy;
 		}
 
 		public class RealmAndProvider

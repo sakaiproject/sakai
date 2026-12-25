@@ -45,7 +45,14 @@
                 <value>org.sakaiproject.lti.impl.SakaiAccessTokenServiceImpl_cache</value>
                 <value>org.sakaiproject.lti13.ClientAssertionReplay_cache</value>
                 <value>org.sakaiproject.lti.util.SakaiKeySetUtil_cache</value>
-                <value>org.sakaiproject.event.api.ActivityService</value>
+                <!-- Cross-node state and mutable Microsoft directory data require distributed storage. -->
+                <value>org.sakaiproject.event.api.ActivityService.userActivityCache</value>
+                <value>org.sakaiproject.sitestats.impl.view.SiteStatsReportPreviewServiceImpl</value>
+                <value>org.sakaiproject.delegatedaccess.logic.ProjectLogic.restrictedAuthToolsCache</value>
+                <value>org.sakaiproject.delegatedaccess.logic.ProjectLogic.restrictedPublicToolsCache</value>
+                <value>org.sakaiproject.unboundid.UnboundidDirectoryProvider.negativeCache</value>
+                <value>org.sakaiproject.microsoft.impl.MicrosoftAuthorizationServiceImpl_cache</value>
+                <value>org.sakaiproject.microsoft.impl.MicrosoftCommonServiceImpl_cache</value>
                 <value>org.sakaiproject.event.api.UsageSessionService.recentUserRefresh</value>
             </set>
         </property>
