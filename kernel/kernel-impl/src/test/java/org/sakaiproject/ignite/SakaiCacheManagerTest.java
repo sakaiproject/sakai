@@ -41,7 +41,6 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -109,6 +108,18 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
         teams.clear();
         directory.get("teams", Map.class).clear();
         assertEquals("Original", directory.get("teams", Map.class).get("team"));
+    }
+
+    @Test
+    public void nullKeysAreIgnoredWithoutCallingTheLoader() {
+        Cache cache = getService(SakaiCacheManager.class).getCache("org.sakaiproject.site.impl.SiteCacheImpl.cacheTools");
+        cache.put(null, "value");
+        assertNull(cache.putIfAbsent(null, "value"));
+        assertNull(cache.get(null));
+        assertNull(cache.get(null, String.class));
+        assertNull(cache.get(null, () -> { throw new AssertionError("Unexpected load"); }));
+        cache.evict(null);
+        assertFalse(cache.evictIfPresent(null));
     }
 
     @Test
@@ -190,15 +201,12 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
         props.put("cache." + overriddenName + ".ttlSeconds", "600");
 
         ServerConfigurationService config = mock(ServerConfigurationService.class);
-        when(config.getBoolean(anyString(), anyBoolean())).thenAnswer(inv -> {
-            String val = props.get(inv.getArgument(0));
-            return val != null ? Boolean.parseBoolean(val) : inv.getArgument(1);
-        });
         when(config.getString(anyString())).thenAnswer(inv -> props.get(inv.getArgument(0)));
         when(config.getString(anyString(), anyString())).thenAnswer(inv ->
                 props.getOrDefault(inv.getArgument(0), inv.getArgument(1)));
 
         SakaiCacheManager manager = new SakaiCacheManager();
+        manager.setCacheInvalidator(new IgniteCacheInvalidator());
         manager.setServerConfigurationService(config);
         manager.setLocalCacheNames(Set.of(legacyName, eternalName, "disabled"));
         props.put("cache." + overriddenName + ".mode", "local");

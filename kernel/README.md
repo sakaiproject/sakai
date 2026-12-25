@@ -62,16 +62,12 @@ evicts stale entries. Caffeine returns the same object to multiple callers.
 Use immutable values or copy snapshots before editing them.
 
 * On a miss, populate with `put`, `putIfAbsent` or `get(key, loader)`. These
-  operations stay local by default so that two readers can warm both nodes.
+  operations stay local so that two readers can warm both nodes.
 * When the data changes, explicitly `evict` each affected key, even when the
   writing node has no entry. Include old identifiers, removed members, cached
   misses and derived lists. Use `clear` when every key is affected. Evictions
   and clears reach peers through Ignite messaging. After eviction, optionally
   warm the local entry with the saved value.
-* A Spring `@CachePut` alone cannot signal a change. For a legacy writer that
-  still relies on puts, set `cache.<cacheName>.invalidateOnPut=true` on all
-  nodes until the writer explicitly evicts. The global default is
-  `cache.l1.invalidateOnPut=false`.
 * Keep authoritative shared state in Ignite. Invalidation messages are
   asynchronous and do not provide transactional consistency.
 

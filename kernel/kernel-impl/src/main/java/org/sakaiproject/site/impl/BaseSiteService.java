@@ -640,7 +640,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		return false;
 	}
 
-	private void cacheSite(Site site)
+	private void cacheUpdatedSite(Site site)
 	{
 		invalidateCachedSite(site.getId());
 		cacheLoadedSite(site);
@@ -960,7 +960,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		}
 		
 		clearUserCacheForSite(site);
-		cacheSite(site);
+		cacheUpdatedSite(site);
 
 		try
 		{
@@ -993,7 +993,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		}
 		
 		clearUserCacheForSite(site);
-		cacheSite(site);
+		cacheUpdatedSite(site);
 
 		try
 		{
@@ -1048,7 +1048,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		m_storage.save(site);
 		
 		clearUserCacheForSite(site);
-		cacheSite(site);
+		cacheUpdatedSite(site);
 
 		// save any modified azgs
 		try

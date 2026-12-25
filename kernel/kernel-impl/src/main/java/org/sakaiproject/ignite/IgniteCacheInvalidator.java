@@ -16,9 +16,12 @@
 package org.sakaiproject.ignite;
 
 import java.io.Serializable;
+import java.util.Collections;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Function;
 
 import org.apache.ignite.Ignite;
 import org.apache.ignite.IgniteException;
@@ -105,8 +108,12 @@ public class IgniteCacheInvalidator {
         }
     }
 
-    public void register(String cacheName, InvalidatingCaffeineCache cache) {
-        registeredCaches.put(cacheName, cache);
+    InvalidatingCaffeineCache getOrCreate(String name, Function<String, InvalidatingCaffeineCache> factory) {
+        return registeredCaches.computeIfAbsent(name, factory);
+    }
+
+    Map<String, InvalidatingCaffeineCache> getLocalCaches() {
+        return Collections.unmodifiableMap(registeredCaches);
     }
 
     public void invalidateKey(String cacheName, Object key) {

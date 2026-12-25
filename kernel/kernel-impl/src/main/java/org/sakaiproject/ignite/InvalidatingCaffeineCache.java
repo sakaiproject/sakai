@@ -18,7 +18,6 @@ package org.sakaiproject.ignite;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.cache.caffeine.CaffeineCache;
@@ -33,19 +32,17 @@ import com.github.benmanes.caffeine.cache.stats.CacheStats;
 public class InvalidatingCaffeineCache extends CaffeineCache {
 
     private final IgniteCacheInvalidator invalidator;
-    private final boolean invalidateOnPut;
     private final AtomicLong remoteInvalidations = new AtomicLong();
 
     public InvalidatingCaffeineCache(
             String name,
             com.github.benmanes.caffeine.cache.Cache<Object, Object> cache,
-            IgniteCacheInvalidator invalidator,
-            boolean invalidateOnPut) {
+            IgniteCacheInvalidator invalidator) {
         super(name, cache, true);
         this.invalidator = invalidator;
-        this.invalidateOnPut = invalidateOnPut && invalidator != null;
     }
 
+    // Sakai treats null keys as misses. Caffeine rejects them.
     @Override
     protected Object lookup(Object key) {
         return key == null ? null : super.lookup(key);
@@ -53,45 +50,20 @@ public class InvalidatingCaffeineCache extends CaffeineCache {
 
     @Override
     public <T> T get(Object key, Callable<T> valueLoader) {
-        if (key == null) {
-            return null;
-        }
-        if (!invalidateOnPut) {
-            return super.get(key, valueLoader);
-        }
-        AtomicBoolean loaded = new AtomicBoolean();
-        T value = super.get(key, () -> {
-            loaded.set(true);
-            return valueLoader.call();
-        });
-        if (loaded.get()) {
-            invalidator.invalidateKey(getName(), key);
-        }
-        return value;
+        return key == null ? null : super.get(key, valueLoader);
     }
 
     @Override
     public void put(Object key, @Nullable Object value) {
-        if (key == null) {
-            return;
-        }
-        super.put(key, value);
-        if (invalidateOnPut) {
-            invalidator.invalidateKey(getName(), key);
+        if (key != null) {
+            super.put(key, value);
         }
     }
 
     @Override
     @Nullable
     public ValueWrapper putIfAbsent(Object key, @Nullable Object value) {
-        if (key == null) {
-            return null;
-        }
-        ValueWrapper existing = super.putIfAbsent(key, value);
-        if (existing == null && invalidateOnPut) {
-            invalidator.invalidateKey(getName(), key);
-        }
-        return existing;
+        return key == null ? null : super.putIfAbsent(key, value);
     }
 
     @Override
@@ -106,9 +78,7 @@ public class InvalidatingCaffeineCache extends CaffeineCache {
         }
         boolean removed = super.evictIfPresent(key);
         // A peer may have the key even when this node does not.
-        if (invalidator != null) {
-            invalidator.invalidateKey(getName(), key);
-        }
+        invalidator.invalidateKey(getName(), key);
         return removed;
     }
 
@@ -120,9 +90,7 @@ public class InvalidatingCaffeineCache extends CaffeineCache {
     @Override
     public boolean invalidate() {
         boolean removed = super.invalidate();
-        if (invalidator != null) {
-            invalidator.invalidateAll(getName());
-        }
+        invalidator.invalidateAll(getName());
         return removed;
     }
 

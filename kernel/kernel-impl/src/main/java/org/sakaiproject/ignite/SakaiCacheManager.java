@@ -22,8 +22,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 import org.apache.commons.lang3.StringUtils;
 import org.sakaiproject.component.api.ServerConfigurationService;
@@ -49,7 +47,6 @@ public class SakaiCacheManager implements CacheManager {
     static final String PROP_DEFAULT_MAX_SIZE = "cache.l1.default.maxSize";
     static final String PROP_DEFAULT_TTL_SECONDS = "cache.l1.default.ttlSeconds";
     static final String PROP_DEFAULT_TTI_SECONDS = "cache.l1.default.ttiSeconds";
-    static final String PROP_INVALIDATE_ON_PUT = "cache.l1.invalidateOnPut";
 
     static final long DEFAULT_MAX_SIZE = 10_000L;
     static final long DEFAULT_TTL_SECONDS = 7_200L;
@@ -67,8 +64,6 @@ public class SakaiCacheManager implements CacheManager {
     @Setter
     private Set<String> localCacheNames = Collections.emptySet();
 
-    private final ConcurrentMap<String, InvalidatingCaffeineCache> localCaches = new ConcurrentHashMap<>();
-
     @Override
     @Nullable
     public Cache getCache(String name) {
@@ -78,12 +73,12 @@ public class SakaiCacheManager implements CacheManager {
         if (isDistributed(name)) {
             return igniteCacheManager.getCache(name);
         }
-        return localCaches.computeIfAbsent(name, this::createLocalCache);
+        return cacheInvalidator.getOrCreate(name, this::createLocalCache);
     }
 
     @Override
     public Collection<String> getCacheNames() {
-        Set<String> names = new LinkedHashSet<>(localCaches.keySet());
+        Set<String> names = new LinkedHashSet<>(getLocalCaches().keySet());
         if (igniteCacheManager != null) {
             names.addAll(igniteCacheManager.getCacheNames());
         }
@@ -91,7 +86,7 @@ public class SakaiCacheManager implements CacheManager {
     }
 
     Map<String, InvalidatingCaffeineCache> getLocalCaches() {
-        return Collections.unmodifiableMap(localCaches);
+        return cacheInvalidator.getLocalCaches();
     }
 
     void broadcastAuthorizationChange(CacheInvalidationMessage change) {
@@ -136,9 +131,6 @@ public class SakaiCacheManager implements CacheManager {
                 : parseLongOrDefault(legacyParams.get("timeToIdleSeconds"), "memory." + cacheName + " (timeToIdleSeconds)", defaultTtiSeconds);
         long ttiSeconds = getLong("cache." + cacheName + ".ttiSeconds", legacyTtiSeconds);
 
-        boolean defaultInvalidateOnPut = getBoolean(PROP_INVALIDATE_ON_PUT, false);
-        boolean invalidateOnPut = getBoolean("cache." + cacheName + ".invalidateOnPut", defaultInvalidateOnPut);
-
         Caffeine<Object, Object> builder = Caffeine.newBuilder()
                 .maximumSize(maxSize)
                 .recordStats();
@@ -149,14 +141,9 @@ public class SakaiCacheManager implements CacheManager {
             builder.expireAfterAccess(Duration.ofSeconds(ttiSeconds));
         }
 
-        InvalidatingCaffeineCache cache = new InvalidatingCaffeineCache(
-                cacheName, builder.build(), cacheInvalidator, invalidateOnPut);
-        if (cacheInvalidator != null) {
-            cacheInvalidator.register(cacheName, cache);
-        }
-        log.debug("Created local Caffeine L1 cache {} (maxSize={}, ttlSeconds={}, ttiSeconds={}, invalidateOnPut={})",
-                cacheName, maxSize, ttlSeconds, ttiSeconds, invalidateOnPut);
-        return cache;
+        log.debug("Created local Caffeine cache {} (maxSize={}, ttlSeconds={}, ttiSeconds={})",
+                cacheName, maxSize, ttlSeconds, ttiSeconds);
+        return new InvalidatingCaffeineCache(cacheName, builder.build(), cacheInvalidator);
     }
 
     /**
@@ -201,12 +188,6 @@ public class SakaiCacheManager implements CacheManager {
             log.warn("Invalid long value '{}' for property {}; using default {}", raw, key, defaultValue);
             return defaultValue;
         }
-    }
-
-    private boolean getBoolean(String key, boolean defaultValue) {
-        return serverConfigurationService != null
-                ? serverConfigurationService.getBoolean(key, defaultValue)
-                : defaultValue;
     }
 
     private long getLong(String key, long defaultValue) {

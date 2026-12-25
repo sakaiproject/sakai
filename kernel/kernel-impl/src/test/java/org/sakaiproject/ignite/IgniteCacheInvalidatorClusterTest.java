@@ -18,7 +18,6 @@ package org.sakaiproject.ignite;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -41,8 +40,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -58,7 +56,6 @@ public class IgniteCacheInvalidatorClusterTest {
     private static IgniteCacheInvalidator invalidatorB;
     private static SakaiCacheManager managerA;
     private static SakaiCacheManager managerB;
-    private static Map<String, String> configOverrides;
     private static TcpDiscoveryVmIpFinder sharedIpFinder;
     private static Path workDirA;
     private static Path workDirB;
@@ -76,8 +73,7 @@ public class IgniteCacheInvalidatorClusterTest {
         workDirB = Files.createTempDirectory("ignite-l1-nodeB");
 
         igniteA = Ignition.start(nodeConfig("l1-cluster-a-" + UUID.randomUUID(), sharedIpFinder, workDirA));
-        configOverrides = new HashMap<>();
-        ServerConfigurationService config = mockConfig(configOverrides);
+        ServerConfigurationService config = localCacheConfig();
 
         invalidatorA = new IgniteCacheInvalidator();
         invalidatorA.setSakaiIgnite(igniteA);
@@ -246,7 +242,7 @@ public class IgniteCacheInvalidatorClusterTest {
             try {
                 SakaiCacheManager manager = new SakaiCacheManager();
                 manager.setCacheInvalidator(invalidator);
-                manager.setServerConfigurationService(mockConfig(configOverrides));
+                manager.setServerConfigurationService(localCacheConfig());
                 CacheAdminServiceImpl admin = new CacheAdminServiceImpl();
                 admin.setSakaiIgnite(igniteA);
                 admin.setSakaiCacheManager(managerA);
@@ -285,29 +281,6 @@ public class IgniteCacheInvalidatorClusterTest {
         assertEquals("other", other.get("key", String.class));
         admin.clearAllCaches();
         assertNull(other.get("key"));
-    }
-
-    @Test
-    public void perCacheOverrideBroadcastsPuts() throws Exception {
-        String cacheName = "cluster.put." + UUID.randomUUID();
-        configOverrides.put("cache." + cacheName + ".invalidateOnPut", "true");
-        Cache cacheA = managerA.getCache(cacheName);
-        Cache cacheB = managerB.getCache(cacheName);
-
-        // Seed B locally so setup cannot send a late invalidation back to A.
-        @SuppressWarnings("unchecked")
-        com.github.benmanes.caffeine.cache.Cache<Object, Object> localB =
-                (com.github.benmanes.caffeine.cache.Cache<Object, Object>) cacheB.getNativeCache();
-        localB.put("k1", "stale");
-        assertEquals("stale", cacheB.get("k1", String.class));
-
-        cacheA.put("k1", "fresh");
-        assertEquals("fresh", cacheA.get("k1", String.class));
-        awaitNull(cacheB, "k1");
-
-        localB.put("loaded", "stale");
-        assertEquals("fresh", cacheA.get("loaded", () -> "fresh"));
-        awaitNull(cacheB, "loaded");
     }
 
     @Test
@@ -398,24 +371,9 @@ public class IgniteCacheInvalidatorClusterTest {
         return cfg;
     }
 
-    private static ServerConfigurationService mockConfig(Map<String, String> overrides) {
+    private static ServerConfigurationService localCacheConfig() {
         ServerConfigurationService config = mock(ServerConfigurationService.class);
-        when(config.getBoolean(anyString(), anyBoolean())).thenAnswer(inv -> {
-            String key = inv.getArgument(0);
-            boolean def = inv.getArgument(1);
-            String val = overrides.get(key);
-            return val != null ? Boolean.parseBoolean(val) : def;
-        });
-        // These standalone nodes exercise only local caches.
-        when(config.getString(anyString())).thenAnswer(inv -> {
-            String key = inv.getArgument(0);
-            return key.endsWith(".mode") ? "local" : overrides.get(key);
-        });
-        when(config.getString(anyString(), anyString())).thenAnswer(inv -> {
-            String key = inv.getArgument(0);
-            String def = inv.getArgument(1);
-            return overrides.getOrDefault(key, def);
-        });
+        when(config.getString(endsWith(".mode"))).thenReturn("local");
         return config;
     }
 }
