@@ -218,6 +218,8 @@ class RubricsShareCopyImportTest extends SakaiUiTestBase {
     private void copyPublicRubrics() {
         // 3.01
         assertThat(publicRubrics()).hasCount(7);
+        Locator publicTitles = publicRubrics().locator(".rubric-name");
+        List<String> sortedTitles = publicTitles.allInnerTexts();
 
         // 3.02 - 3.07: copies of Site 3, by Instructor 3.
         for (String title : COPIED) {
@@ -237,6 +239,7 @@ class RubricsShareCopyImportTest extends SakaiUiTestBase {
             assertThat(rubrics.rubric(named(title) + " Copy").locator(".rubric-site-title")).hasText(site3Title);
         }
         assertCopies(" Copy");
+        assertEquals(sortedTitles, publicTitles.allInnerTexts());
     }
 
     /** Sections 4 and 5: the rubrics of Site 3 imported into a new site, replacing or merging its data. */
