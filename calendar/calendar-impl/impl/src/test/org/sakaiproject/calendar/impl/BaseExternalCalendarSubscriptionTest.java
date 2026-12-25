@@ -217,12 +217,15 @@ public class BaseExternalCalendarSubscriptionTest {
         assertEquals(url, service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
 
         when(serverConfigurationService.getStrings(ExternalCalendarSubscriptionService.SAK_PROP_EXTSUBSCRIPTIONS_URL))
-            .thenReturn(new String[] {url});
+            .thenReturn(new String[] {"https://example.org/holidays.ics", url});
         when(serverConfigurationService.getStrings(ExternalCalendarSubscriptionService.SAK_PROP_EXTSUBSCRIPTIONS_NAME))
-            .thenReturn(new String[] {"  "});
+            .thenReturn(new String[] {"Holidays"});
         assertEquals(url, service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
         when(serverConfigurationService.getStrings(ExternalCalendarSubscriptionService.SAK_PROP_EXTSUBSCRIPTIONS_NAME))
-            .thenReturn(new String[] {"Term dates"});
+            .thenReturn(new String[] {"Holidays", "  "});
+        assertEquals(url, service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
+        when(serverConfigurationService.getStrings(ExternalCalendarSubscriptionService.SAK_PROP_EXTSUBSCRIPTIONS_NAME))
+            .thenReturn(new String[] {"Holidays", "Term dates"});
         assertEquals("Term dates", service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
 
         config.clear();
