@@ -75,11 +75,12 @@ permissions.
 
 ### Authorization changes
 
-`AuthorizationCache` names the six caches. `DbAuthzGroupService` translates
-realm events into changes. Its priority observer applies each change locally
-before other observers read membership. Only the originating node broadcasts
-the change. Each peer runs the same `AuthorizationCacheInvalidator` rules
-before returning its node ID.
+`AuthorizationCache` defines the eviction rules for the six caches.
+`DbAuthzGroupService` applies realm changes locally before other observers
+read membership. Only the originating node broadcasts an
+`AuthorizationInvalidationJob`. Each peer returns its node ID after applying
+the same rules locally. The origin checks those IDs against the peers it
+expected to respond.
 
 * A realm change evicts that realm's grants and locks, and group queries that
   include it. This covers cached misses and users who have just left the realm.

@@ -22,14 +22,14 @@ public enum AuthorizationCacheInvalidator {
     LOCAL, PEERS;
 
     public void invalidateRealm(CacheManager manager, String realm) {
-        invalidate(manager, AcknowledgedInvalidation.forRealm(realm));
+        invalidate(manager, AuthorizationInvalidationJob.forRealm(realm));
     }
 
     public void invalidateAll(CacheManager manager) {
-        invalidate(manager, AcknowledgedInvalidation.forAllRealms());
+        invalidate(manager, AuthorizationInvalidationJob.forAllRealms());
     }
 
-    private void invalidate(CacheManager manager, AcknowledgedInvalidation change) {
+    private void invalidate(CacheManager manager, AuthorizationInvalidationJob change) {
         if (manager instanceof SakaiCacheManager sakai) {
             if (this == LOCAL) {
                 change.applyTo(sakai.getLocalCaches());

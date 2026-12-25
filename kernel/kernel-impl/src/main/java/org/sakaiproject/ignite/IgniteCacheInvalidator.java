@@ -133,7 +133,7 @@ public class IgniteCacheInvalidator {
         sendToRemotes(CacheInvalidationMessage.forClear(cacheName));
     }
 
-    void acknowledge(AcknowledgedInvalidation change) {
+    void acknowledge(AuthorizationInvalidationJob change) {
         if (sakaiIgnite == null) {
             throw new IllegalStateException("Ignite is unavailable for authorization invalidation");
         }
@@ -160,7 +160,7 @@ public class IgniteCacheInvalidator {
 
     private void sendToRemotes(CacheInvalidationMessage message) {
         if (AuthorizationCache.isAuthorizationCache(message.getCacheName())) {
-            acknowledge(AcknowledgedInvalidation.forCache(message));
+            acknowledge(AuthorizationInvalidationJob.forCache(message));
             return;
         }
         try {

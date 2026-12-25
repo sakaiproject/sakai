@@ -24,7 +24,7 @@ import org.apache.ignite.lang.IgniteCallable;
 import org.apache.ignite.resources.IgniteInstanceResource;
 
 /** A peer acknowledges a change only after applying it to its local registry. */
-final class AcknowledgedInvalidation implements IgniteCallable<UUID> {
+final class AuthorizationInvalidationJob implements IgniteCallable<UUID> {
     private static final long serialVersionUID = 1L;
 
     private enum Operation { REALM, ALL_REALMS, CACHE }
@@ -36,22 +36,22 @@ final class AcknowledgedInvalidation implements IgniteCallable<UUID> {
     private final String realm;
     private final CacheInvalidationMessage message;
 
-    private AcknowledgedInvalidation(Operation operation, String realm, CacheInvalidationMessage message) {
+    private AuthorizationInvalidationJob(Operation operation, String realm, CacheInvalidationMessage message) {
         this.operation = operation;
         this.realm = realm;
         this.message = message;
     }
 
-    static AcknowledgedInvalidation forRealm(String realm) {
-        return new AcknowledgedInvalidation(Operation.REALM, Objects.requireNonNull(realm), null);
+    static AuthorizationInvalidationJob forRealm(String realm) {
+        return new AuthorizationInvalidationJob(Operation.REALM, Objects.requireNonNull(realm), null);
     }
 
-    static AcknowledgedInvalidation forAllRealms() {
-        return new AcknowledgedInvalidation(Operation.ALL_REALMS, null, null);
+    static AuthorizationInvalidationJob forAllRealms() {
+        return new AuthorizationInvalidationJob(Operation.ALL_REALMS, null, null);
     }
 
-    static AcknowledgedInvalidation forCache(CacheInvalidationMessage message) {
-        return new AcknowledgedInvalidation(Operation.CACHE, null, Objects.requireNonNull(message));
+    static AuthorizationInvalidationJob forCache(CacheInvalidationMessage message) {
+        return new AuthorizationInvalidationJob(Operation.CACHE, null, Objects.requireNonNull(message));
     }
 
     void applyTo(Map<String, InvalidatingCaffeineCache> caches) {
