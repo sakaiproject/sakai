@@ -304,6 +304,10 @@ public class IgniteCacheInvalidatorClusterTest {
         cacheA.put("k1", "fresh");
         assertEquals("fresh", cacheA.get("k1", String.class));
         awaitNull(cacheB, "k1");
+
+        localB.put("loaded", "stale");
+        assertEquals("fresh", cacheA.get("loaded", () -> "fresh"));
+        awaitNull(cacheB, "loaded");
     }
 
     @Test
@@ -402,7 +406,11 @@ public class IgniteCacheInvalidatorClusterTest {
             String val = overrides.get(key);
             return val != null ? Boolean.parseBoolean(val) : def;
         });
-        when(config.getString(anyString())).thenAnswer(inv -> overrides.get(inv.getArgument(0)));
+        // These standalone nodes exercise only local caches.
+        when(config.getString(anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(0);
+            return key.endsWith(".mode") ? "local" : overrides.get(key);
+        });
         when(config.getString(anyString(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(0);
             String def = inv.getArgument(1);

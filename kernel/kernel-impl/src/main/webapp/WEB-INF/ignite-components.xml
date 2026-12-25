@@ -39,21 +39,26 @@
         <property name="igniteCacheManager" ref="org.sakaiproject.ignite.IgniteSpringCacheManager"/>
         <property name="cacheInvalidator" ref="org.sakaiproject.ignite.IgniteCacheInvalidator"/>
         <property name="serverConfigurationService" ref="org.sakaiproject.component.api.ServerConfigurationService"/>
-        <property name="distributedCacheNames">
+        <!-- Unlisted Spring caches stay on Ignite. -->
+        <property name="localCacheNames">
             <set>
-                <value>org.sakaiproject.user.api.AuthenticationManager</value>
-                <value>org.sakaiproject.lti.impl.SakaiAccessTokenServiceImpl_cache</value>
-                <value>org.sakaiproject.lti13.ClientAssertionReplay_cache</value>
-                <value>org.sakaiproject.lti.util.SakaiKeySetUtil_cache</value>
-                <!-- Cross-node state and mutable Microsoft directory data require distributed storage. -->
-                <value>org.sakaiproject.event.api.ActivityService.userActivityCache</value>
-                <value>org.sakaiproject.sitestats.impl.view.SiteStatsReportPreviewServiceImpl</value>
-                <value>org.sakaiproject.delegatedaccess.logic.ProjectLogic.restrictedAuthToolsCache</value>
-                <value>org.sakaiproject.delegatedaccess.logic.ProjectLogic.restrictedPublicToolsCache</value>
-                <value>org.sakaiproject.unboundid.UnboundidDirectoryProvider.negativeCache</value>
-                <value>org.sakaiproject.microsoft.impl.MicrosoftAuthorizationServiceImpl_cache</value>
-                <value>org.sakaiproject.microsoft.impl.MicrosoftCommonServiceImpl_cache</value>
-                <value>org.sakaiproject.event.api.UsageSessionService.recentUserRefresh</value>
+                <value>org.sakaiproject.site.impl.SiteCacheImpl.cache</value>
+                <value>org.sakaiproject.site.impl.SiteCacheImpl.cacheTools</value>
+                <value>org.sakaiproject.site.impl.SiteCacheImpl.cachePages</value>
+                <value>org.sakaiproject.site.impl.SiteCacheImpl.cacheGroups</value>
+                <value>org.sakaiproject.site.api.SiteService.userSiteCache</value>
+                <value>org.sakaiproject.site.api.SiteService.userSiteCache.accessibleIds</value>
+                <value>org.sakaiproject.user.api.UserDirectoryService</value>
+                <value>org.sakaiproject.user.api.UserDirectoryService.callCache</value>
+                <value>org.sakaiproject.time.impl.BasicTimeService.userLocaleCache</value>
+                <value>org.sakaiproject.time.impl.BasicTimeService.userTimezoneCache</value>
+                <value>org.sakaiproject.messagebundle.cache.bundles</value>
+                <value>org.sakaiproject.authz.api.SecurityService.cache</value>
+                <value>org.sakaiproject.authz.api.SecurityService.contentCache</value>
+                <value>org.sakaiproject.authz.api.SecurityService.superCache</value>
+                <value>org.sakaiproject.authz.impl.DbAuthzGroupService.realmRoleGroupCache</value>
+                <value>org.sakaiproject.authz.impl.DbAuthzGroupService.realmLocksCache</value>
+                <value>org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache</value>
             </set>
         </property>
     </bean>

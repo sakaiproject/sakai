@@ -187,8 +187,7 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             }
         }
 
-        // Local-only is sufficient: SakaiCacheManager broadcasts evictions across the cluster.
-        eventTrackingService.addLocalObserver(this);
+        eventTrackingService.addObserver(this);
         userPropsRegex = Pattern.compile(serverConfigurationService.getString("roster.filter.user.properties.regex", "^udp\\.dn$|additionalInfo|specialNeeds|studentNumber"));
     }
 
@@ -568,17 +567,20 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
         //remove duplicates. Yes, its a Set but there can be dupes because its storing objects and from multiple groups.
         Set<String> check = new HashSet<>();
         List<RosterMember> cleanedMembers = new ArrayList<>();
-        boolean canViewEmail = isAllowed(currentUserId, RosterFunctions.ROSTER_FUNCTION_VIEWEMAIL, site.getReference());
-        for (RosterMember member : filtered) {
-            if (check.add(member.getUserId())) {
-                RosterMember m = new RosterMember(member, canViewEmail);
+        for (RosterMember m : filtered) {
+            if (check.add(m.getUserId())) {
                 cleanedMembers.add(m);
 
-                if (canViewEmail && StringUtils.isEmpty(m.getEmail())) {
-                    try {
-                        m.setEmail(userDirectoryService.getUser(m.getUserId()).getEmail());
-                    } catch (UserNotDefinedException unde) {
-                        log.debug("Unable to find user {} in directory service", m.getUserId());
+                // Now strip out any unauthorised info
+                if (!isAllowed(currentUserId, RosterFunctions.ROSTER_FUNCTION_VIEWEMAIL, site.getReference())) {
+                    m.setEmail(null);
+                } else {
+                    if (StringUtils.isEmpty(m.getEmail())) {
+                        try {
+                            m.setEmail(userDirectoryService.getUser(m.getUserId()).getEmail());
+                        } catch (UserNotDefinedException unde) {
+                            log.debug("Unable to find user {} in directory service", m.getUserId());
+                        }
                     }
                 }
             }
@@ -769,9 +771,10 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
         Cache cache = getCache(MEMBERSHIPS_CACHE);
         String key = siteId + (groupId == null ? "" : "#" + groupId) + (roleId == null ? "" : "#" + roleId);
 
-        // One site key also covers removed groups and roles that a writer can no longer enumerate.
-        Map<String, List<RosterMember>> cacheMembersMap = cache.get(siteId, Map.class);
-        if (cacheMembersMap == null) {
+        List<RosterMember> siteMembers = cache.get(key, List.class);
+        log.debug("Trying to get '{}' from cache. Is null? {}", key, siteMembers == null);
+
+        if (siteMembers == null) {
             Set<Member> membership = site.getMembers();
 
             if (null == membership) {
@@ -786,18 +789,18 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
                 pronounceMap = getPronunciationMap(userMap);
             }
 
-            List<RosterMember> siteMembers = new ArrayList<>();
+            siteMembers = new ArrayList<>();
 
             Collection<Group> groups = site.getGroups();
             Set<Role> roles = site.getRoles();
 
-            Map<String, List<RosterMember>> byFilter = new HashMap<>();
+            Map<String, List<RosterMember>> cacheMembersMap = new HashMap<>();
 
             for (Role role : roles) {
-                byFilter.put(siteId + "#" + role.getId(), new ArrayList<>());
-                groups.forEach(group -> byFilter.put(siteId + "#" + group.getId() + "#" + role.getId(), new ArrayList<>()));
+                cacheMembersMap.put(siteId + "#" + role.getId(), new ArrayList<>());
+                groups.forEach(group -> cacheMembersMap.put(siteId + "#" + group.getId() + "#" + role.getId(), new ArrayList<>()));
             }
-            groups.forEach(group -> byFilter.put(siteId + "#" + group.getId(), new ArrayList<>()));
+            groups.forEach(group -> cacheMembersMap.put(siteId + "#" + group.getId(), new ArrayList<>()));
 
             for (Member member : membership) {
 
@@ -808,25 +811,25 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
                     String memberRoleId = rosterMember.getRole();
 
                     for (String memberGroupId : rosterMember.getGroups().keySet()) {
-                        byFilter.get(siteId + "#" + memberGroupId).add(rosterMember);
-                        byFilter.get(siteId + "#" + memberGroupId + "#" + memberRoleId).add(rosterMember);
+                        cacheMembersMap.get(siteId + "#" + memberGroupId).add(rosterMember);
+                        cacheMembersMap.get(siteId + "#" + memberGroupId + "#" + memberRoleId).add(rosterMember);
                     }
-                    byFilter.get(siteId + "#" + memberRoleId).add(rosterMember);
+                    cacheMembersMap.get(siteId + "#" + memberRoleId).add(rosterMember);
                 } catch (UserNotDefinedException e) {
                     log.warn("user not found in membership: {}", e.getId());
                 }
             }
 
-            byFilter.put(siteId, siteMembers);
+            cacheMembersMap.put(siteId, siteMembers);
             log.debug("Caching on '{}' ...", siteId);
 
             RosterMemberComparator memberComparator = getMemberComparator();
-            byFilter.values().forEach(a -> a.sort(memberComparator));
-            cache.put(siteId, byFilter);
-            cacheMembersMap = byFilter;
+            cacheMembersMap.values().forEach(a -> a.sort(memberComparator));
+            cacheMembersMap.forEach(cache::put);
+            siteMembers = cache.get(key, List.class);
         }
 
-        return cacheMembersMap.get(key);
+        return siteMembers;
     }
 
     /**
@@ -848,6 +851,7 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
 
         if (membersMap == null) {
             membersMap = new HashMap<>();
+            cache.put(siteId, membersMap);
         }
 
         if (membersMap.containsKey(enrollmentSetId + "#all")
@@ -899,11 +903,16 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             waiting.sort(memberComparator);
             enrolled.sort(memberComparator);
 
-            // Publish all three lists together without editing a cached map.
-            membersMap = new HashMap<>(membersMap);
+            log.debug("Caching all enrollment set members on '{}#all' ...", enrollmentSetId);
             membersMap.put(enrollmentSetId + "#all", members);
+            log.debug("Caching watlisted members on '{}#wait' ...", enrollmentSetId);
             membersMap.put(enrollmentSetId + "#wait", waiting);
+            log.debug("Caching enrolled members on '{}#enrolled' ...", enrollmentSetId);
             membersMap.put(enrollmentSetId + "#enrolled", enrolled);
+
+            // membersMap is a plain value pulled out of the cache; Ignite deserializes a fresh
+            // copy on get(), so the mutations above only reach the actual cache if we put the
+            // updated map back here.
             cache.put(siteId, membersMap);
         }
         return membersMap;
@@ -1185,8 +1194,6 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             }
 
             if (SiteService.SECURE_UPDATE_SITE_MEMBERSHIP.equals(eventName)
-                    || SiteService.SECURE_UPDATE_SITE.equals(eventName)
-                    || SiteService.SECURE_REMOVE_SITE.equals(eventName)
                     || SiteService.SECURE_UPDATE_GROUP_MEMBERSHIP.equals(eventName)
                     || AuthzGroupService.SECURE_REMOVE_AUTHZ_GROUP.equals(eventName)
                     || AuthzGroupService.SECURE_UPDATE_AUTHZ_GROUP.equals(eventName)
@@ -1204,8 +1211,23 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             return;
         }
 
-        getCache(ENROLLMENTS_CACHE).evict(siteId);
-        getCache(MEMBERSHIPS_CACHE).evict(siteId);
+        Cache enrollmentsCache = getCache(ENROLLMENTS_CACHE);
+        enrollmentsCache.evict(siteId);
+
+        Cache membershipsCache = getCache(MEMBERSHIPS_CACHE);
+
+        synchronized(this) {
+            membershipsCache.evict(siteId);
+            Site site = getSite(siteId);
+            if (site != null) {
+                Set<Role> roles = site.getRoles();
+                roles.forEach(role -> membershipsCache.evict(siteId + "#" + role.getId()));
+                site.getGroups().stream().map(Group::getId).forEach(gId -> {
+                    membershipsCache.evict(siteId + "#" + gId);
+                    roles.forEach(r -> membershipsCache.evict(siteId + "#" + gId + "#" + r.getId()));
+                });
+            }
+        }
     }
 
     @Override

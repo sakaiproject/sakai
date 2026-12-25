@@ -90,6 +90,8 @@ import org.sakaiproject.event.api.LearningResourceStoreService.LRS_Statement;
 import org.sakaiproject.event.api.LearningResourceStoreService.LRS_Verb.SAKAI_VERB;
 import org.sakaiproject.event.api.NotificationService;
 import org.sakaiproject.exception.IdUnusedException;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
@@ -127,6 +129,8 @@ public class DiscussionForumManagerImpl implements DiscussionForumManager {
   private AuthzGroupService authzGroupService;
   private boolean usingHelper = false; // just a flag until moved to database from helper
   private ContentHostingService contentHostingService;
+  @Setter private CacheManager cacheManager;
+  private Cache allowedFunctionsCache;
   private EventTrackingService eventTrackingService;
   private ToolManager toolManager;
   private LearningResourceStoreService learningResourceStoreService;
@@ -134,6 +138,12 @@ public class DiscussionForumManagerImpl implements DiscussionForumManager {
   @Setter private SessionFactory sessionFactory;
   
   public static final int MAX_NUMBER_OF_SQL_PARAMETERS_IN_LIST = 1000;
+
+  public void init()
+  {
+     log.info("init()");
+     allowedFunctionsCache = cacheManager.getCache("org.sakaiproject.component.app.messageforums.ui.DiscussionForumManagerImpl.allowedFunctionsCache");
+  }
 
   public void setContentHostingService(ContentHostingService contentHostingService) {
 	  this.contentHostingService = contentHostingService;
@@ -2066,7 +2076,12 @@ public class DiscussionForumManagerImpl implements DiscussionForumManager {
   private String resolveDefaultLevelName(String roleId, String contextSiteId) {
     String configured = ServerConfigurationService.getString(MC_DEFAULT + roleId);
     if (StringUtils.isNotBlank(configured)) return configured;
-    Set<String> allowedFunctions = authzGroupService.getAllowedFunctions(roleId, Collections.singletonList(contextSiteId));
+    String cacheId = contextSiteId + "/" + roleId;
+    Set<String> allowedFunctions = allowedFunctionsCache.get(cacheId, Set.class);
+    if (allowedFunctions == null) {
+      allowedFunctions = authzGroupService.getAllowedFunctions(roleId, Collections.singletonList(contextSiteId));
+      allowedFunctionsCache.put(cacheId, allowedFunctions);
+    }
     return allowedFunctions.contains(SiteService.SECURE_UPDATE_SITE)
             ? PermissionLevelManager.PERMISSION_LEVEL_NAME_OWNER
             : PermissionLevelManager.PERMISSION_LEVEL_NAME_CONTRIBUTOR;
@@ -2134,7 +2149,12 @@ public class DiscussionForumManagerImpl implements DiscussionForumManager {
         if (type == MembershipItem.TYPE_GROUP) {
           level = permissionLevelManager.getDefaultNonePermissionLevel();
         } else {
-          Set<String> allowedFunctions = authzGroupService.getAllowedFunctions(name, Collections.singletonList(contextSiteId));
+          String cacheId = contextSiteId + "/" + name;
+          Set<String> allowedFunctions = allowedFunctionsCache.get(cacheId, Set.class);
+          if (allowedFunctions == null) {
+            allowedFunctions = authzGroupService.getAllowedFunctions(name, Collections.singletonList(contextSiteId));
+            allowedFunctionsCache.put(cacheId, allowedFunctions);
+          }
           if (allowedFunctions.contains(SiteService.SECURE_UPDATE_SITE)) {
             level = permissionLevelManager.getDefaultOwnerPermissionLevel();
           } else {

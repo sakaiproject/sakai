@@ -41,8 +41,7 @@ import lombok.extern.slf4j.Slf4j;
  *
  * Serves hot-path application caches from bounded local Caffeine on-heap caches
  * synchronized across cluster nodes via {@link IgniteCacheInvalidator}, while
- * delegating genuinely cluster-shared caches (allowlisted or configured with
- * {@code cache.<name>.mode=distributed}) directly to {@link IgniteSpringCacheManager}.
+ * delegating all other caches to {@link IgniteSpringCacheManager}.
  */
 @Slf4j
 public class SakaiCacheManager implements CacheManager {
@@ -66,7 +65,7 @@ public class SakaiCacheManager implements CacheManager {
     private ServerConfigurationService serverConfigurationService;
 
     @Setter
-    private Set<String> distributedCacheNames = Collections.emptySet();
+    private Set<String> localCacheNames = Collections.emptySet();
 
     private final ConcurrentMap<String, InvalidatingCaffeineCache> localCaches = new ConcurrentHashMap<>();
 
@@ -113,7 +112,7 @@ public class SakaiCacheManager implements CacheManager {
         if ("local".equalsIgnoreCase(modeOverride)) {
             return false;
         }
-        return distributedCacheNames != null && distributedCacheNames.contains(cacheName);
+        return !localCacheNames.contains(cacheName);
     }
 
     private InvalidatingCaffeineCache createLocalCache(String cacheName) {
@@ -211,19 +210,7 @@ public class SakaiCacheManager implements CacheManager {
     }
 
     private long getLong(String key, long defaultValue) {
-        if (serverConfigurationService == null) {
-            return defaultValue;
-        }
-        String raw = serverConfigurationService.getString(key);
-        if (StringUtils.isBlank(raw)) {
-            return defaultValue;
-        }
-        try {
-            return Long.parseLong(raw.trim());
-        } catch (NumberFormatException e) {
-            log.warn("Invalid long value '{}' for property {}; using default {}", raw, key, defaultValue);
-            return defaultValue;
-        }
+        return parseLongOrDefault(getString(key), key, defaultValue);
     }
 
     private String getString(String key) {

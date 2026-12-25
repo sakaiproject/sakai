@@ -55,17 +55,18 @@ final class CacheInvalidationMessage implements Serializable {
         switch (operation) {
             case REALM -> AuthorizationCache.clearRealm(caches, name);
             case ALL_REALMS -> AuthorizationCache.clearAll(caches);
-            case KEY, CLEAR -> {
-                InvalidatingCaffeineCache cache = caches.get(name);
-                if (cache == null) {
-                    return;
-                }
-                if (operation == Operation.CLEAR) {
-                    cache.evictAllLocal();
-                } else {
-                    cache.evictLocal(key);
-                }
-            }
+            case KEY, CLEAR -> evict(caches.get(name));
+        }
+    }
+
+    private void evict(InvalidatingCaffeineCache cache) {
+        if (cache == null) {
+            return;
+        }
+        if (operation == Operation.CLEAR) {
+            cache.evictAllLocal();
+        } else {
+            cache.evictLocal(key);
         }
     }
 }

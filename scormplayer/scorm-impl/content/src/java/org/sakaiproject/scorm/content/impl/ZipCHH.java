@@ -95,17 +95,11 @@ public abstract class ZipCHH implements ContentHostingHandler, Addable, Serializ
 			ContentResourceEdit realParentEdit = contentService().editResource(realParent.getId());
 			realParentEdit.setContent(out.toByteArray());
 			contentService().commitResource(realParentEdit, NotificationService.NOTI_NONE);
-			archiveChanged(realParent.getId());
 		}
 		catch (Exception soe)
 		{
 			log.error("Caught an exception trying to add a resource", soe);
 		}
-	}
-
-	protected void archiveChanged(String resourceId)
-	{
-		// Only the caching handler keeps a parsed archive.
 	}
 
 	protected void cacheEntity(ContentEntity ce)
@@ -148,7 +142,6 @@ public abstract class ZipCHH implements ContentHostingHandler, Addable, Serializ
 			try
 			{
 				contentService().commitResource(edit, NotificationService.NOTI_NONE);
-				archiveChanged(edit.getId());
 			}
 			catch (Exception e)
 			{
@@ -176,7 +169,6 @@ public abstract class ZipCHH implements ContentHostingHandler, Addable, Serializ
 			ContentResourceEdit realParentEdit = contentService().editResource(realParent.getId());
 			realParentEdit.setContent(out.toByteArray());
 			contentService().commitResource(realParentEdit, NotificationService.NOTI_NONE);
-			archiveChanged(realParent.getId());
 		} 
 		catch (Exception soe)
 		{

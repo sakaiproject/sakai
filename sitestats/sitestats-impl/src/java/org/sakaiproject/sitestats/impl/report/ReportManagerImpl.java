@@ -511,7 +511,7 @@ public class ReportManagerImpl implements ReportManager, Observer {
 		ReportDef reportDef = null;
 		Object cached = cacheReportDef.get(String.valueOf(id), Object.class);
 		if(cached != null){
-			reportDef = new ReportDef((ReportDef) cached);
+			reportDef = (ReportDef) cached;
 		}else{
 			Object o;
 			try{
@@ -521,7 +521,7 @@ public class ReportManagerImpl implements ReportManager, Observer {
 			}
 			if(o != null) {
 				reportDef = (ReportDef) o;
-				cacheReportDef.put(String.valueOf(id), new ReportDef(reportDef));
+				cacheReportDef.put(String.valueOf(id), reportDef);
 			}
 		}
 		try{
@@ -631,7 +631,7 @@ public class ReportManagerImpl implements ReportManager, Observer {
 		KeyReportDefList key = new KeyReportDefList(siteId, includedPredefined, includeHidden);
 		Object cached = cacheReportDef.get(key.toString(), Object.class);
 		if(cached != null) {
-			reportDefs = copyReportDefinitions((List<ReportDef>) cached);
+			reportDefs = (List<ReportDef>) cached;
 			log.debug("Getting report list from cache for site "+siteId);
 		}else{
 			CriteriaBuilder cb = sessionFactory.getCurrentSession().getCriteriaBuilder();
@@ -658,18 +658,10 @@ public class ReportManagerImpl implements ReportManager, Observer {
 						reportDef.setReportParams(null);
 					}
 				}
-				cacheReportDef.put(key.toString(), copyReportDefinitions(reportDefs));
+				cacheReportDef.put(key.toString(), reportDefs);
 			}
 		}
 		return reportDefs;
-	}
-
-	private List<ReportDef> copyReportDefinitions(List<ReportDef> definitions) {
-		List<ReportDef> copies = new ArrayList<>(definitions.size());
-		for (ReportDef definition : definitions) {
-			copies.add(new ReportDef(definition));
-		}
-		return copies;
 	}
 
 	/* (non-Javadoc)

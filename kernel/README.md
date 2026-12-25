@@ -52,10 +52,14 @@ Much of the newer services use Hibernate for persistence and has replaced the ne
 
 ## Spring cache invalidation
 
-SakaiCacheManager uses a local Caffeine cache for data that can be rebuilt from
-an authoritative source. A hit can return the same Java object to many callers.
-Cache immutable values or snapshots and copy before editing or applying viewer
-permissions.
+Spring caches default to Ignite. Only names in `localCacheNames` in
+`ignite-components.xml` use local Caffeine. Set `cache.<cacheName>.mode`
+to `local` or `distributed` on every node to override that choice.
+Hibernate second-level caching is unchanged.
+
+Before opting in, check that values are safe to share and that every write
+evicts stale entries. Caffeine returns the same object to multiple callers.
+Use immutable values or copy snapshots before editing them.
 
 * On a miss, populate with `put`, `putIfAbsent` or `get(key, loader)`. These
   operations stay local by default so that two readers can warm both nodes.
@@ -68,10 +72,8 @@ permissions.
   still relies on puts, set `cache.<cacheName>.invalidateOnPut=true` on all
   nodes until the writer explicitly evicts. The global default is
   `cache.l1.invalidateOnPut=false`.
-* Keep authoritative shared state in Ignite. See `distributedCacheNames` in
-  `ignite-components.xml`. Invalidation messages are asynchronous and do not
-  provide transactional consistency. Set a finite expiry for data with no
-  local change notification.
+* Keep authoritative shared state in Ignite. Invalidation messages are
+  asynchronous and do not provide transactional consistency.
 
 ### Authorization changes
 
@@ -108,23 +110,14 @@ The cache list can still return Ignite names
 with the header `X-Sakai-Cache-Inventory: ignite-only`. For a name shared by
 both providers, metrics describe Ignite and a named reset clears both.
 
-Deploy this change to all nodes together with a fresh in-memory cluster.
-The previous nodes do not send L1 invalidations and use a single Microsoft token
-map. Mixing versions or retaining old cache entries on rollback can leave stale
-data on one version. Stop all nodes and discard cached state before switching.
+Deploy all nodes together with empty caches. Older nodes do not send local
+cache invalidations. Use the same cache modes on every node.
 
-### Cache inventory
+### Local cache inventory
 
 | Cache family | How entries become fresh |
 | --- | --- |
-| Site, tools, pages, groups, user sites and accessible IDs | Site writes evict before warming. Membership changes include users dropped from the persisted access lists. Index lookups resolve against the current site. |
-| Flat storage properties, user snapshots, ID and EID mappings, locale, timezone and message bundles | Storage writes, account changes, preference changes and bundle resets evict affected keys. Renames include the old EID. |
-| Security decisions, content permissions, superuser status, realm grants, locks and user group queries | Local Caffeine entries use asynchronous invalidation and database event replay. Group queries include cached misses and departed users. Maintain roles are queried directly. |
-| Commons posts, Conversations posts and sorted statistics | Content and statistics changes evict affected views. Reader-specific post eviction requires the per-reader Conversations cache in #15651. |
-| Roster memberships and enrollments, Forums membership items | Evict by site or area. A roster site entry includes all role and group filters. Forums reads current functions and group membership. |
-| Lessons prerequisites, groups, CSS, Samigo links, published assessments and Gradebook group settings | Recheck prerequisites on access. Tool changes evict related resource, assessment or settings entries. |
-| SCORM archives, shortened URLs and Google Drive roots, children and items | Archive commits evict the parsed archive. URL creation evicts both directions. Drive writes invalidate listings and items. |
-| SiteStats preferences, report definitions, event registry and localized event names | Preference and report writes remove affected entries. Registry refresh evicts the registry. Localized names can remain until expiry. |
-| Institutional and user calendars, Turnitin EULA, URL probes, video counts and first pages | External changes become visible on refresh or expiry. Each node can refresh independently. |
-| Avatar initials and question pool statistics | Expiry-based snapshots. A change can remain invisible until that node refreshes. |
-| Authentication, LTI tokens, replay records and keys, activity, recent session refresh, preview reports, both delegated access restrictions, LDAP failures and both Microsoft caches | Retain distributed Ignite storage. |
+| Sites, tools, pages, groups, user sites and accessible site IDs | Site writes evict before warming. Membership changes include removed users. Index lookups resolve against the current site. |
+| User snapshots and ID mappings | Account changes evict affected keys, including the previous EID on rename. |
+| Locale, time zone and message bundles | Preference changes and bundle resets evict affected entries. Callers share read-only message maps. |
+| Permission decisions, content permissions, superuser status, grants, locks and group queries | The six authorization caches follow the rules above. |

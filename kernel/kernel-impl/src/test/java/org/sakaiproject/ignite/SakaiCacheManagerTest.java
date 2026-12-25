@@ -16,7 +16,9 @@
 package org.sakaiproject.ignite;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.apache.ignite.IgniteCache;
@@ -25,6 +27,7 @@ import org.junit.Test;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.component.impl.SpringCompMgr;
 import org.sakaiproject.ignite.api.CacheAdminService;
+import org.sakaiproject.messagebundle.api.MessageBundleService;
 import org.sakaiproject.test.SakaiKernelTestBase;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -35,6 +38,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -54,35 +58,45 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
     }
 
     @Test
-    public void routesAllowlistedCachesToIgniteAndDefaultCachesToCaffeineL1() {
+    public void onlySelectedCachesUseCaffeine() {
         SpringCompMgr components = (SpringCompMgr) testComponentManagerContainer.getComponentManager();
-        CacheManager cacheManager = components.getApplicationContext().getBean(CacheManager.class);
-        assertTrue(cacheManager instanceof SakaiCacheManager);
-
-        Cache authCache = cacheManager.getCache("org.sakaiproject.user.api.AuthenticationManager");
-        assertNotNull(authCache);
-        assertTrue("AuthenticationManager should remain Ignite-backed",
-                authCache.getNativeCache() instanceof IgniteCache<?, ?>);
+        CacheManager manager = components.getApplicationContext().getBean(CacheManager.class);
+        assertTrue(manager instanceof SakaiCacheManager);
 
         for (String name : new String[] {
-                "org.sakaiproject.event.api.ActivityService.userActivityCache",
-                "org.sakaiproject.sitestats.impl.view.SiteStatsReportPreviewServiceImpl",
-                "org.sakaiproject.delegatedaccess.logic.ProjectLogic.restrictedAuthToolsCache",
-                "org.sakaiproject.delegatedaccess.logic.ProjectLogic.restrictedPublicToolsCache",
-                "org.sakaiproject.unboundid.UnboundidDirectoryProvider.negativeCache",
-                "org.sakaiproject.microsoft.impl.MicrosoftAuthorizationServiceImpl_cache",
-                "org.sakaiproject.microsoft.impl.MicrosoftCommonServiceImpl_cache" }) {
-            assertTrue(name, cacheManager.getCache(name).getNativeCache() instanceof IgniteCache<?, ?>);
+                "contrib." + UUID.randomUUID(),
+                "org.sakaiproject.user.api.AuthenticationManager",
+                "org.sakaiproject.sitestats.api.PrefsData",
+                "org.sakaiproject.sitestats.api.report.ReportDef",
+                "org.sakaiproject.commons.sortedPostCache" }) {
+            assertTrue(name, manager.getCache(name).getNativeCache() instanceof IgniteCache<?, ?>);
         }
 
         for (AuthorizationCache type : AuthorizationCache.values()) {
-            assertTrue(type.name, type.get(cacheManager) instanceof InvalidatingCaffeineCache);
+            assertTrue(type.name, type.get(manager) instanceof InvalidatingCaffeineCache);
         }
+        for (String name : new String[] {
+                "org.sakaiproject.site.impl.SiteCacheImpl.cache",
+                "org.sakaiproject.site.impl.SiteCacheImpl.cacheTools",
+                "org.sakaiproject.site.impl.SiteCacheImpl.cachePages",
+                "org.sakaiproject.site.impl.SiteCacheImpl.cacheGroups",
+                "org.sakaiproject.site.api.SiteService.userSiteCache",
+                "org.sakaiproject.site.api.SiteService.userSiteCache.accessibleIds",
+                "org.sakaiproject.user.api.UserDirectoryService",
+                "org.sakaiproject.user.api.UserDirectoryService.callCache",
+                "org.sakaiproject.time.impl.BasicTimeService.userLocaleCache",
+                "org.sakaiproject.time.impl.BasicTimeService.userTimezoneCache",
+                "org.sakaiproject.messagebundle.cache.bundles" }) {
+            assertTrue(name, manager.getCache(name) instanceof InvalidatingCaffeineCache);
+        }
+    }
 
-        Cache siteCache = cacheManager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
-        assertNotNull(siteCache);
-        assertTrue("Site cache should use local Caffeine L1",
-                siteCache.getNativeCache() instanceof com.github.benmanes.caffeine.cache.Cache<?, ?>);
+    @Test
+    public void cachedMessageBundlesCannotBeEditedByCallers() {
+        MessageBundleService bundles = getService(MessageBundleService.class);
+        Map<String, String> bundle = bundles.getBundle("test", "cache", Locale.ENGLISH);
+        assertThrows(UnsupportedOperationException.class, () -> bundle.put("key", "unsaved"));
+        assertFalse(bundles.getBundle("test", "cache", Locale.ENGLISH).containsKey("key"));
     }
 
     @Test
@@ -100,7 +114,7 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
     @Test
     public void caffeineL1SupportsSpringCacheContractIncludingNullValues() {
         CacheManager cacheManager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
-        Cache cache = cacheManager.getCache("org.sakaiproject.ignite.test.contract." + UUID.randomUUID());
+        Cache cache = cacheManager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cacheTools");
         assertNotNull(cache);
 
         // Cache miss vs cached null value
@@ -143,7 +157,7 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
     public void cacheAdminServiceReportsAndClearsLocalL1Caches() {
         CacheManager cacheManager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
         CacheAdminService adminService = getService(CacheAdminService.class);
-        String cacheName = "org.sakaiproject.ignite.test.admin." + UUID.randomUUID();
+        String cacheName = "org.sakaiproject.site.impl.SiteCacheImpl.cachePages";
         Cache cache = cacheManager.getCache(cacheName);
         assertNotNull(cache);
 
@@ -186,6 +200,11 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
 
         SakaiCacheManager manager = new SakaiCacheManager();
         manager.setServerConfigurationService(config);
+        manager.setLocalCacheNames(Set.of(legacyName, eternalName, "disabled"));
+        props.put("cache." + overriddenName + ".mode", "local");
+        props.put("cache.disabled.mode", "distributed");
+        assertTrue(manager.isDistributed("disabled"));
+        assertTrue(manager.isDistributed("unknown"));
 
         com.github.benmanes.caffeine.cache.Cache<Object, Object> legacyNative =
                 (com.github.benmanes.caffeine.cache.Cache<Object, Object>) manager.getCache(legacyName).getNativeCache();

@@ -218,7 +218,7 @@ public class StatsManagerImpl implements StatsManager, Observer {
 		PrefsData prefsdata = null;
 		PrefsData cached = cachePrefsData.get(siteId, PrefsData.class);
 		if (cached != null) {
-			prefsdata = new PrefsData(cached);
+			prefsdata = cached;
 			log.debug("Getting preferences for site {} from cache", siteId);
 		} else {
 			Prefs prefs;
@@ -252,7 +252,7 @@ public class StatsManagerImpl implements StatsManager, Observer {
 					prefsdata.setToolEventsDef(eventRegistryService.getEventRegistry());
 				}
 			}
-			cachePrefsData.put(siteId, new PrefsData(prefsdata));
+			cachePrefsData.put(siteId, prefsdata);
 		}
 
 		if (prefsdata.isUseAllTools()) {

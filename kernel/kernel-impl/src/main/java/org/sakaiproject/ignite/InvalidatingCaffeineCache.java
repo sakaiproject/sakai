@@ -21,22 +21,17 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.springframework.cache.Cache;
-import org.springframework.cache.support.SimpleValueWrapper;
+import org.springframework.cache.caffeine.CaffeineCache;
 import org.springframework.lang.Nullable;
 
 import com.github.benmanes.caffeine.cache.stats.CacheStats;
 
 /**
- * Spring {@link Cache} backed by a local bounded Caffeine cache that broadcasts
+ * Spring cache backed by a local bounded Caffeine cache that broadcasts
  * lightweight invalidations to peer cluster nodes via {@link IgniteCacheInvalidator}.
  */
-public class InvalidatingCaffeineCache implements Cache {
+public class InvalidatingCaffeineCache extends CaffeineCache {
 
-    private static final Object NULL_VALUE = new Object();
-
-    private final String name;
-    private final com.github.benmanes.caffeine.cache.Cache<Object, Object> cache;
     private final IgniteCacheInvalidator invalidator;
     private final boolean invalidateOnPut;
     private final AtomicLong remoteInvalidations = new AtomicLong();
@@ -46,72 +41,33 @@ public class InvalidatingCaffeineCache implements Cache {
             com.github.benmanes.caffeine.cache.Cache<Object, Object> cache,
             IgniteCacheInvalidator invalidator,
             boolean invalidateOnPut) {
-        this.name = name;
-        this.cache = cache;
+        super(name, cache, true);
         this.invalidator = invalidator;
-        this.invalidateOnPut = invalidateOnPut;
+        this.invalidateOnPut = invalidateOnPut && invalidator != null;
     }
 
     @Override
-    public String getName() {
-        return name;
+    protected Object lookup(Object key) {
+        return key == null ? null : super.lookup(key);
     }
 
     @Override
-    public Object getNativeCache() {
-        return cache;
-    }
-
-    @Override
-    @Nullable
-    public ValueWrapper get(Object key) {
-        if (key == null) {
-            return null;
-        }
-        return toValueWrapper(cache.getIfPresent(key));
-    }
-
-    @Override
-    @Nullable
-    @SuppressWarnings("unchecked")
-    public <T> T get(Object key, @Nullable Class<T> type) {
-        ValueWrapper wrapper = get(key);
-        if (wrapper == null) {
-            return null;
-        }
-        Object value = wrapper.get();
-        if (value == null) {
-            return null;
-        }
-        if (type != null && !type.isInstance(value)) {
-            throw new IllegalStateException(
-                    "Cached value is not of required type [" + type.getName() + "]: " + value);
-        }
-        return (T) value;
-    }
-
-    @Override
-    @Nullable
-    @SuppressWarnings("unchecked")
     public <T> T get(Object key, Callable<T> valueLoader) {
         if (key == null) {
             return null;
         }
-        AtomicBoolean loaded = invalidateOnPut && invalidator != null ? new AtomicBoolean() : null;
-        Object stored = cache.get(key, k -> {
-            if (loaded != null) {
-                loaded.set(true);
-            }
-            try {
-                return toStoreValue(valueLoader.call());
-            } catch (Exception ex) {
-                throw new ValueRetrievalException(key, valueLoader, ex);
-            }
-        });
-        if (loaded != null && loaded.get()) {
-            invalidator.invalidateKey(name, key);
+        if (!invalidateOnPut) {
+            return super.get(key, valueLoader);
         }
-        return (T) fromStoreValue(stored);
+        AtomicBoolean loaded = new AtomicBoolean();
+        T value = super.get(key, () -> {
+            loaded.set(true);
+            return valueLoader.call();
+        });
+        if (loaded.get()) {
+            invalidator.invalidateKey(getName(), key);
+        }
+        return value;
     }
 
     @Override
@@ -119,9 +75,9 @@ public class InvalidatingCaffeineCache implements Cache {
         if (key == null) {
             return;
         }
-        cache.put(key, toStoreValue(value));
-        if (invalidateOnPut && invalidator != null) {
-            invalidator.invalidateKey(name, key);
+        super.put(key, value);
+        if (invalidateOnPut) {
+            invalidator.invalidateKey(getName(), key);
         }
     }
 
@@ -131,22 +87,16 @@ public class InvalidatingCaffeineCache implements Cache {
         if (key == null) {
             return null;
         }
-        Object existing = cache.asMap().putIfAbsent(key, toStoreValue(value));
-        if (existing == null && invalidateOnPut && invalidator != null) {
-            invalidator.invalidateKey(name, key);
+        ValueWrapper existing = super.putIfAbsent(key, value);
+        if (existing == null && invalidateOnPut) {
+            invalidator.invalidateKey(getName(), key);
         }
-        return toValueWrapper(existing);
+        return existing;
     }
 
     @Override
     public void evict(Object key) {
-        if (key == null) {
-            return;
-        }
-        cache.invalidate(key);
-        if (invalidator != null) {
-            invalidator.invalidateKey(name, key);
-        }
+        evictIfPresent(key);
     }
 
     @Override
@@ -154,72 +104,55 @@ public class InvalidatingCaffeineCache implements Cache {
         if (key == null) {
             return false;
         }
-        boolean removed = cache.asMap().remove(key) != null;
+        boolean removed = super.evictIfPresent(key);
+        // A peer may have the key even when this node does not.
         if (invalidator != null) {
-            invalidator.invalidateKey(name, key);
+            invalidator.invalidateKey(getName(), key);
         }
         return removed;
     }
 
     @Override
     public void clear() {
-        cache.invalidateAll();
-        if (invalidator != null) {
-            invalidator.invalidateAll(name);
-        }
+        invalidate();
     }
 
     @Override
     public boolean invalidate() {
-        boolean notEmpty = !cache.asMap().isEmpty();
-        clear();
-        return notEmpty;
+        boolean removed = super.invalidate();
+        if (invalidator != null) {
+            invalidator.invalidateAll(getName());
+        }
+        return removed;
     }
 
     void evictLocal(Object key) {
         if (key != null) {
-            cache.invalidate(key);
+            super.evict(key);
             remoteInvalidations.incrementAndGet();
         }
     }
 
     void evictGroupQueries(String realm) {
-        cache.asMap().entrySet().removeIf(entry -> entry.getValue() instanceof Map<?, ?> queries
+        getNativeCache().asMap().entrySet().removeIf(entry -> entry.getValue() instanceof Map<?, ?> queries
                 && queries.keySet().stream().anyMatch(key -> key instanceof Set<?> ids && ids.contains(realm)));
         remoteInvalidations.incrementAndGet();
     }
 
     void evictAllLocal() {
-        cache.invalidateAll();
+        super.clear();
         remoteInvalidations.incrementAndGet();
     }
 
     CacheStats getStats() {
-        return cache.stats();
+        return getNativeCache().stats();
     }
 
     long getEstimatedSize() {
-        return cache.estimatedSize();
+        return getNativeCache().estimatedSize();
     }
 
     long getRemoteInvalidations() {
         return remoteInvalidations.get();
-    }
-
-    private Object toStoreValue(@Nullable Object userValue) {
-        return userValue != null ? userValue : NULL_VALUE;
-    }
-
-    @Nullable
-    private Object fromStoreValue(@Nullable Object storeValue) {
-        return storeValue == NULL_VALUE ? null : storeValue;
-    }
-
-    @Nullable
-    private ValueWrapper toValueWrapper(@Nullable Object storeValue) {
-        if (storeValue == null) {
-            return null;
-        }
-        return new SimpleValueWrapper(fromStoreValue(storeValue));
     }
 }

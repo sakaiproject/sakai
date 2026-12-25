@@ -34,7 +34,6 @@
 
 package org.sakaiproject.roster.api;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,7 +42,6 @@ import java.util.Map.Entry;
 import java.util.stream.Collectors;
 
 import lombok.Data;
-import lombok.RequiredArgsConstructor;
 
 /**
  * <code>RosterMember</code> wraps together fields from <code>User</code>,
@@ -53,7 +51,6 @@ import lombok.RequiredArgsConstructor;
  * @author d.b.robinson@lancaster.ac.uk
  */
 @Data
-@RequiredArgsConstructor
 public class RosterMember {
 
 	private final String userId;
@@ -80,33 +77,6 @@ public class RosterMember {
 	private String lastVisitTime;
 	private boolean instructor;
 	private boolean canViewProfilePicture;
-
-	public RosterMember(RosterMember source, boolean includeEmail) {
-		this.userId = source.userId;
-		this.eid = source.eid;
-		this.firstName = source.firstName;
-		this.lastName = source.lastName;
-		this.displayId = source.displayId;
-		this.displayName = source.displayName;
-		this.sortName = source.sortName;
-		this.email = includeEmail ? source.email : null;
-		this.role = source.role;
-		this.enrollmentStatusId = source.enrollmentStatusId;
-		this.enrollmentStatusText = source.enrollmentStatusText;
-		this.credits = source.credits;
-		this.nickname = source.nickname;
-		this.pronouns = source.pronouns;
-		this.hasPronunciationRecording = source.hasPronunciationRecording;
-		this.studentNumber = source.studentNumber;
-		this.totalSiteVisits = source.totalSiteVisits;
-		this.lastVisitTime = source.lastVisitTime;
-		this.instructor = source.instructor;
-		this.canViewProfilePicture = source.canViewProfilePicture;
-		this.groups.putAll(source.groups);
-		this.userProperties.putAll(source.userProperties);
-		this.specialNeeds = source.specialNeeds == null ? null : new ArrayList<>(source.specialNeeds);
-		this.additionalNotes = source.additionalNotes == null ? null : new ArrayList<>(source.additionalNotes);
-	}
 
 	public void addGroup(String groupId, String groupTitle) {
 

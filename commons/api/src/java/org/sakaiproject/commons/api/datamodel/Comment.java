@@ -51,20 +51,6 @@ public class Comment implements Entity {
         this("");
     }
 
-    Comment(Comment source, Post parent) {
-        this.id = source.id;
-        this.content = source.content;
-        this.createdDate = source.createdDate;
-        this.modifiedDate = source.modifiedDate;
-        this.creatorId = source.creatorId;
-        this.creatorDisplayName = source.creatorDisplayName;
-        this.creatorUserName = source.creatorUserName;
-        this.postId = source.postId;
-        this.numberOfLikes = source.numberOfLikes;
-        this.url = source.url;
-        this.post = source.post == null ? null : parent;
-    }
-
     public Comment(ResultSet rs) throws SQLException {
 
         this.setId(rs.getString("ID"));

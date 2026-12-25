@@ -109,13 +109,13 @@ public class CommonsManagerImpl implements CommonsManager {
         List<Post> posts = cache.get(key, List.class);
         if (posts == null) {
             log.debug("Cache miss or expired on id: {}", key);
-            posts = persistenceManager.getAllPost(storedQuery, true);
-            cache.put(key, posts);
+            List<Post> unfilteredPosts = persistenceManager.getAllPost(storedQuery, true);
+            cache.put(key, unfilteredPosts);
+            return commonsSecurityManager.filter(unfilteredPosts);
+        } else {
+            log.debug("Cache hit on id: {}", key);
+            return commonsSecurityManager.filter(posts);
         }
-        // Like counts are populated on the response, including each comment.
-        List<Post> result = new ArrayList<>();
-        commonsSecurityManager.filter(posts).forEach(post -> result.add(new Post(post)));
-        return result;
     }
 
     public Post savePost(Post post) {

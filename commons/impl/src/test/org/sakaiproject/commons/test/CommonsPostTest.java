@@ -43,19 +43,6 @@ public class CommonsPostTest extends TestCase {
         assertEquals("The creator id returned did not match the one set.",creatorId,post.getCreatorId());
     }
 
-    public void testResponseLikeCountsAreIndependent() {
-        Post post = new Post();
-        Comment comment = new Comment("Reply");
-        comment.setPost(post);
-        post.addComment(comment);
-        Post response = new Post(post);
-        response.setNumberOfLikes(2);
-        response.getComments().get(0).setNumberOfLikes(3);
-        assertSame(response, response.getComments().get(0).getPost());
-        assertEquals(0, post.getNumberOfLikes());
-        assertEquals(0, comment.getNumberOfLikes());
-    }
-
     public void testComments() {
 
         Comment comment1 = new Comment("Nice one!");

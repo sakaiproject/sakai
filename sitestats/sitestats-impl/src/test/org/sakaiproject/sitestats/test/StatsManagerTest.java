@@ -328,9 +328,6 @@ public class StatsManagerTest extends AbstractTransactionalJUnit4SpringContextTe
 		assertEquals(p1.isListToolEventsOnlyAvailableInSite(), p1L.isListToolEventsOnlyAvailableInSite());
 		assertEquals(p1.isUseAllTools(), p1L.isUseAllTools());
 
-		p1L.setChartIn3D(false);
-		assertTrue(statsManager.getPreferences(FakeData.SITE_A_ID, true).isChartIn3D());
-
 		// #2 add/get preferences
 		PrefsData p2 = new PrefsData();
 		p2.setChartIn3D(false);

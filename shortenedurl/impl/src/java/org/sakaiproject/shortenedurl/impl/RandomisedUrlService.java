@@ -349,8 +349,7 @@ public class RandomisedUrlService implements ShortenedUrlService {
 			sessionFactory.getCurrentSession().persist(randomisedUrl);
 			log.debug("RandomisedUrl saved as: " + key);
 			
-			cache.evict(key);
-			cache.evict(url);
+			//and put it in the cache, both ways
 			addToCache(key, url);
 			addToCache(url, key);
 			

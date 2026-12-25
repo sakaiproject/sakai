@@ -76,6 +76,7 @@ public class UIPermissionsManagerImpl implements UIPermissionsManager {
     @Setter private UserDirectoryService userDirectoryService;
 
     private Cache membershipItemCache;
+    private Cache userGroupMembershipCache;
 
     private Predicate<DBMembershipItem> ifChangeSettings;
     private Predicate<DBMembershipItem> ifDeleteAny;
@@ -92,6 +93,7 @@ public class UIPermissionsManagerImpl implements UIPermissionsManager {
 
     public void init() {
         log.info("init()");
+        userGroupMembershipCache = cacheManager.getCache("org.sakaiproject.component.app.messageforums.ui.UIPermissionsManagerImpl.userGroupMembershipCache");
         membershipItemCache = cacheManager.getCache("org.sakaiproject.component.app.messageforums.ui.UIPermissionsManagerImpl.membershipItemCache");
 
         ifChangeSettings = item -> resolvePermissionLevel(item).map(PermissionLevel::getChangeSettings).orElse(false);
@@ -846,7 +848,15 @@ public class UIPermissionsManagerImpl implements UIPermissionsManager {
     public Set<String> getGroupsWithMember(Site site, String userId) {
         Set<String> groupIds = new HashSet<>();
         if (site != null && StringUtils.isNotBlank(userId)) {
-            groupIds = site.getGroupsWithMember(userId).stream().map(Group::getId).collect(Collectors.toSet());
+            String cacheKey = site.getReference() + "/" + userId;
+            Set<String> cachedGroupIds = userGroupMembershipCache.get(cacheKey, Set.class);
+            if (cachedGroupIds == null) {
+                Collection<Group> groups = site.getGroupsWithMember(userId);
+                groupIds = groups.stream().map(Group::getId).collect(Collectors.toSet());
+                userGroupMembershipCache.put(cacheKey, Collections.unmodifiableSet(groupIds));
+            } else {
+                groupIds.addAll(cachedGroupIds);
+            }
         }
         return groupIds;
     }
