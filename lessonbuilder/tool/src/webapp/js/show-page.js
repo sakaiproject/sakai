@@ -2967,12 +2967,29 @@ $(document).ready(function () {
     editInitialValues = readEditFields();
   }));
 
+  const saveEditDraft = () => {
+    const changed = Object.fromEntries(Object.entries(readEditFields())
+      .filter(([id, value]) => value !== editInitialValues[id]));
+    sessionStorage.setItem(EDIT_DRAFT_KEY, JSON.stringify({ itemId: document.getElementById("item-id").value, changed }));
+  };
+
   document.querySelectorAll("#change-assignment, #change-quiz, #change-forum, #change-blti, #change-scorm")
-    .forEach(link => link.addEventListener("click", () => {
-      const changed = Object.fromEntries(Object.entries(readEditFields())
-        .filter(([id, value]) => value !== editInitialValues[id]));
-      sessionStorage.setItem(EDIT_DRAFT_KEY, JSON.stringify({ itemId: document.getElementById("item-id").value, changed }));
-    }));
+    .forEach(link => link.addEventListener("click", saveEditDraft));
+
+  // Change File or URL swaps Edit Item for the Add Content dialog. Closing that dialog goes back to Edit Item,
+  // and uploading or choosing a file carries the unsaved edits across the page reload.
+  const mmDialog = document.getElementById("add-multimedia-dialog");
+  let returnToEditItem = false;
+  document.getElementById("change-resource")?.addEventListener("click", () => { returnToEditItem = true; });
+  mmDialog?.addEventListener("hidden.bs.modal", () => {
+    if (returnToEditItem) {
+      returnToEditItem = false;
+      bootstrap.Modal.getOrCreateInstance(editDialog).show();
+    }
+  });
+  const saveDraftOnLeave = () => returnToEditItem && saveEditDraft();
+  mmDialog?.querySelector("form").addEventListener("submit", saveDraftOnLeave);
+  document.getElementById("mm-choose")?.addEventListener("click", saveDraftOnLeave);
 
   const editDraft = JSON.parse(sessionStorage.getItem(EDIT_DRAFT_KEY));
   sessionStorage.removeItem(EDIT_DRAFT_KEY);
