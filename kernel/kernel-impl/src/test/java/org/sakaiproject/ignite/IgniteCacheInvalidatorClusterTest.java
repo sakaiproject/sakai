@@ -36,6 +36,7 @@ import org.sakaiproject.ignite.api.CacheAdminService;
 import org.springframework.cache.Cache;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
@@ -118,22 +119,6 @@ public class IgniteCacheInvalidatorClusterTest {
     }
 
     @Test
-    public void evictOnNodeAInvalidatesKeyOnNodeB() throws Exception {
-        String cacheName = "cluster.evict." + UUID.randomUUID();
-        Cache cacheA = managerA.getCache(cacheName);
-        Cache cacheB = managerB.getCache(cacheName);
-
-        cacheB.put("k1", "v1");
-        cacheB.put("k2", "v2");
-
-        cacheA.evict("k1");
-
-        awaitNull(cacheB, "k1");
-        assertEquals("v2", cacheB.get("k2", String.class));
-        assertTrue(((InvalidatingCaffeineCache) cacheB).getRemoteInvalidations() >= 1L);
-    }
-
-    @Test
     public void realmChangeReachesPeerAndReplayStaysLocal() throws Exception {
         String realm = "/site/!admin";
         for (AuthorizationCache type : AuthorizationCache.values()) {
@@ -170,12 +155,14 @@ public class IgniteCacheInvalidatorClusterTest {
     public void clearingOneAuthorizationCacheLeavesOtherPeerCachesIntact() throws Exception {
         Cache permissions = AuthorizationCache.PERMISSIONS.get(managerB);
         Cache grants = AuthorizationCache.GRANTS.get(managerB);
-        permissions.put("decision", true);
+        permissions.put("allowed", true);
+        permissions.put("denied", false);
         grants.put("/site/other", true);
 
         AuthorizationCache.PERMISSIONS.get(managerA).clear();
 
-        awaitNull(permissions, "decision");
+        awaitNull(permissions, "allowed");
+        awaitNull(permissions, "denied");
         assertNotNull(grants.get("/site/other"));
     }
 
@@ -296,7 +283,7 @@ public class IgniteCacheInvalidatorClusterTest {
         // Exercise messaging in both directions even when the writer has no local entry.
         cacheA.put("a", "a");
         cacheB.put("b", "b");
-        cacheB.evictIfPresent("a");
+        assertFalse(cacheB.evictIfPresent("a"));
         cacheA.evict("b");
         awaitNull(cacheA, "a");
         awaitNull(cacheB, "b");
@@ -305,28 +292,11 @@ public class IgniteCacheInvalidatorClusterTest {
             assertEquals("B", cacheB.get(key, String.class));
         }
 
-        cacheA.evict("site");
+        assertTrue(cacheA.evictIfPresent("site"));
         cacheA.put("site", "updated");
         awaitNull(cacheB, "site");
         assertEquals("updated", cacheA.get("site", String.class));
         assertEquals("B", cacheB.get("other", String.class));
-    }
-
-    @Test
-    public void clearOnNodeAClearsNodeB() throws Exception {
-        String cacheName = "cluster.clear." + UUID.randomUUID();
-        Cache cacheA = managerA.getCache(cacheName);
-        Cache cacheB = managerB.getCache(cacheName);
-
-        cacheB.put("k1", "v1");
-        cacheB.put("k2", "v2");
-        assertNotNull(cacheB.get("k1"));
-        assertNotNull(cacheB.get("k2"));
-
-        cacheA.clear();
-
-        awaitNull(cacheB, "k1");
-        awaitNull(cacheB, "k2");
     }
 
     @Test

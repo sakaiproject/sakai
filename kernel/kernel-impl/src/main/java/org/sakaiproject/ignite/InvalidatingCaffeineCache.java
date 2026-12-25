@@ -18,7 +18,6 @@ package org.sakaiproject.ignite;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.cache.caffeine.CaffeineCache;
 import org.springframework.lang.Nullable;
@@ -32,7 +31,6 @@ import com.github.benmanes.caffeine.cache.stats.CacheStats;
 public class InvalidatingCaffeineCache extends CaffeineCache {
 
     private final IgniteCacheInvalidator invalidator;
-    private final AtomicLong remoteInvalidations = new AtomicLong();
 
     public InvalidatingCaffeineCache(
             String name,
@@ -97,19 +95,16 @@ public class InvalidatingCaffeineCache extends CaffeineCache {
     void evictLocal(Object key) {
         if (key != null) {
             super.evict(key);
-            remoteInvalidations.incrementAndGet();
         }
     }
 
     void evictGroupQueries(String realm) {
         getNativeCache().asMap().entrySet().removeIf(entry -> entry.getValue() instanceof Map<?, ?> queries
                 && queries.keySet().stream().anyMatch(key -> key instanceof Set<?> ids && ids.contains(realm)));
-        remoteInvalidations.incrementAndGet();
     }
 
     void evictAllLocal() {
         super.clear();
-        remoteInvalidations.incrementAndGet();
     }
 
     CacheStats getStats() {
@@ -118,9 +113,5 @@ public class InvalidatingCaffeineCache extends CaffeineCache {
 
     long getEstimatedSize() {
         return getNativeCache().estimatedSize();
-    }
-
-    long getRemoteInvalidations() {
-        return remoteInvalidations.get();
     }
 }

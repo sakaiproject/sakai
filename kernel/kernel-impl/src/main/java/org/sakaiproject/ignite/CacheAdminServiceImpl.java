@@ -154,7 +154,6 @@ public class CacheAdminServiceImpl implements CacheAdminService {
                         .append(", hits=").append(stats.hitCount())
                         .append(", misses=").append(stats.missCount())
                         .append(", evictions=").append(stats.evictionCount())
-                        .append(", remoteInvalidations=").append(cache.getRemoteInvalidations())
                         .append("\n");
             });
         }
