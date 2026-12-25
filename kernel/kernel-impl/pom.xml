@@ -101,6 +101,12 @@
             <testResource>
                 <directory>${basedir}/src/test/resources</directory>
             </testResource>
+            <testResource>
+                <directory>${basedir}/../../config/configuration/bundles/src/bundle/org/sakaiproject/config/bundle</directory>
+                <includes>
+                    <include>default.sakai.properties</include>
+                </includes>
+            </testResource>
         </testResources>
     </build>
     <dependencies>
