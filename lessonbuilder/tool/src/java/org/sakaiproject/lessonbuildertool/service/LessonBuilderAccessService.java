@@ -498,6 +498,7 @@ public class LessonBuilderAccessService {
 							throw new EntityPermissionException(null, null, null);
 						}
 					    }
+					} else {
 					    // normal security. no reason to use advisor
 					    if(pushedAdvisor) securityService.popAdvisor();
 					    pushedAdvisor = false;
