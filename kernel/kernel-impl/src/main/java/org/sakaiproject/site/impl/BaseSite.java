@@ -584,14 +584,14 @@ public class BaseSite implements Site, Serializable
 		}
 		this.authzGroupService = this.siteService.authzGroupService;
 		this.microsoftMessagingService = this.siteService.microsoftMessagingService;
-		this.sessionManager = sessionManager;
+		this.sessionManager = sessionManager != null ? sessionManager : this.siteService.sessionManager;
 		if (this.sessionManager == null) {
 			this.sessionManager = (SessionManager) ComponentManager.get(SessionManager.class);
 			if (this.sessionManager == null) {
 				throw new IllegalStateException("Cannot get the SessionManager when constructing BaseSite");
 			}
 		}
-		this.userDirectoryService = userDirectoryService;
+		this.userDirectoryService = userDirectoryService != null ? userDirectoryService : this.siteService.userDirectoryService;
 		if (this.userDirectoryService == null) {
 			this.userDirectoryService = (UserDirectoryService) ComponentManager.get(UserDirectoryService.class);
 			if (this.userDirectoryService == null) {
@@ -655,26 +655,6 @@ public class BaseSite implements Site, Serializable
 		m_type = other.m_type;
 		m_pubView = other.m_pubView;
 		m_customPageOrdered = other.m_customPageOrdered;
-		if (this.siteService == null) {
-			this.siteService = (BaseSiteService) ComponentManager.get(SiteService.class);
-			if (this.siteService == null) {
-				log.error("Cannot set the SiteService when set from BaseSite");
-			}
-		}
-		sessionManager = other.sessionManager;
-		if (this.sessionManager == null) {
-			this.sessionManager = (SessionManager) ComponentManager.get(SessionManager.class);
-			if (this.sessionManager == null) {
-				log.error("Cannot set the SessionManager when set from BaseSite");
-			}
-		}
-		userDirectoryService = other.userDirectoryService;
-		if (this.userDirectoryService == null) {
-			this.userDirectoryService = (UserDirectoryService) ComponentManager.get(UserDirectoryService.class);
-			if (this.userDirectoryService == null) {
-				log.error("Cannot set the UserDirectoryService when set from BaseSite");
-			}
-		}
 
 		//site copies keep soft site deletion flags
 		m_isSoftlyDeleted = other.m_isSoftlyDeleted;

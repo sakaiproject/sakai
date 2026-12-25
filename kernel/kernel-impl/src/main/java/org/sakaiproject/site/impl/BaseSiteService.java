@@ -2139,6 +2139,12 @@ public abstract class BaseSiteService implements SiteService, Observer
 		return getUserSites(true);
 	}
 
+	@Override
+	public List<Site> getUserSitesByIds(Collection<String> siteIds)
+	{
+		return siteIds.isEmpty() ? Collections.emptyList() : m_storage.getUserSitesByIds(new HashSet<>(siteIds));
+	}
+
 	/**
 	 * @inheritDoc
 	 */
@@ -3144,6 +3150,8 @@ public abstract class BaseSiteService implements SiteService, Observer
 
 	protected interface Storage
 	{
+		List<Site> getUserSitesByIds(Set<String> siteIds);
+
 		/**
 		 * Open and be ready to read / write.
 		 */

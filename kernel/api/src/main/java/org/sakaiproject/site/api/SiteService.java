@@ -1078,6 +1078,12 @@ public interface SiteService extends EntityProducer
 	List<Site> getUserSites(boolean requireDescription, boolean includeUnpublishedSites, List excludedSites);
 
 	/**
+	 * Return the requested sites the current user can access, sorted by title.
+	 * Missing and inaccessible IDs are ignored. An empty collection selects no sites.
+	 */
+	List<Site> getUserSitesByIds(Collection<String> siteIds);
+
+	/**
 	 * Access a list of sites that the specified user can visit, sorted by title, optionally requiring descriptions.
 	 *
 	 * This is a convenience and performance wrapper for getSites. Unpublished sites are not included;
