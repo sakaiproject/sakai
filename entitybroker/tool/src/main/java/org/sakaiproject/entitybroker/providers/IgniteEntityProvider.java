@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 
 import org.apache.ignite.IgniteCache;
 import org.apache.ignite.IgniteCluster;
+import org.apache.ignite.IgniteException;
 import org.apache.ignite.IgniteSpringBean;
 import org.apache.ignite.cache.CachePeekMode;
 import org.sakaiproject.entitybroker.DeveloperHelperService;
@@ -119,12 +120,12 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
     public ActionReturn cacheMetrics(EntityView view) {
         requiresAdmin();
         String cacheName = view.getEntityReference().getId();
+        if (ignite.cacheNames().contains(cacheName)) {
+            return new ActionReturn(ignite.cache(cacheName).metrics());
+        }
         Long entries = cacheAdminService.getLocalCacheSizes().get(cacheName);
         if (entries != null) {
             return new ActionReturn(Map.of("provider", "Caffeine", "estimatedClusterEntries", entries));
-        }
-        if (ignite.cacheNames().contains(cacheName)) {
-            return new ActionReturn(ignite.cache(cacheName).metrics());
         } else {
             return new ActionReturn(
                     (Object) ("The cache [" + cacheName + "] does not exist please supply a valid cache name"));
@@ -135,14 +136,20 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
     public ActionReturn clearCache(EntityView view) {
         requiresAdmin();
         String cacheName = view.getEntityReference().getId();
-        boolean local = cacheAdminService.clearLocalCache(cacheName);
         if (ignite.cacheNames().contains(cacheName)) {
             IgniteCache cache = ignite.cache(cacheName);
             long cacheSize = cache.sizeLong(CachePeekMode.ALL);
             cache.clear();
             log.info("Cleared cache [{}:{}] by user {}", cacheName, cacheSize, developerHelperService.getCurrentUserId());
+            // A local cache can share this name. Report a partial reset if a peer is unavailable.
+            try {
+                cacheAdminService.clearLocalCache(cacheName);
+            } catch (IgniteException | IllegalStateException e) {
+                log.warn("Cleared Ignite cache [{}] but could not confirm local resets", cacheName, e);
+                return new ActionReturn((Object) ("Cleared Ignite cache [" + cacheName + "]. Local cache reset could not be confirmed."));
+            }
             return new ActionReturn((Object) ("Cleared cache [" + cacheName + ":" + cacheSize + "] at " + LocalDateTime.now()));
-        } else if (local) {
+        } else if (cacheAdminService.clearLocalCache(cacheName)) {
             log.info("Cleared local cache [{}] across nodes by user {}", cacheName, developerHelperService.getCurrentUserId());
             return new ActionReturn((Object) ("Cleared cache [" + cacheName + "] at " + LocalDateTime.now()));
         } else {
