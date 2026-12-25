@@ -41,12 +41,10 @@ import java.util.Observer;
 import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 
 import org.apache.commons.lang3.StringUtils;
 import org.sakaiproject.ignite.AuthorizationCache;
 import org.sakaiproject.ignite.AuthorizationCacheInvalidator;
-import org.sakaiproject.ignite.AuthorizationCacheInvalidator.Change;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
 import org.sakaiproject.authz.api.GroupFullException;
@@ -239,10 +237,9 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 
 		try
 		{
-			AuthorizationCacheInvalidator invalidator = new AuthorizationCacheInvalidator(cacheManager);
 			// Priority observers also see database replay. Only the origin contacts peers.
-			localRealmChange = realmObserver(invalidator::invalidateLocally);
-			broadcastRealmChange = realmObserver(invalidator::broadcast);
+			localRealmChange = realmObserver(AuthorizationCacheInvalidator.LOCAL);
+			broadcastRealmChange = realmObserver(AuthorizationCacheInvalidator.PEERS);
 			eventTrackingService.addPriorityObserver(localRealmChange);
 			eventTrackingService.addLocalObserver(broadcastRealmChange);
 
@@ -610,7 +607,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 	private Observer localRealmChange;
 	private Observer broadcastRealmChange;
 
-	private Observer realmObserver(Consumer<Change> invalidate) {
+	private Observer realmObserver(AuthorizationCacheInvalidator invalidator) {
 		return (source, arg) -> {
 			if (!(arg instanceof Event event) || event.getEvent() == null) {
 				return;
@@ -623,9 +620,9 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 						log.warn("Unable to identify changed realm for {}", event.getResource());
 						return;
 					}
-					invalidate.accept(new AuthorizationCacheInvalidator.Realm(realm));
+					invalidator.invalidateRealm(cacheManager, realm);
 				}
-				case PROVIDER_GRANTS_CHANGED -> invalidate.accept(AuthorizationCacheInvalidator.All.INSTANCE);
+				case PROVIDER_GRANTS_CHANGED -> invalidator.invalidateAll(cacheManager);
 			}
 		};
 	}

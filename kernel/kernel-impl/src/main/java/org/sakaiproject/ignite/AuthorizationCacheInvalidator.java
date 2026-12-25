@@ -15,90 +15,32 @@
  */
 package org.sakaiproject.ignite;
 
-import java.io.Serializable;
-import java.util.Map;
-import java.util.Objects;
-
 import org.springframework.cache.CacheManager;
 
-/** The same local eviction rules run on the writer, on peers and during event replay. */
-public final class AuthorizationCacheInvalidator {
+/** Priority observers invalidate locally. Only the originating node notifies peers. */
+public enum AuthorizationCacheInvalidator {
+    LOCAL, PEERS;
 
-    public sealed interface Change extends Serializable permits Realm, All, Single {}
-
-    // Ignite 2 deserializes compute arguments by assigning fields, which Java records prohibit.
-    public static final class Realm implements Change {
-        private static final long serialVersionUID = 1L;
-        private final String id;
-
-        public Realm(String id) {
-            this.id = Objects.requireNonNull(id);
-        }
+    public void invalidateRealm(CacheManager manager, String realm) {
+        invalidate(manager, AcknowledgedInvalidation.forRealm(realm));
     }
 
-    public enum All implements Change { INSTANCE }
-
-    static final class Single implements Change {
-        private static final long serialVersionUID = 1L;
-        private final CacheInvalidationMessage message;
-
-        Single(CacheInvalidationMessage message) {
-            this.message = message;
-        }
+    public void invalidateAll(CacheManager manager) {
+        invalidate(manager, AcknowledgedInvalidation.forAllRealms());
     }
 
-    private final CacheManager manager;
-
-    public AuthorizationCacheInvalidator(CacheManager manager) {
-        this.manager = manager;
-    }
-
-    public void invalidateLocally(Change change) {
+    private void invalidate(CacheManager manager, AcknowledgedInvalidation change) {
         if (manager instanceof SakaiCacheManager sakai) {
-            apply(change, sakai.getLocalCaches());
-        } else {
+            if (this == LOCAL) {
+                change.applyTo(sakai.getLocalCaches());
+            } else {
+                sakai.broadcastAuthorizationChange(change);
+            }
+        } else if (this == LOCAL) {
             // Plain Spring caches have no separate local eviction API.
             for (AuthorizationCache cache : AuthorizationCache.values()) {
                 cache.get(manager).clear();
             }
-        }
-    }
-
-    public void broadcast(Change change) {
-        if (manager instanceof SakaiCacheManager sakai) {
-            sakai.broadcastAuthorizationChange(change);
-        }
-    }
-
-    static void apply(Change change, Map<String, InvalidatingCaffeineCache> caches) {
-        if (change instanceof Single single) {
-            single.message.applyTo(caches);
-            return;
-        }
-        for (AuthorizationCache type : AuthorizationCache.values()) {
-            InvalidatingCaffeineCache cache = caches.get(type.name);
-            if (cache == null) {
-                continue;
-            }
-            if (change instanceof Realm realm) {
-                invalidateRealm(type, cache, realm.id);
-            } else {
-                cache.evictAllLocal();
-            }
-        }
-    }
-
-    private static void invalidateRealm(AuthorizationCache type, InvalidatingCaffeineCache cache, String realm) {
-        switch (type) {
-            case GRANTS, LOCKS -> cache.evictLocal(realm);
-            case GROUPS -> cache.evictGroupQueries(realm);
-            case SUPER -> {
-                if ("/site/!admin".equals(realm)) {
-                    cache.evictAllLocal();
-                }
-            }
-            // Permission keys can cover child resources, inherited grants and swapped roles.
-            case PERMISSIONS, CONTENT -> cache.evictAllLocal();
         }
     }
 }

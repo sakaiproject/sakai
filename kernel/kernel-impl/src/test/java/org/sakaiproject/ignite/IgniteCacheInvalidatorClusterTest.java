@@ -154,8 +154,7 @@ public class IgniteCacheInvalidatorClusterTest {
         grants.put("/site/other", true);
         InvalidatingCaffeineCache groups = (InvalidatingCaffeineCache) AuthorizationCache.GROUPS.get(managerB);
         long before = groups.getRemoteInvalidations();
-        AuthorizationCacheInvalidator.Realm change = new AuthorizationCacheInvalidator.Realm(realm);
-        new AuthorizationCacheInvalidator(managerA).broadcast(change);
+        AuthorizationCacheInvalidator.PEERS.invalidateRealm(managerA, realm);
         // No polling here. A successful return includes acknowledgement from node B.
         for (AuthorizationCache type : AuthorizationCache.values()) {
             assertNull(type.name, type.get(managerB).get(realm));
@@ -169,23 +168,35 @@ public class IgniteCacheInvalidatorClusterTest {
         Cache local = AuthorizationCache.GRANTS.get(managerA);
         local.put(realm, true);
         grants.put(realm, true);
-        new AuthorizationCacheInvalidator(managerB).invalidateLocally(change);
+        AuthorizationCacheInvalidator.LOCAL.invalidateRealm(managerB, realm);
         assertNull(grants.get(realm));
         assertNotNull(local.get(realm));
     }
 
     @Test
+    public void clearingOneAuthorizationCacheLeavesOtherPeerCachesIntact() {
+        Cache permissions = AuthorizationCache.PERMISSIONS.get(managerB);
+        Cache grants = AuthorizationCache.GRANTS.get(managerB);
+        permissions.put("decision", true);
+        grants.put("/site/other", true);
+
+        AuthorizationCache.PERMISSIONS.get(managerA).clear();
+
+        assertNull(permissions.get("decision"));
+        assertNotNull(grants.get("/site/other"));
+    }
+
+    @Test
     public void onlyAdminAndProviderChangesClearSuperuserDecisions() {
-        AuthorizationCacheInvalidator origin = new AuthorizationCacheInvalidator(managerA);
         Cache superusers = AuthorizationCache.SUPER.get(managerB);
         superusers.put("super@user", true);
-        origin.broadcast(new AuthorizationCacheInvalidator.Realm("/site/ordinary"));
+        AuthorizationCacheInvalidator.PEERS.invalidateRealm(managerA, "/site/ordinary");
         assertEquals(Boolean.TRUE, superusers.get("super@user", Boolean.class));
 
         for (AuthorizationCache type : AuthorizationCache.values()) {
             type.get(managerB).put("unrelated", true);
         }
-        origin.broadcast(AuthorizationCacheInvalidator.All.INSTANCE);
+        AuthorizationCacheInvalidator.PEERS.invalidateAll(managerA);
         for (AuthorizationCache type : AuthorizationCache.values()) {
             assertNull(type.name, type.get(managerB).get("unrelated"));
         }
@@ -203,7 +214,7 @@ public class IgniteCacheInvalidatorClusterTest {
         } finally {
             invalidatorB.init();
         }
-        new AuthorizationCacheInvalidator(managerB).invalidateLocally(new AuthorizationCacheInvalidator.Realm("/site/!admin"));
+        AuthorizationCacheInvalidator.LOCAL.invalidateRealm(managerB, "/site/!admin");
         assertNull(peer.get("super@user"));
         peer.put("super@user", true);
         local.evict("super@user");

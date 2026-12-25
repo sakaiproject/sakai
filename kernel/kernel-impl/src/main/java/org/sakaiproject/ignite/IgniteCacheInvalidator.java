@@ -85,7 +85,7 @@ public class IgniteCacheInvalidator {
             if (event.type() == EventType.EVT_CLIENT_NODE_RECONNECTED) {
                 registeredCaches.values().forEach(InvalidatingCaffeineCache::evictAllLocal);
             } else {
-                AuthorizationCacheInvalidator.apply(AuthorizationCacheInvalidator.All.INSTANCE, registeredCaches);
+                AuthorizationCache.clearAll(registeredCaches);
             }
             return true;
         };
@@ -133,7 +133,7 @@ public class IgniteCacheInvalidator {
         sendToRemotes(CacheInvalidationMessage.forClear(cacheName));
     }
 
-    void acknowledge(AuthorizationCacheInvalidator.Change change) {
+    void acknowledge(AcknowledgedInvalidation change) {
         if (sakaiIgnite == null) {
             throw new IllegalStateException("Ignite is unavailable for authorization invalidation");
         }
@@ -147,7 +147,7 @@ public class IgniteCacheInvalidator {
         }
         try {
             Collection<UUID> confirmed = sakaiIgnite.compute(remotes.forNodeIds(expected))
-                    .withNoFailover().broadcast(new AcknowledgedInvalidation(change));
+                    .withNoFailover().broadcast(change);
             expected.removeAll(confirmed);
             if (!expected.isEmpty()) {
                 throw new IgniteException("Missing authorization invalidation acknowledgements from " + expected);
@@ -160,7 +160,7 @@ public class IgniteCacheInvalidator {
 
     private void sendToRemotes(CacheInvalidationMessage message) {
         if (AuthorizationCache.isAuthorizationCache(message.getCacheName())) {
-            acknowledge(new AuthorizationCacheInvalidator.Single(message));
+            acknowledge(AcknowledgedInvalidation.forCache(message));
             return;
         }
         try {

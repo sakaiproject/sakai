@@ -16,6 +16,7 @@
 package org.sakaiproject.ignite;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.apache.ignite.Ignite;
@@ -25,12 +26,40 @@ import org.apache.ignite.resources.IgniteInstanceResource;
 /** A peer acknowledges a change only after applying it to its local registry. */
 final class AcknowledgedInvalidation implements IgniteCallable<UUID> {
     private static final long serialVersionUID = 1L;
+
+    private enum Operation { REALM, ALL_REALMS, CACHE }
+
     @IgniteInstanceResource
     private transient Ignite ignite;
-    private final AuthorizationCacheInvalidator.Change change;
 
-    AcknowledgedInvalidation(AuthorizationCacheInvalidator.Change change) {
-        this.change = change;
+    private final Operation operation;
+    private final String realm;
+    private final CacheInvalidationMessage message;
+
+    private AcknowledgedInvalidation(Operation operation, String realm, CacheInvalidationMessage message) {
+        this.operation = operation;
+        this.realm = realm;
+        this.message = message;
+    }
+
+    static AcknowledgedInvalidation forRealm(String realm) {
+        return new AcknowledgedInvalidation(Operation.REALM, Objects.requireNonNull(realm), null);
+    }
+
+    static AcknowledgedInvalidation forAllRealms() {
+        return new AcknowledgedInvalidation(Operation.ALL_REALMS, null, null);
+    }
+
+    static AcknowledgedInvalidation forCache(CacheInvalidationMessage message) {
+        return new AcknowledgedInvalidation(Operation.CACHE, null, Objects.requireNonNull(message));
+    }
+
+    void applyTo(Map<String, InvalidatingCaffeineCache> caches) {
+        switch (operation) {
+            case REALM -> AuthorizationCache.clearRealm(caches, realm);
+            case ALL_REALMS -> AuthorizationCache.clearAll(caches);
+            case CACHE -> message.applyTo(caches);
+        }
     }
 
     @Override
@@ -40,7 +69,7 @@ final class AcknowledgedInvalidation implements IgniteCallable<UUID> {
         if (caches == null) {
             throw new IllegalStateException("Authorization cache registry unavailable on " + ignite.name());
         }
-        AuthorizationCacheInvalidator.apply(change, caches);
+        applyTo(caches);
         return ignite.cluster().localNode().id();
     }
 }

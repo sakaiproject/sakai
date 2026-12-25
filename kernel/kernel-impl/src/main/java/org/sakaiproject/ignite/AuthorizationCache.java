@@ -16,6 +16,7 @@
 package org.sakaiproject.ignite;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -46,5 +47,34 @@ public enum AuthorizationCache {
 
     static boolean isAuthorizationCache(String name) {
         return NAMES.contains(name);
+    }
+
+    static void clearAll(Map<String, InvalidatingCaffeineCache> caches) {
+        for (AuthorizationCache type : values()) {
+            InvalidatingCaffeineCache cache = caches.get(type.name);
+            if (cache != null) {
+                cache.evictAllLocal();
+            }
+        }
+    }
+
+    static void clearRealm(Map<String, InvalidatingCaffeineCache> caches, String realm) {
+        for (AuthorizationCache type : values()) {
+            InvalidatingCaffeineCache cache = caches.get(type.name);
+            if (cache == null) {
+                continue;
+            }
+            switch (type) {
+                case GRANTS, LOCKS -> cache.evictLocal(realm);
+                case GROUPS -> cache.evictGroupQueries(realm);
+                case SUPER -> {
+                    if ("/site/!admin".equals(realm)) {
+                        cache.evictAllLocal();
+                    }
+                }
+                // Decisions can depend on inherited permissions or a swapped role.
+                case PERMISSIONS, CONTENT -> cache.evictAllLocal();
+            }
+        }
     }
 }
