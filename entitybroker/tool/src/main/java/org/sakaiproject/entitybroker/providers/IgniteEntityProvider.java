@@ -171,7 +171,7 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
             cacheAdminService.clearAllCaches();
         } catch (CacheAdminService.LocalResetException e) {
             log.warn("Unable to confirm local resets for user {}", developerHelperService.getCurrentUserId(), e);
-            ActionReturn result = new ActionReturn((Object) e.getMessage());
+            ActionReturn result = new ActionReturn("UTF-8", "text/plain", e.getMessage());
             result.setResponseCode(503);
             return result;
         }

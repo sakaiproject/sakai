@@ -2576,12 +2576,14 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 				}
 			}
 
-			// if any, do it
-			if ((toDelete.size() > 0) || (toInsert.size() > 0))
+			if (toDelete.isEmpty() && toInsert.isEmpty())
 			{
-				// do these each in their own transaction, to avoid possible deadlock
-				// caused by transactions modifying more than one row at a time.
+				return;
+			}
 
+			// Write rows separately to avoid deadlocks between multi-row transactions.
+			try
+			{
 				// delete
 				sql = dbAuthzGroupSql.getDeleteRealmRoleGroup3Sql();
 				fields = new Object[2];
@@ -2603,6 +2605,10 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 
 					m_sql.dbWrite(sql, fields);
 				}
+			}
+			finally
+			{
+				// Earlier writes may have committed even if a later write failed.
 				eventTrackingService.post(eventTrackingService.newEvent(PROVIDER_GRANTS_CHANGED, REFERENCE_ROOT, true));
 			}
 		}

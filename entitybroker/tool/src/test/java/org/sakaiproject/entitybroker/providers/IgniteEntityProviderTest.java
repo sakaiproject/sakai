@@ -22,10 +22,19 @@ import org.apache.ignite.IgniteException;
 import org.apache.ignite.IgniteSpringBean;
 import org.apache.ignite.cache.CacheMetrics;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.sakaiproject.entitybroker.DeveloperHelperService;
 import org.sakaiproject.entitybroker.EntityView;
+import org.sakaiproject.entitybroker.config.EntityRestTestConfiguration;
+import org.sakaiproject.entitybroker.entityprovider.EntityProviderManager;
 import org.sakaiproject.entitybroker.entityprovider.extension.ActionReturn;
+import org.sakaiproject.entitybroker.rest.EntityHandlerImpl;
+import org.sakaiproject.entitybroker.util.http.EntityHttpServletRequest;
+import org.sakaiproject.entitybroker.util.http.EntityHttpServletResponse;
 import org.sakaiproject.ignite.api.CacheAdminService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
@@ -35,7 +44,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@RunWith(SpringJUnit4ClassRunner.class)
+@ContextConfiguration(classes = EntityRestTestConfiguration.class)
 public class IgniteEntityProviderTest {
+
+    @Autowired private EntityHandlerImpl handler;
+    @Autowired private EntityProviderManager providers;
 
     @Test
     public void igniteAdministrationSurvivesUnavailableLocalRegistry() {
@@ -70,8 +84,15 @@ public class IgniteEntityProviderTest {
 
         doThrow(new CacheAdminService.LocalResetException(new IgniteException("Registry unavailable")))
                 .when(admin).clearAllCaches();
-        ActionReturn partial = provider.clearAllCaches(view);
-        assertEquals(503, partial.getResponseCode());
-        assertTrue(partial.getEntityData().getData().toString().contains("Ignite caches cleared"));
+        providers.registerEntityProvider(provider);
+        try {
+            EntityHttpServletRequest request = new EntityHttpServletRequest("GET", "/direct/ignite/clearAllCaches.json");
+            EntityHttpServletResponse response = new EntityHttpServletResponse();
+            handler.handleEntityAccess(request, response, null);
+            assertEquals(503, response.getStatus());
+            assertTrue(response.getContentAsString().contains("Ignite caches cleared"));
+        } finally {
+            providers.unregisterEntityProvider(provider);
+        }
     }
 }
