@@ -91,8 +91,6 @@ import org.sakaiproject.lessonbuildertool.SimplePageProperty;
 import org.sakaiproject.lessonbuildertool.api.LessonBuilderEvents;
 import org.sakaiproject.lessonbuildertool.model.SimplePageToolDao;
 import org.sakaiproject.lessonbuildertool.tool.beans.SimplePageBean;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.tool.api.ToolManager;
@@ -120,7 +118,6 @@ public class LessonBuilderAccessService {
 	public static final Locale LOCALE_US = Locale.US;
 
 	@Setter private AuthzGroupService authzGroupService;
-	@Setter private CacheManager cacheManager = null;
 	@Setter private ConditionService conditionService;
 	@Setter private ContentFilterService contentFilterService;
 	@Setter private GradebookIfc gradebookIfc = null;
@@ -188,11 +185,6 @@ public class LessonBuilderAccessService {
 	}
 	    
 	// cache for availability check. Is the item available?
-	// we cache only positive answers, because they can easily change
-	// from no to yes in less than 10 min. going back is very unusual
-	// item : userid => string true
-	private static Cache accessCache = null;
-
         SecurityAdvisor allowReadAdvisor = new SecurityAdvisor() {
 		public SecurityAdvice isAllowed(String userId, String function, String reference) {
 		    if("content.read".equals(function) || "content.hidden".equals(function)) {
@@ -205,7 +197,6 @@ public class LessonBuilderAccessService {
 
 	public void init() {
 		lessonBuilderAccessAPI.setHttpAccess(getHttpAccess());
-		accessCache = cacheManager.getCache("org.sakaiproject.lessonbuildertool.service.LessonBuilderAccessService.cache");
 
 		SimplePageItem metaItem = null;
 		// Get crypto session key from metadata item
@@ -271,12 +262,6 @@ public class LessonBuilderAccessService {
 
 
 	}
-
-	public void destroy() {
-	    //		accessCache.destroy();
-	    //		accessCache = null;
-	}
-
 
 	// references are currently of the form /access/lessonbuilder/item/NNN/group/MMM/...
         // the purpose of using /access/lessonbuilder rather than /access/content is
@@ -446,8 +431,6 @@ public class LessonBuilderAccessService {
 					}
 
 					if (useLb) {
-					    // key into access cache
-					    String accessKey = itemString + ":" + sessionManager.getCurrentSessionUserId();
 					    // special access if we have a student site and item is in worksite of one of the students
 					    // Normally we require that the person doing the access be able to see the file, but in
 					    // that specific case we allow the access. Note that in order to get a sakaiid pointing
@@ -508,28 +491,13 @@ public class LessonBuilderAccessService {
 
 					    }
 
-					    // now enforce LB access restrictions if any
-				    if (item != null && item.isPrerequisite() && !"true".equals(accessCache.get(accessKey, String.class))) {
-						// computing requirements is so messy that it's worth
-						// instantiating
-						// a SimplePageBean to do it. Otherwise we have to duplicate
-						// lots of
-						// code that changes. And we want it to be a transient bean
-						// because there are
-						// caches that we aren't trying to manage in the long term
-						// but don't do this unless the item needs checking
-
-						if (!canSeeAll(currentPage.getSiteId())) {
-						SimplePageBean simplePageBean = lessonsAccess.makeSimplePageBean(null, currentPage.getSiteId(), currentPage);
-
-						if (!simplePageBean.isItemAvailable(item, item.getPageId())) {
+					    // Recheck prerequisites because both requirements and user progress can change.
+					    if (item != null && item.isPrerequisite() && !canSeeAll(currentPage.getSiteId())) {
+						SimplePageBean pageBean = lessonsAccess.makeSimplePageBean(null, currentPage.getSiteId(), currentPage);
+						if (!pageBean.isItemAvailable(item, item.getPageId())) {
 							throw new EntityPermissionException(null, null, null);
 						}
-						}
-						accessCache.put(accessKey, "true");
-						
 					    }
-					} else {
 					    // normal security. no reason to use advisor
 					    if(pushedAdvisor) securityService.popAdvisor();
 					    pushedAdvisor = false;

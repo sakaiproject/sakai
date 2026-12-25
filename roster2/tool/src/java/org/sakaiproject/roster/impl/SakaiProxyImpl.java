@@ -769,10 +769,9 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
         Cache cache = getCache(MEMBERSHIPS_CACHE);
         String key = siteId + (groupId == null ? "" : "#" + groupId) + (roleId == null ? "" : "#" + roleId);
 
-        List<RosterMember> siteMembers = cache.get(key, List.class);
-        log.debug("Trying to get '{}' from cache. Is null? {}", key, siteMembers == null);
-
-        if (siteMembers == null) {
+        // One site key also covers removed groups and roles that a writer can no longer enumerate.
+        Map<String, List<RosterMember>> cacheMembersMap = cache.get(siteId, Map.class);
+        if (cacheMembersMap == null) {
             Set<Member> membership = site.getMembers();
 
             if (null == membership) {
@@ -787,18 +786,18 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
                 pronounceMap = getPronunciationMap(userMap);
             }
 
-            siteMembers = new ArrayList<>();
+            List<RosterMember> siteMembers = new ArrayList<>();
 
             Collection<Group> groups = site.getGroups();
             Set<Role> roles = site.getRoles();
 
-            Map<String, List<RosterMember>> cacheMembersMap = new HashMap<>();
+            Map<String, List<RosterMember>> byFilter = new HashMap<>();
 
             for (Role role : roles) {
-                cacheMembersMap.put(siteId + "#" + role.getId(), new ArrayList<>());
-                groups.forEach(group -> cacheMembersMap.put(siteId + "#" + group.getId() + "#" + role.getId(), new ArrayList<>()));
+                byFilter.put(siteId + "#" + role.getId(), new ArrayList<>());
+                groups.forEach(group -> byFilter.put(siteId + "#" + group.getId() + "#" + role.getId(), new ArrayList<>()));
             }
-            groups.forEach(group -> cacheMembersMap.put(siteId + "#" + group.getId(), new ArrayList<>()));
+            groups.forEach(group -> byFilter.put(siteId + "#" + group.getId(), new ArrayList<>()));
 
             for (Member member : membership) {
 
@@ -809,25 +808,25 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
                     String memberRoleId = rosterMember.getRole();
 
                     for (String memberGroupId : rosterMember.getGroups().keySet()) {
-                        cacheMembersMap.get(siteId + "#" + memberGroupId).add(rosterMember);
-                        cacheMembersMap.get(siteId + "#" + memberGroupId + "#" + memberRoleId).add(rosterMember);
+                        byFilter.get(siteId + "#" + memberGroupId).add(rosterMember);
+                        byFilter.get(siteId + "#" + memberGroupId + "#" + memberRoleId).add(rosterMember);
                     }
-                    cacheMembersMap.get(siteId + "#" + memberRoleId).add(rosterMember);
+                    byFilter.get(siteId + "#" + memberRoleId).add(rosterMember);
                 } catch (UserNotDefinedException e) {
                     log.warn("user not found in membership: {}", e.getId());
                 }
             }
 
-            cacheMembersMap.put(siteId, siteMembers);
+            byFilter.put(siteId, siteMembers);
             log.debug("Caching on '{}' ...", siteId);
 
             RosterMemberComparator memberComparator = getMemberComparator();
-            cacheMembersMap.values().forEach(a -> a.sort(memberComparator));
-            cacheMembersMap.forEach(cache::put);
-            siteMembers = cache.get(key, List.class);
+            byFilter.values().forEach(a -> a.sort(memberComparator));
+            cache.put(siteId, byFilter);
+            cacheMembersMap = byFilter;
         }
 
-        return siteMembers;
+        return cacheMembersMap.get(key);
     }
 
     /**
@@ -1186,6 +1185,8 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             }
 
             if (SiteService.SECURE_UPDATE_SITE_MEMBERSHIP.equals(eventName)
+                    || SiteService.SECURE_UPDATE_SITE.equals(eventName)
+                    || SiteService.SECURE_REMOVE_SITE.equals(eventName)
                     || SiteService.SECURE_UPDATE_GROUP_MEMBERSHIP.equals(eventName)
                     || AuthzGroupService.SECURE_REMOVE_AUTHZ_GROUP.equals(eventName)
                     || AuthzGroupService.SECURE_UPDATE_AUTHZ_GROUP.equals(eventName)
@@ -1203,23 +1204,8 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             return;
         }
 
-        Cache enrollmentsCache = getCache(ENROLLMENTS_CACHE);
-        enrollmentsCache.evict(siteId);
-
-        Cache membershipsCache = getCache(MEMBERSHIPS_CACHE);
-
-        synchronized(this) {
-            membershipsCache.evict(siteId);
-            Site site = getSite(siteId);
-            if (site != null) {
-                Set<Role> roles = site.getRoles();
-                roles.forEach(role -> membershipsCache.evict(siteId + "#" + role.getId()));
-                site.getGroups().stream().map(Group::getId).forEach(gId -> {
-                    membershipsCache.evict(siteId + "#" + gId);
-                    roles.forEach(r -> membershipsCache.evict(siteId + "#" + gId + "#" + r.getId()));
-                });
-            }
-        }
+        getCache(ENROLLMENTS_CACHE).evict(siteId);
+        getCache(MEMBERSHIPS_CACHE).evict(siteId);
     }
 
     @Override

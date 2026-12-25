@@ -1237,7 +1237,7 @@ public class DbSiteService extends BaseSiteService {
 				// Cache the sites we retrieved and put them in the right ordered slots for return
 				for (Site site : dbSites)
 				{
-					cacheSite(site);
+					cacheLoadedSite(site);
 					siteMap.put(site.getId(), site);
 				}
 
@@ -1938,6 +1938,15 @@ public class DbSiteService extends BaseSiteService {
 					fields[1] = userId;
 					m_sql.dbWrite(statement, fields);
 				}
+
+				// Removed users are absent from the post-save site membership.
+				Set<String> removed = new HashSet<>(updDeletes);
+				removed.addAll(unpDeletes);
+				removed.addAll(visitDeletes);
+				removed.removeAll(targetUpdate);
+				removed.removeAll(targetUnp);
+				removed.removeAll(targetVisit);
+				removed.forEach(DbSiteService.this::clearUserCacheForUser);
 			}
 		}
 

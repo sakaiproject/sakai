@@ -1261,7 +1261,7 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 		// close the edit object
 		((BaseUserEdit) user).closeEdit();
 
-		// Update the caches to match any changed data.
+		removeCachedUser(ref, user.getEid());
 		putCachedUser(ref, user);
 
 	}
@@ -1532,6 +1532,7 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 			throw new UserAlreadyDefinedException(edit.getEid());
 		}
 
+		removeCachedUser(edit.getReference(), edit.getEid());
 		// track it
 		eventTrackingService.post(eventTrackingService.newEvent(((BaseUserEdit) edit).getEvent(), edit.getReference(), true));
 

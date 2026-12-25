@@ -32,7 +32,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Vector;
-import java.util.stream.Collectors;
 
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
@@ -583,29 +582,8 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 			{
 				throw new GroupNotDefinedException(azGroup.getId());
 			}
-			// complete the save
-			completeSave(azGroup);
-		} else {
-			// complete the save
-			completeExistingGroupSave(azGroup, m_storage.get(azGroup.getId()));
 		}
-	}
-
-	private void completeExistingGroupSave(AuthzGroup updatedAuthzGroup, AuthzGroup existingAuthzGroup) {
-
-		Set<String> existingUsers = existingAuthzGroup.getUsers();
-		Set<String> updatedUsers = updatedAuthzGroup.getUsers();
-
-		Set<String> removedUsers
-			= existingUsers.stream().filter(eu -> !updatedUsers.contains(eu)).collect(Collectors.toSet());
-		try {
-			((SakaiSecurity) securityService).notifyMembersRemovedFromRealm(removedUsers, existingAuthzGroup.getReference());
-		} catch (Exception e) {
-			log.warn("Failure while trying to notify SS about realm removal for AZG("
-						+ existingAuthzGroup.getId() + "): " + e, e);
-		}
-
-		completeSave(updatedAuthzGroup);
+		completeSave(azGroup);
 	}
 
 	/**
@@ -893,14 +871,12 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 				log.error("Advisor error during removeAuthzGroup()", e);
 			}
 		}
-        // KNL-1230 handle removal of authzgroups by processing caching changes
+		m_storage.remove(azGroup);
         try {
             ((SakaiSecurity) securityService).notifyRealmRemoved(azGroup.getId());
         } catch (Exception e) {
             log.warn("Failure while trying to notify SS about realm removal for AZG(" + azGroup.getId() + "): " + e, e);
         } // End KNL-1230
-		// complete the azGroup
-		m_storage.remove(azGroup);
 
 		// track it
 		eventTrackingService.post(eventTrackingService.newEvent(SECURE_REMOVE_AUTHZ_GROUP, azGroup.getReference(), true));

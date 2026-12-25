@@ -198,8 +198,7 @@
     </bean>
        
     <bean id="org.sakaiproject.api.app.messageforums.ui.DiscussionForumManager"
-          class="org.sakaiproject.component.app.messageforums.ui.DiscussionForumManagerImpl"
-          init-method="init">
+          class="org.sakaiproject.component.app.messageforums.ui.DiscussionForumManagerImpl">
         <property name="sessionFactory" ref="org.sakaiproject.springframework.orm.hibernate.GlobalSessionFactory"/>
         <property name="helper" ref="org.sakaiproject.api.app.messageforums.DummyDataHelperApi"/>
         <property name="areaManager" ref="org.sakaiproject.api.app.messageforums.AreaManager"/>
@@ -215,7 +214,6 @@
         <property name="sessionManager" ref="org.sakaiproject.tool.api.SessionManager"/>
         <property name="permissionLevelManager" ref="org.sakaiproject.api.app.messageforums.PermissionLevelManager"/>
         <property name="contentHostingService" ref="org.sakaiproject.content.api.ContentHostingService"/>
-        <property name="cacheManager" ref="org.sakaiproject.ignite.SakaiCacheManager"/>
         <property name="eventTrackingService" ref="org.sakaiproject.event.api.EventTrackingService"/>
         <property name="toolManager" ref="org.sakaiproject.tool.api.ToolManager"/>
         <property name="learningResourceStoreService" ref="org.sakaiproject.event.api.LearningResourceStoreService"/>

@@ -15,13 +15,11 @@
  */
 package org.sakaiproject.ignite;
 
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Properties;
 import java.util.UUID;
 
 import org.apache.ignite.Ignite;
@@ -131,8 +129,9 @@ public class IgniteCacheInvalidatorClusterTest {
     }
 
     @Test
-    public void putOnNodeAInvalidatesStaleEntryOnNodeB() throws Exception {
+    public void perCacheOverrideBroadcastsPuts() throws Exception {
         String cacheName = "cluster.put." + UUID.randomUUID();
+        configOverrides.put("cache." + cacheName + ".invalidateOnPut", "true");
         Cache cacheA = managerA.getCache(cacheName);
         Cache cacheB = managerB.getCache(cacheName);
 
@@ -150,32 +149,31 @@ public class IgniteCacheInvalidatorClusterTest {
 
     @Test
     public void readThroughCachesKeepLocalFillsUntilExplicitEviction() throws Exception {
-        Properties defaults = new Properties();
-        try (InputStream input = getClass().getResourceAsStream("/default.sakai.properties")) {
-            defaults.load(input);
-        }
-        for (String name : new String[] { "conversationsPostsCache",
-                "org.sakaiproject.site.api.SiteService.userSiteCache.accessibleIds" }) {
-            String property = "cache." + name + ".invalidateOnPut";
-            configOverrides.put(property, defaults.getProperty(property));
-            Cache cacheA = managerA.getCache(name);
-            Cache cacheB = managerB.getCache(name);
+        String name = "org.sakaiproject.site.impl.SiteCacheImpl.cache";
+        Cache cacheA = managerA.getCache(name);
+        Cache cacheB = managerB.getCache(name);
+        cacheA.put("site", "A");
+        cacheB.put("site", "B");
+        cacheA.putIfAbsent("other", "A");
+        assertEquals("B", cacheB.get("other", () -> "B"));
 
-            cacheA.put("k1", "v1");
-            cacheB.put("k1", "v2");
-            // Confirm messaging is live in both directions before checking the local fills.
-            cacheA.put("a", "a");
-            cacheB.put("b", "b");
-            cacheB.evict("a");
-            cacheA.evict("b");
-            awaitNull(cacheA, "a");
-            awaitNull(cacheB, "b");
-            assertEquals(name, "v1", cacheA.get("k1", String.class));
-            assertEquals(name, "v2", cacheB.get("k1", String.class));
-
-            cacheA.evict("k1");
-            awaitNull(cacheB, "k1");
+        // Exercise messaging in both directions even when the writer has no local entry.
+        cacheA.put("a", "a");
+        cacheB.put("b", "b");
+        cacheB.evictIfPresent("a");
+        cacheA.evict("b");
+        awaitNull(cacheA, "a");
+        awaitNull(cacheB, "b");
+        for (String key : new String[] { "site", "other" }) {
+            assertEquals("A", cacheA.get(key, String.class));
+            assertEquals("B", cacheB.get(key, String.class));
         }
+
+        cacheA.evict("site");
+        cacheA.put("site", "updated");
+        awaitNull(cacheB, "site");
+        assertEquals("updated", cacheA.get("site", String.class));
+        assertEquals("B", cacheB.get("other", String.class));
     }
 
     @Test

@@ -161,9 +161,7 @@ public class SakaiSecurity implements SecurityService, Observer {
             m_superCache = cacheManager.getCache("org.sakaiproject.authz.api.SecurityService.superCache");
             m_contentCache = cacheManager.getCache("org.sakaiproject.authz.api.SecurityService.contentCache");
         }
-        // Local-only is sufficient: m_callCache/m_superCache/m_contentCache are Ignite-shared,
-        // so the synchronous local notification on whichever node handles the mutation already
-        // evicts the one shared cache entry cluster-wide.
+        // Cache evictions propagate to peers without replaying the event on each node.
         eventTrackingService.addLocalObserver(this);
     }
 
@@ -289,31 +287,26 @@ public class SakaiSecurity implements SecurityService, Observer {
      * @return true if this was a realm and case we handle, and we took action, false otherwise
      */
     public boolean notifyRealmRemoved(String azgReference) {
-        if (m_callCache == null) return false; // do nothing, no cache in use
-        if (azgReference != null) {
-            String ref = convertRealmRefToRef(azgReference); // strip off /realm/ from the start
-            if (ref.startsWith("/content")) {
-                // content realms require special handling
-                // WARNING: this is handled in a simple but not very efficient way, should be improved later
-                m_contentCache.clear();
-                if (cacheDebug) log.info("SScache:removed content:CLEAR CONTENT:{}", ref);
-
-            } else {
-                // we only process the event change when there are changed permissions
-                cacheRealmPermsChanged(ref, null, null);
-            }
-            return true;
+        if (m_callCache == null || azgReference == null) {
+            return false;
         }
-        return false;
+        invalidateMembershipPermissions(convertRealmRefToRef(azgReference));
+        return true;
     }
 
-    /**
-     * Removes the specified users site visit permission from the call cache
-     */
-    protected void notifyMembersRemovedFromRealm(Set<String> userIds, String azgRef) {
-        userIds.stream()
-                .map(uid -> makeCacheKey(uid, null, SiteService.SITE_VISIT, azgRef, false))
-                .forEach(m_callCache::evict);
+    void invalidateMembershipPermissions(String realmId) {
+        if (m_callCache == null) {
+            return;
+        }
+        // A removed grant can affect any function, swapped role or child resource.
+        // The remaining members cannot enumerate those decisions on peer nodes.
+        if (realmId == null || !realmId.startsWith("/content")) {
+            m_callCache.clear();
+        }
+        m_contentCache.clear();
+        if (realmId == null || "/site/!admin".equals(realmId)) {
+            m_superCache.clear();
+        }
     }
 
     /**

@@ -133,7 +133,7 @@ public class SakaiCacheManager implements CacheManager {
                 : parseLongOrDefault(legacyParams.get("timeToIdleSeconds"), "memory." + cacheName + " (timeToIdleSeconds)", defaultTtiSeconds);
         long ttiSeconds = getLong("cache." + cacheName + ".ttiSeconds", legacyTtiSeconds);
 
-        boolean defaultInvalidateOnPut = getBoolean(PROP_INVALIDATE_ON_PUT, true);
+        boolean defaultInvalidateOnPut = getBoolean(PROP_INVALIDATE_ON_PUT, false);
         boolean invalidateOnPut = getBoolean("cache." + cacheName + ".invalidateOnPut", defaultInvalidateOnPut);
 
         Caffeine<Object, Object> builder = Caffeine.newBuilder()

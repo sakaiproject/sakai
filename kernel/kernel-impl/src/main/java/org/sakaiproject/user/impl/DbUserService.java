@@ -483,6 +483,8 @@ public class DbUserService extends BaseUserDirectoryService
 			fields[1] = eid;
 
 			if ( m_sql.dbWrite(statement, fields) ) {
+				cache.evict(IDCACHE + eid);
+				cache.evict(EIDCACHE + id);
 				cache.put(IDCACHE+eid,id);
 				cache.put(EIDCACHE+id,eid);
 				return true;
@@ -516,7 +518,6 @@ public class DbUserService extends BaseUserDirectoryService
 			// we have a mapping, is it what we want?
 			if (eidAlready.equals(eid)) return true;
 
-			// update the cache
 			// we have a mapping that needs to be updated
 			String statement = userServiceSql.getUpdateUserIdSql();
 
@@ -527,6 +528,9 @@ public class DbUserService extends BaseUserDirectoryService
 			fields[1] = id;
 
 			if ( m_sql.dbWrite(statement, fields) ) {
+				cache.evict(IDCACHE + eidAlready);
+				cache.evict(IDCACHE + eid);
+				cache.evict(EIDCACHE + id);
 				cache.put(IDCACHE+eid,id);
 				cache.put(EIDCACHE+id,eid);
 				return true;
@@ -545,19 +549,18 @@ public class DbUserService extends BaseUserDirectoryService
 			// if we are not doing separate id/eid, do nothing
 			if (!m_separateIdEid) return;
 
-			// clear both sides of the cache
-			String eid = cache.get(EIDCACHE+id, String.class);
-			if ( eid != null ) {
-				cache.evict(IDCACHE+eid);
-			}
-			cache.evict(EIDCACHE+id);
-
+			// Resolve the old EID before deleting the mapping.
+			String eid = checkMapForEid(id);
 			String statement = userServiceSql.getDeleteUserIdSql();
 
 			Object fields[] = new Object[1];
 			fields[0] = id;
 
 			m_sql.dbWrite(statement, fields);
+			if (eid != null) {
+				cache.evict(IDCACHE + eid);
+			}
+			cache.evict(EIDCACHE + id);
 		}
 
 		/**

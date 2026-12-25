@@ -385,8 +385,7 @@ simplePageBean.addForumSummary,
 
   <bean id="org.sakaiproject.lessonbuildertool.service.LessonBuilderAccessService"
 	class="org.sakaiproject.lessonbuildertool.service.LessonBuilderAccessService"
-        init-method="init"
-        destroy-method="destroy">
+        init-method="init">
 
     <property name="lessonBuilderAccessAPI" ref="org.sakaiproject.lessonbuildertool.LessonBuilderAccessAPI" />
     <property name="lessonsAccess" ref="org.sakaiproject.lessonbuildertool.service.LessonsAccess"/>
@@ -410,7 +409,6 @@ simplePageBean.addForumSummary,
     <property name="bltiEntity" ref="org.sakaiproject.lessonbuildertool.service.BltiEntity"/>
     <property name="scormEntity" ref="org.sakaiproject.lessonbuildertool.service.ScormEntity"/>
     <property name="gradebookIfc" ref="org.sakaiproject.lessonbuildertool.service.GradebookIfc"/>
-    <property name="cacheManager" ref="org.sakaiproject.ignite.SakaiCacheManager"/>
   </bean>
 
   <bean id="org.sakaiproject.lessonbuildertool.service.PagePromotionService"

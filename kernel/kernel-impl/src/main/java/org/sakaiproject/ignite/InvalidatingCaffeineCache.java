@@ -95,16 +95,18 @@ public class InvalidatingCaffeineCache implements Cache {
         if (key == null) {
             return null;
         }
-        AtomicBoolean loaded = new AtomicBoolean(false);
+        AtomicBoolean loaded = invalidateOnPut && invalidator != null ? new AtomicBoolean() : null;
         Object stored = cache.get(key, k -> {
-            loaded.set(true);
+            if (loaded != null) {
+                loaded.set(true);
+            }
             try {
                 return toStoreValue(valueLoader.call());
             } catch (Exception ex) {
                 throw new ValueRetrievalException(key, valueLoader, ex);
             }
         });
-        if (loaded.get() && invalidateOnPut && invalidator != null) {
+        if (loaded != null && loaded.get()) {
             invalidator.invalidateKey(name, key);
         }
         return (T) fromStoreValue(stored);

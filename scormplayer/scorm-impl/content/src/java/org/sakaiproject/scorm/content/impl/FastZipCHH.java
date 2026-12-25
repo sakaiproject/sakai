@@ -19,7 +19,6 @@ import org.sakaiproject.scorm.content.api.VirtualFileSystem;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.util.Collection;
 import java.util.LinkedList;
 import java.util.List;
@@ -44,7 +43,6 @@ public class FastZipCHH extends ZipCHH
 
 	@Getter @Setter protected transient Cache cache = null;
 	protected static final String VIRTUAL_FS_CACHE_KEY = "scormCHHVirtualFileSystem@";
-	protected boolean isCacheDirty = false;
 	private static final String CONTENT_HOSTING_HANDLER_NAME = "org.sakaiproject.scorm.content.api.ZipCHH";
 
 	protected VirtualFileSystem buildVirtualFileSystem(ContentEntity parent, ContentResource realParent)
@@ -139,11 +137,7 @@ public class FastZipCHH extends ZipCHH
 		ContentResource realParent = (ContentResource) getRealParent(parent.getId());
 		String realParentId = realParent.getId();
 
-		VirtualFileSystem fs = null;
-		if (!isCacheDirty)
-		{
-			fs = uncacheVirtualFileSystem(realParentId);
-		}
+		VirtualFileSystem fs = uncacheVirtualFileSystem(realParentId);
 
 		if (fs == null)
 		{
@@ -158,10 +152,12 @@ public class FastZipCHH extends ZipCHH
 	}
 
 	@Override
-	public void commitDeleted(ContentResourceEdit edit, String uuid)
+	protected void archiveChanged(String resourceId)
 	{
-		super.commitDeleted(edit, uuid);
-		isCacheDirty = true;
+		if (cache != null)
+		{
+			cache.evict(VIRTUAL_FS_CACHE_KEY + resourceId);
+		}
 	}
 
 	@Override
@@ -196,13 +192,6 @@ public class FastZipCHH extends ZipCHH
 		}
 
 		return list;
-	}
-
-	@Override
-	public void add(File file, String id)
-	{
-		super.add(file, id);
-		isCacheDirty = true;
 	}
 
 	@Override

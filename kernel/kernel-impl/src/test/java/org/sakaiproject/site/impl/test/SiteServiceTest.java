@@ -95,6 +95,28 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 	}
 
 	@Test
+	public void removingMemberEvictsTheirCachedSites() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = "removed-cache-member";
+		users.commitEdit(users.addUser(member, member));
+		Site site = sites.addSite("removed-membership", "test");
+		site.setTitle("Membership");
+		site.setPublished(true);
+		site.addMember(member, "maintain", true, false);
+		sites.save(site);
+		Assert.assertEquals(1, sites.getUserSites(false, member).size());
+		SecurityService security = getService(SecurityService.class);
+		Assert.assertTrue(security.unlock(member, SiteService.SECURE_UPDATE_SITE, site.getReference()));
+
+		site.removeMember(member);
+		sites.saveSiteMembership(site);
+		Assert.assertTrue(sites.getUserSites(false, member).isEmpty());
+		Assert.assertFalse(security.unlock(member, SiteService.SECURE_UPDATE_SITE, site.getReference()));
+	}
+
+	@Test
 	public void groupQueryResultsAreIsolatedByMembershipAndCaller() throws Exception {
 		workAsAdmin();
 		SiteService sites = getService(SiteService.class);
@@ -113,6 +135,9 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		Assert.assertEquals(query, realms.getAuthzUserGroupIds(query, user));
 		// Aa and BB have equal String hash codes but refer to different realms.
 		Assert.assertTrue(realms.getAuthzUserGroupIds(new ArrayList<>(List.of("/site/query-BB")), user).isEmpty());
+		site.removeMember(user);
+		sites.saveSiteMembership(site);
+		Assert.assertTrue(realms.getAuthzUserGroupIds(query, user).isEmpty());
 	}
 
 	@Test
