@@ -402,9 +402,13 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		}
 
 		List<String> expected = List.of("ids-Alpha", "ids-1");
-		Assert.assertEquals(expected, sites.getAccessibleSiteIds(member));
+		List<String> initial = sites.getAccessibleSiteIds(member);
+		Assert.assertEquals(expected, initial);
+		Assert.assertThrows(UnsupportedOperationException.class, initial::clear);
 		workAsUser(member, member);
-		Assert.assertEquals(expected, sites.getAccessibleSiteIds(null));
+		List<String> cached = sites.getAccessibleSiteIds(null);
+		Assert.assertEquals(expected, cached);
+		Assert.assertThrows(UnsupportedOperationException.class, cached::clear);
 		Assert.assertEquals(expected, sites.getUserSites(false).stream().map(Site::getId).toList());
 
 		workAsAdmin();

@@ -2101,7 +2101,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			}
 		}
 
-		List<String> ids = getSiteIds(SelectionType.ACCESS, null, null, null, null, SortType.TITLE_ASC, null, id);
+		List<String> ids = List.copyOf(getSiteIds(SelectionType.ACCESS, null, null, null, null, SortType.TITLE_ASC, null, id));
 		if (accessibleSiteIdsCache != null && id != null)
 		{
 			accessibleSiteIdsCache.put(id, ids);
@@ -2247,6 +2247,9 @@ public abstract class BaseSiteService implements SiteService, Observer
 		if (m_userSiteCache != null && userId != null)
 		{
 			m_userSiteCache.evict(userId);
+		}
+		if (accessibleSiteIdsCache != null && userId != null)
+		{
 			accessibleSiteIdsCache.evict(userId);
 		}
 	}

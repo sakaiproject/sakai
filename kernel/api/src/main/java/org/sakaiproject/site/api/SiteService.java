@@ -1031,7 +1031,7 @@ public interface SiteService extends EntityProducer
 	 * Return accessible site IDs in title order without loading the sites.
 	 *
 	 * @param userId internal user ID, or null for the current user
-	 * @return IDs selected by {@link SelectionType#ACCESS}
+	 * @return an unmodifiable list of IDs selected by {@link SelectionType#ACCESS}
 	 */
 	List<String> getAccessibleSiteIds(String userId);
 
