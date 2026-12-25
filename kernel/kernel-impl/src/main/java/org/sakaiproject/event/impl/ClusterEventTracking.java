@@ -28,7 +28,8 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.Vector;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -57,7 +58,7 @@ public class ClusterEventTracking extends BaseEventTrackingService implements Ru
 
     private AtomicLong lastEventSeq = new AtomicLong(0); // Last event code read from the db
 
-	private Collection<Event> eventQueue = null; // Queue of events to write if we are batching
+	private final BlockingQueue<Event> eventQueue = new LinkedBlockingQueue<>(); // Queue of events to write if we are batching
 	private boolean checkDb = true; // Unless false, check the db for events from the other cluster servers
 	private boolean batchWrite = true; // If true, batch events for bulk write
 	private boolean autoDdl = false; // to run the ddl on init or not
@@ -76,7 +77,6 @@ public class ClusterEventTracking extends BaseEventTrackingService implements Ru
 		try {
 			// if we are auto-creating our schema, check and create
 			if (autoDdl) sqlService.ddl(this.getClass().getClassLoader(), "sakai_event");
-			if (batchWrite) eventQueue = new Vector<>();
 
 			// start the event checking
 			if (checkDb) {
@@ -303,8 +303,8 @@ public class ClusterEventTracking extends BaseEventTrackingService implements Ru
 
 			// write any events we have
 			if (batchWrite) {
-				Collection<Event> batchEvents = new ArrayList<>(eventQueue);
-				eventQueue.clear();
+				List<Event> batchEvents = new ArrayList<>();
+				eventQueue.drainTo(batchEvents);
 				writeBatchEvents(batchEvents);
 			}
 
