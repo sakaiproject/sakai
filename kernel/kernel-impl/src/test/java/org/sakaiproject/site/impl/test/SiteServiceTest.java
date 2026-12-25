@@ -55,6 +55,8 @@ import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserIdInvalidException;
 import org.sakaiproject.user.api.UserPermissionException;
 import org.sakaiproject.util.Xml;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -130,6 +132,9 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		Site beta = service.addSite(UUID.randomUUID().toString(), "test");
 		Site hidden = service.addSite(UUID.randomUUID().toString(), "test");
 		Site omitted = service.addSite(UUID.randomUUID().toString(), "test");
+		Site nonMember = service.addSite(UUID.randomUUID().toString(), "test");
+		nonMember.setPublished(true);
+		service.save(nonMember);
 		alpha.setTitle("Alpha");
 		beta.setTitle("Beta");
 		for (Site site : List.of(alpha, beta, hidden, omitted)) {
@@ -143,7 +148,12 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 			Assert.assertTrue(service.getUserSitesByIds(List.of()).isEmpty());
 			List<String> all = service.getUserSites().stream().map(Site::getId).toList();
 			Assert.assertTrue(all.contains(omitted.getId()));
-			List<String> requested = List.of(beta.getId(), hidden.getId(), alpha.getId(), beta.getId(), "missing");
+			CacheManager manager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
+			Cache cache = manager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
+			for (Site site : List.of(alpha, beta, hidden, nonMember)) {
+				cache.evict(site.getReference());
+			}
+			List<String> requested = List.of(beta.getId(), nonMember.getId(), hidden.getId(), alpha.getId(), beta.getId(), "missing");
 			List<Site> sites = service.getUserSitesByIds(requested);
 			assertEquals(List.of(alpha.getId(), beta.getId()), sites.stream().map(Site::getId).toList());
 			assertEquals(alpha.getReference(), sites.get(0).getReference());
