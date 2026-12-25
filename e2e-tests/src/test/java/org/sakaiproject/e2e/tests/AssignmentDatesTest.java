@@ -168,19 +168,19 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             sakai.login(student.username());
             assignments.open(siteUrl);
             assignments.openAssignment(title);
-            assertThat(modelAnswer()).hasCount(0);
+            assertThat(modelAnswer(page)).hasCount(0);
             assignments.submissionText("<p>Draft answer.</p>");
             assignments.button("Save Draft");
             assignments.open(siteUrl);
             assignments.openAssignment(title);
-            assertThat(modelAnswer()).hasCount(0);
+            assertThat(modelAnswer(page)).hasCount(0);
             assignments.button("Proceed");
-            assertThat(modelAnswer()).hasCount(0);
+            assertThat(modelAnswer(page)).hasCount(0);
             assignments.button("Submit");
             assertThat(page.locator("main#content")).containsText("Submission Confirmation");
             assignments.open(siteUrl);
             assignments.openAssignment(title);
-            assertModelAnswerShown(title);
+            assertModelAnswerShown(page, title);
         }
     }
 
@@ -193,7 +193,7 @@ class AssignmentDatesTest extends SakaiUiTestBase {
             sakai.login(student.username());
             assignments.open(siteUrl);
             assignments.openAssignment(title);
-            assertModelAnswerShown(title);
+            assertModelAnswerShown(page, title);
         }
     }
 
@@ -201,41 +201,38 @@ class AssignmentDatesTest extends SakaiUiTestBase {
     @Test
     void modelAnswerAfterReturningWaitsForTheReleasedGrade() {
         String title = "Model After Return " + sakai.randomId();
-        try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-model-ret", "Student")) {
+        try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-model-ret", "Student");
+             BrowserContext studentContext = newBrowserContext()) {
             createWithModelAnswer(title, "After submission is graded and returned", null);
 
-            sakai.login(student.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assertThat(modelAnswer()).hasCount(0);
-            assignments.submissionText("<p>Answer to grade.</p>");
-            assignments.proceedAndSubmit();
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assertThat(modelAnswer()).hasCount(0);
+            Page studentPage = studentContext.newPage();
+            SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
+            studentSakai.login(student.username());
+            AssignmentsUi studentAssignments = new AssignmentsUi(studentPage, studentSakai);
+            studentAssignments.open(siteUrl);
+            studentAssignments.openAssignment(title);
+            assertThat(modelAnswer(studentPage)).hasCount(0);
+            studentAssignments.submissionText("<p>Answer to grade.</p>");
+            studentAssignments.proceedAndSubmit();
+            studentAssignments.open(siteUrl);
+            studentAssignments.openAssignment(title);
+            assertThat(modelAnswer(studentPage)).hasCount(0);
 
-            sakai.login("instructor1");
             assignments.open(siteUrl);
             assignments.assignmentAction(title, "Grade");
             assignments.openSubmission(student.username());
             assignments.graderGrade("8");
             assignments.graderSave();
 
-            sakai.login(student.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assertThat(modelAnswer()).hasCount(0);
+            studentPage.reload();
+            assertThat(studentPage.locator("main#content h3")
+                .filter(new Locator.FilterOptions().setHasText(title))).isVisible();
+            assertThat(modelAnswer(studentPage)).hasCount(0);
 
-            sakai.login("instructor1");
-            assignments.open(siteUrl);
-            assignments.assignmentAction(title, "Grade");
-            assignments.openSubmission(student.username());
             assignments.graderSaveAndRelease();
 
-            sakai.login(student.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assertModelAnswerShown(title);
+            studentPage.reload();
+            assertModelAnswerShown(studentPage, title);
         }
     }
 
@@ -243,52 +240,54 @@ class AssignmentDatesTest extends SakaiUiTestBase {
     @Test
     void modelAnswerAfterTheAcceptUntilDateWaitsForIt() {
         String title = "Model After Close " + sakai.randomId();
-        try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-model-close", "Student")) {
+        try (SakaiHelper.TestUser student = assignments.newMember(siteUrl, "asn-model-close", "Student");
+             BrowserContext studentContext = newBrowserContext()) {
             assignments.open(siteUrl);
             LocalDateTime now = assignments.now();
             LocalDateTime due = now.plusDays(1);
             LocalDateTime pastDue = now.minusHours(2);
             createWithModelAnswer(title, "After accept-until date", due);
 
-            sakai.login(student.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assertThat(modelAnswer()).hasCount(0);
-            assignments.submissionText("<p>Answer in time.</p>");
-            assignments.proceedAndSubmit();
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assertThat(modelAnswer()).hasCount(0);
+            Page studentPage = studentContext.newPage();
+            SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
+            studentSakai.login(student.username());
+            AssignmentsUi studentAssignments = new AssignmentsUi(studentPage, studentSakai);
+            studentAssignments.open(siteUrl);
+            studentAssignments.openAssignment(title);
+            assertThat(modelAnswer(studentPage)).hasCount(0);
+            studentAssignments.submissionText("<p>Answer in time.</p>");
+            studentAssignments.proceedAndSubmit();
+            studentAssignments.open(siteUrl);
+            studentAssignments.openAssignment(title);
+            assertThat(modelAnswer(studentPage)).hasCount(0);
 
             setModelAnswerDates(title, pastDue, due);
-            sakai.login(student.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assertThat(modelAnswer()).hasCount(0);
+            studentPage.reload();
+            assertThat(studentPage.locator("main#content h3")
+                .filter(new Locator.FilterOptions().setHasText(title))).isVisible();
+            assertThat(modelAnswer(studentPage)).hasCount(0);
 
             setModelAnswerDates(title, pastDue, now.minusHours(1));
-            sakai.login(student.username());
-            assignments.open(siteUrl);
-            assignments.openAssignment(title);
-            assertModelAnswerShown(title);
+            studentPage.reload();
+            assertModelAnswerShown(studentPage, title);
         }
     }
 
     private void setModelAnswerDates(String title, LocalDateTime due, LocalDateTime close) {
-        sakai.login("instructor1");
         assignments.open(siteUrl);
         assignments.assignmentAction(title, "Edit");
         assignments.postWithPastDueDate(due, close);
     }
 
-    private Locator modelAnswer() {
-        return page.locator("#toggleModel");
+    private static Locator modelAnswer(Page targetPage) {
+        return targetPage.locator("#toggleModel");
     }
 
-    private void assertModelAnswerShown(String title) {
-        assertThat(modelAnswer()).isVisible();
-        modelAnswer().click();
-        assertThat(page.locator(".toggledContent.model")).containsText("Model answer for " + title + ".");
+    private static void assertModelAnswerShown(Page targetPage, String title) {
+        Locator answer = modelAnswer(targetPage);
+        assertThat(answer).isVisible();
+        answer.click();
+        assertThat(targetPage.locator(".toggledContent.model")).containsText("Model answer for " + title + ".");
     }
 
     private void createDated(String title, LocalDateTime due, LocalDateTime acceptUntil) {

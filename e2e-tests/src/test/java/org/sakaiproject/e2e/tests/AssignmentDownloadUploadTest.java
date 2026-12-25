@@ -19,13 +19,16 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
 import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -57,14 +60,18 @@ class AssignmentDownloadUploadTest extends SakaiUiTestBase {
         String title = "HW1 " + sakai.randomId();
         try (SakaiHelper.TestUser writer = assignments.newMember(siteUrl, "asn-zip-text", "Student", "Writer");
              SakaiHelper.TestUser uploader = assignments.newMember(siteUrl, "asn-zip-file", "Student", "Uploader");
-             SakaiHelper.TestUser commented = assignments.newMember(siteUrl, "asn-zip-comment", "Student", "Commented")) {
+             SakaiHelper.TestUser commented = assignments.newMember(siteUrl, "asn-zip-comment", "Student", "Commented");
+             BrowserContext studentContext = newBrowserContext()) {
             assignments.open(siteUrl);
             assignments.createAssignment(title);
-            submit(writer, title, "<p>Writer answer.</p>", null);
-            submit(uploader, title, null, "uploaded-answer.pdf");
-            submit(commented, title, "<p>Commented answer.</p>", null);
+            Page studentPage = studentContext.newPage();
+            SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
+            AssignmentsUi studentAssignments = new AssignmentsUi(studentPage, studentSakai);
+            submit(studentSakai, studentAssignments, uploader, title, null, "uploaded-answer.pdf");
+            submit(studentSakai, studentAssignments, commented, title, "<p>Commented answer.</p>", null);
+            // Keep the writer signed in for both release checks.
+            submit(studentSakai, studentAssignments, writer, title, "<p>Writer answer.</p>", null);
 
-            sakai.login("instructor1");
             assignments.open(siteUrl);
             assignments.assignmentAction(title, "Grade");
             AssignmentsArchive archive = AssignmentsArchive.read(assignments.downloadAll(folder.resolve("all.zip")));
@@ -85,13 +92,9 @@ class AssignmentDownloadUploadTest extends SakaiUiTestBase {
                 assertThat(released(student)).hasCount(0);
             }
 
-            sakai.login(writer.username());
-            assignments.open(siteUrl);
-            assertThat(assignments.cell(title, "grade")).not().containsText("8");
+            studentAssignments.open(siteUrl);
+            assertThat(studentAssignments.cell(title, "grade")).not().containsText("8");
 
-            sakai.login("instructor1");
-            assignments.open(siteUrl);
-            assignments.assignmentAction(title, "Grade");
             archive.grade(writer.username(), "9");
             archive.write(folder.resolve("second.zip"));
             assignments.uploadAll(folder.resolve("second.zip"), true);
@@ -102,19 +105,18 @@ class AssignmentDownloadUploadTest extends SakaiUiTestBase {
             assertThat(released(commented)).hasCount(0);
             assertThat(assignments.submissionRow(commented.username()).locator("td[headers='status']")).containsText("Commented");
 
-            sakai.login(writer.username());
-            assignments.open(siteUrl);
-            assertThat(assignments.cell(title, "grade")).containsText("9");
-            assignments.openTool(siteUrl, "Gradebook");
-            assertThat(page.locator("main#content tr").filter(new Locator.FilterOptions().setHasText(title)))
+            studentPage.reload();
+            assertThat(studentAssignments.cell(title, "grade")).containsText("9");
+            studentAssignments.openTool(siteUrl, "Gradebook");
+            assertThat(studentPage.locator("main#content tr").filter(new Locator.FilterOptions().setHasText(title)))
                 .containsText(Pattern.compile("(^|\\s)9(\\s|/|$)"));
 
-            sakai.login(commented.username());
-            assignments.open(siteUrl);
-            assertThat(assignments.cell(title, "status")).not().containsText("Returned");
-            assignments.openAssignment(title);
-            assertThat(page.locator("main#content")).containsText("Commented answer.");
-            assertThat(page.locator("main#content")).not().containsText("Please cite your sources.");
+            studentSakai.login(commented.username());
+            studentAssignments.open(siteUrl);
+            assertThat(studentAssignments.cell(title, "status")).not().containsText("Returned");
+            studentAssignments.openAssignment(title);
+            assertThat(studentPage.locator("main#content")).containsText("Commented answer.");
+            assertThat(studentPage.locator("main#content")).not().containsText("Please cite your sources.");
         }
     }
 
@@ -122,12 +124,15 @@ class AssignmentDownloadUploadTest extends SakaiUiTestBase {
     @Test
     void submissionTextOnlyDownloadHoldsOneTextFilePerStudent() {
         String title = "HW1 Text " + sakai.randomId();
-        try (SakaiHelper.TestUser writer = assignments.newMember(siteUrl, "asn-zip-only", "Student", "Only")) {
+        try (SakaiHelper.TestUser writer = assignments.newMember(siteUrl, "asn-zip-only", "Student", "Only");
+             BrowserContext studentContext = newBrowserContext()) {
             assignments.open(siteUrl);
             assignments.createAssignment(title);
-            submit(writer, title, "<p>Only the text.</p>", "ignored.pdf");
+            Page studentPage = studentContext.newPage();
+            SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
+            AssignmentsUi studentAssignments = new AssignmentsUi(studentPage, studentSakai);
+            submit(studentSakai, studentAssignments, writer, title, "<p>Only the text.</p>", "ignored.pdf");
 
-            sakai.login("instructor1");
             assignments.open(siteUrl);
             assignments.assignmentAction(title, "Grade");
             AssignmentsArchive archive = AssignmentsArchive.read(
@@ -147,16 +152,17 @@ class AssignmentDownloadUploadTest extends SakaiUiTestBase {
         return assignments.submissionRow(student.username()).locator("td[headers='gradereleased'] .si-check");
     }
 
-    private void submit(SakaiHelper.TestUser student, String title, String html, String pdf) {
-        sakai.login(student.username());
-        assignments.open(siteUrl);
-        assignments.openAssignment(title);
+    private void submit(SakaiHelper studentSakai, AssignmentsUi studentAssignments, SakaiHelper.TestUser student,
+            String title, String html, String pdf) {
+        studentSakai.login(student.username());
+        studentAssignments.open(siteUrl);
+        studentAssignments.openAssignment(title);
         if (html != null) {
-            assignments.submissionText(html);
+            studentAssignments.submissionText(html);
         }
         if (pdf != null) {
-            assignments.attach(AssignmentsUi.pdf(pdf));
+            studentAssignments.attach(AssignmentsUi.pdf(pdf));
         }
-        assignments.proceedAndSubmit();
+        studentAssignments.proceedAndSubmit();
     }
 }

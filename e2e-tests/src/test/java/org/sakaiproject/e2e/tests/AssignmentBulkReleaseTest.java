@@ -17,12 +17,15 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
+import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -34,33 +37,34 @@ class AssignmentBulkReleaseTest extends SakaiUiTestBase {
         String siteUrl = sakai.createCourse("instructor1", List.of("sakai\\.assignment\\.grades"));
         String title = "Bulk feedback release " + System.currentTimeMillis();
         String feedback = "Please expand the evidence in your conclusion.";
-        sakai.gotoPath(siteUrl);
-        sakai.toolClick("Assignments");
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Add").setExact(true)).click();
-        page.locator("#new_assignment_title").fill(title);
-        page.locator("#gradeAssignment").check();
-        page.locator("#new_assignment_grade_points").fill("100");
-        sakai.typeCkEditor("new_assignment_instructions", "<p>Submit work for instructor feedback.</p>");
-        page.locator("input[name=post]").click();
-        assertThat(page.locator("#assignments-list")).containsText(title);
-
         try (TestUser grader = sakai.createUser("bulk-feedback-grader");
                 TestUser graded = sakai.createUser("bulk-graded");
                 TestUser commented = sakai.createUser("bulk-commented");
-                TestUser untouched = sakai.createUser("bulk-untouched")) {
+                TestUser untouched = sakai.createUser("bulk-untouched");
+                BrowserContext studentContext = newBrowserContext()) {
             sakai.addMember(siteUrl, grader.username(), "Instructor");
-            List<String> students = List.of(graded.username(), commented.username(), untouched.username());
+            List<String> students = List.of(graded.username(), untouched.username(), commented.username());
             for (String student : students) {
                 sakai.addMember(siteUrl, student, "Student");
-                openStudentAssignment(siteUrl, title, student);
-                sakai.typeCkEditor("Assignment.view_submission_text", "<p>Work submitted by " + student + ".</p>");
-                page.locator("#confirm").click();
-                page.locator("#post").click();
-                assertThat(page.locator("body")).containsText("Submission Confirmation");
             }
-
             sakai.login(grader.username());
             sakai.setAssignmentGrader(false);
+            createAssignment(siteUrl, title);
+
+            Page studentPage = studentContext.newPage();
+            SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
+            AssignmentsUi studentAssignments = new AssignmentsUi(studentPage, studentSakai);
+            // Keep the last student's session for the before-and-after release checks.
+            for (String student : students) {
+                studentSakai.login(student);
+                studentAssignments.open(siteUrl);
+                studentAssignments.openAssignment(title);
+                studentSakai.typeCkEditor("Assignment.view_submission_text", "<p>Work submitted by " + student + ".</p>");
+                studentPage.locator("#confirm").click();
+                studentPage.locator("#post").click();
+                assertThat(studentPage.locator("body")).containsText("Submission Confirmation");
+            }
+
             openSubmissionList(siteUrl, title);
             studentRow(graded.username()).getByRole(AriaRole.LINK).first().click();
             page.locator("#grade").fill("0");
@@ -79,11 +83,10 @@ class AssignmentBulkReleaseTest extends SakaiUiTestBase {
                 assertThat(studentRow(student).locator("td[headers=gradereleased] .si-check")).hasCount(0);
             }
 
-            openStudentAssignment(siteUrl, title, commented.username());
-            assertThat(page.locator("body")).not().containsText(feedback);
+            studentAssignments.open(siteUrl);
+            studentAssignments.openAssignment(title);
+            assertThat(studentPage.locator("body")).not().containsText(feedback);
 
-            sakai.login(grader.username());
-            openSubmissionList(siteUrl, title);
             new AssignmentsUi(page, sakai).releaseGrades();
             assertThat(studentRow(graded.username()).locator("td[headers=gradereleased] .si-check")).hasCount(1);
             assertThat(studentRow(commented.username()).locator("td[headers=gradereleased] .si-check")).hasCount(1);
@@ -93,11 +96,23 @@ class AssignmentBulkReleaseTest extends SakaiUiTestBase {
             studentRow(commented.username()).getByRole(AriaRole.LINK).first().click();
             assertThat(page.locator("#grade")).hasValue("");
 
-            openStudentAssignment(siteUrl, title, commented.username());
-            assertThat(page.locator("body")).containsText(feedback);
-            assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions()
+            studentPage.reload();
+            assertThat(studentPage.locator("body")).containsText(feedback);
+            assertThat(studentPage.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions()
                 .setName(title + " - Returned").setExact(true))).isVisible();
         }
+    }
+
+    private void createAssignment(String siteUrl, String title) {
+        sakai.gotoPath(siteUrl);
+        sakai.toolClick("Assignments");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Add").setExact(true)).click();
+        page.locator("#new_assignment_title").fill(title);
+        page.locator("#gradeAssignment").check();
+        page.locator("#new_assignment_grade_points").fill("100");
+        sakai.typeCkEditor("new_assignment_instructions", "<p>Submit work for instructor feedback.</p>");
+        page.locator("input[name=post]").click();
+        assertThat(page.locator("#assignments-list")).containsText(title);
     }
 
     private void openSubmissionList(String siteUrl, String title) {
@@ -105,13 +120,6 @@ class AssignmentBulkReleaseTest extends SakaiUiTestBase {
         sakai.toolClick("Assignments");
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Grade " + title).setExact(true)).click();
         assertThat(page.locator("#submissionList")).isVisible();
-    }
-
-    private void openStudentAssignment(String siteUrl, String title, String student) {
-        sakai.login(student);
-        sakai.gotoPath(siteUrl);
-        sakai.toolClick("Assignments");
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
     }
 
     private Locator studentRow(String student) {

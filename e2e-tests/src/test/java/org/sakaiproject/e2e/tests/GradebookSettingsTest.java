@@ -17,11 +17,14 @@ package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.LoadState;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
 import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -84,16 +87,20 @@ class GradebookSettingsTest extends SakaiUiTestBase {
         gradebook.saveSettings();
     }
 
+    private GradebookUi signInToStudentGradebook(BrowserContext studentContext, SakaiHelper.TestUser student) {
+        Page studentPage = studentContext.newPage();
+        SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
+        studentSakai.login(student.username());
+        return new GradebookUi(studentPage, studentSakai);
+    }
+
     /** The course grade the student sees in their Gradebook. */
-    private Locator studentCourseGrade(SakaiHelper.TestUser student) {
-        sakai.login(student.username());
-        Locator summary = gradebook.openSummary(siteUrl);
-        return summary.locator(".gb-summary-course-grade-value");
+    private Locator studentCourseGrade(GradebookUi studentGradebook) {
+        return studentGradebook.openSummary(siteUrl).locator(".gb-summary-course-grade-value");
     }
 
     private void instructorCourseGrade(SakaiHelper.TestUser student, String expected) {
-        sakai.login("instructor1");
-        gradebook.open(siteUrl);
+        gradebook.menu("Grades");
         gradebook.filterStudents(student.username());
         assertThat(gradebook.courseGrade()).containsText(expected);
     }
@@ -149,7 +156,8 @@ class GradebookSettingsTest extends SakaiUiTestBase {
     @Test
     void percentagesKeepTheScoresAndStudentsSeeTheReleasedCourseGradeFormats() {
         siteUrl = sakai.createFreshCourse("instructor1", List.of(GradebookUi.TOOL_ID));
-        try (SakaiHelper.TestUser student = members.newMember(siteUrl, "gb-settings-release", "Student")) {
+        try (SakaiHelper.TestUser student = members.newMember(siteUrl, "gb-settings-release", "Student");
+             BrowserContext studentContext = newBrowserContext()) {
             // 2.01-2.02
             List<String> items = gradedItems(student);
             gradebook.filterStudents(student.username());
@@ -168,36 +176,30 @@ class GradebookSettingsTest extends SakaiUiTestBase {
             assertThat(gradebook.courseGrade()).containsText("C (75%)");
 
             // 3.04
-            assertThat(studentCourseGrade(student)).hasText("-");
-            assertThat(page.locator("#gradeSummaryTable tbody tr").first()).containsText("80");
+            GradebookUi studentGradebook = signInToStudentGradebook(studentContext, student);
+            Locator summary = studentGradebook.openSummary(siteUrl);
+            assertThat(summary.locator(".gb-summary-course-grade-value")).hasText("-");
+            assertThat(summary.locator("#gradeSummaryTable tbody tr").first()).containsText("80");
 
             // 3.05-3.10: Letter Grade and Percentage come already checked, so Percentage is unchecked.
-            sakai.login("instructor1");
-            gradebook.open(siteUrl);
             Locator release = section("Grade Release Rules");
             assertThat(release.getByLabel("Display released Gradebook items to students")).isChecked();
             assertThat(release.getByLabel(DISPLAY_COURSE_GRADE)).not().isChecked();
             releaseCourseGrade(true, "Letter Grade");
             instructorCourseGrade(student, "C (75%)");
-            assertThat(studentCourseGrade(student)).hasText("C");
+            assertThat(studentCourseGrade(studentGradebook)).hasText("C");
 
             // 3.11-3.12
-            sakai.login("instructor1");
-            gradebook.open(siteUrl);
             releaseCourseGrade(true, "Letter Grade", "Percentage");
-            assertThat(studentCourseGrade(student)).hasText("C (75%)");
+            assertThat(studentCourseGrade(studentGradebook)).hasText("C (75%)");
 
             // 3.13-3.14
-            sakai.login("instructor1");
-            gradebook.open(siteUrl);
             releaseCourseGrade(true, "Letter Grade", "Percentage", "Points");
-            assertThat(studentCourseGrade(student)).hasText("C (75%) [150/200]");
+            assertThat(studentCourseGrade(studentGradebook)).hasText("C (75%) [150/200]");
 
             // 3.15-3.16
-            sakai.login("instructor1");
-            gradebook.open(siteUrl);
             releaseCourseGrade(false);
-            assertThat(studentCourseGrade(student)).hasText("-");
+            assertThat(studentCourseGrade(studentGradebook)).hasText("-");
         }
     }
 
@@ -205,7 +207,8 @@ class GradebookSettingsTest extends SakaiUiTestBase {
     @Test
     void statisticsAreShownToStudentsOnlyWhenReleased() {
         siteUrl = sakai.createFreshCourse("instructor1", List.of(GradebookUi.TOOL_ID));
-        try (SakaiHelper.TestUser student = members.newMember(siteUrl, "gb-settings-stats", "Student")) {
+        try (SakaiHelper.TestUser student = members.newMember(siteUrl, "gb-settings-stats", "Student");
+             BrowserContext studentContext = newBrowserContext()) {
             gradedItems(student);
             String first = "GB1 " + id;
 
@@ -213,50 +216,42 @@ class GradebookSettingsTest extends SakaiUiTestBase {
             Locator stats = section("Statistics");
             assertThat(stats.getByLabel("Display Gradebook item statistics to students")).isChecked();
             assertThat(stats.getByLabel("Display course grade statistics to students")).isChecked();
-            Locator summary = studentSummary(student);
+            GradebookUi studentGradebook = signInToStudentGradebook(studentContext, student);
+            Locator summary = studentGradebook.openSummary(siteUrl);
             Locator itemStats = summary.locator("#gradeSummaryTable .gb-summary-grade-stats");
             assertThat(itemStats).hasCount(4);
             assertThat(courseGradeStats(summary)).hasCount(0);
             itemStats.first().click();
-            Locator dialog = gradebook.dialog();
+            Locator dialog = studentGradebook.dialog();
             assertThat(dialog.locator(".gb-modal-title")).hasText("Grade Statistics for " + first);
             assertThat(dialog.locator("canvas")).isVisible();
             dialog.locator(".gb-modal-close").click();
             assertThat(dialog).isHidden();
 
             // 4.03-4.04
-            sakai.login("instructor1");
-            gradebook.open(siteUrl);
             stats = section("Statistics");
             stats.getByLabel("Display Gradebook item statistics to students").uncheck();
             stats.getByLabel("Display course grade statistics to students").uncheck();
             page.waitForLoadState(LoadState.NETWORKIDLE);
             gradebook.saveSettings();
-            summary = studentSummary(student);
+            summary = studentGradebook.openSummary(siteUrl);
             assertThat(summary.locator("#gradeSummaryTable tbody tr")).hasCount(4);
             assertThat(summary.locator(".gb-summary-grade-stats")).hasCount(0);
 
             // 4.05-4.07
-            sakai.login("instructor1");
-            gradebook.open(siteUrl);
             stats = section("Statistics");
             stats.getByLabel("Display course grade statistics to students").check();
             page.waitForLoadState(LoadState.NETWORKIDLE);
             gradebook.saveSettings();
             releaseCourseGrade(true, "Letter Grade", "Points");
-            summary = studentSummary(student);
+            summary = studentGradebook.openSummary(siteUrl);
             assertThat(summary.locator("#gradeSummaryTable .gb-summary-grade-stats")).hasCount(0);
             assertThat(courseGradeStats(summary)).isVisible();
             courseGradeStats(summary).click();
-            dialog = gradebook.dialog();
+            dialog = studentGradebook.dialog();
             assertThat(dialog.locator(".gb-modal-title")).hasText("Course Grade Statistics");
             assertThat(dialog.locator("canvas")).isVisible();
         }
-    }
-
-    private Locator studentSummary(SakaiHelper.TestUser student) {
-        sakai.login(student.username());
-        return gradebook.openSummary(siteUrl);
     }
 
     private Locator courseGradeStats(Locator summary) {
