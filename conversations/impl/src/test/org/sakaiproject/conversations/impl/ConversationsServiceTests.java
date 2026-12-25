@@ -2504,6 +2504,7 @@ public class ConversationsServiceTests extends AbstractTransactionalJUnit4Spring
             assertEquals(2, topicBean.numberOfUnreadPosts);
 
             Collection<PostTransferBean> unread = conversationsService.getPostsByTopicId(site1Id, topicBean.id, 0, null, null);
+            assertThrows(UnsupportedOperationException.class, unread::clear);
             assertEquals(2, unread.size());
             assertTrue(unread.stream().noneMatch(post -> post.isMine || post.viewed));
 

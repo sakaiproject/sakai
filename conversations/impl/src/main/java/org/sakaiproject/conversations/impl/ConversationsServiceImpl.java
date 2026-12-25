@@ -1515,6 +1515,7 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
                     return 0;
                 });
             }
+            fullList = Collections.unmodifiableList(fullList);
             if (!canGrade) {
                 Map<String, Object> userMap = new HashMap<>();
                 userMap.put("posts", fullList);
