@@ -72,6 +72,34 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 	}
 	
 	@Test
+	public void accessibleIdsMatchOrderedSitesForCurrentAndExplicitUsers() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = "site-id-reader";
+		users.commitEdit(users.addUser(member, member));
+		for (String title : List.of("Zulu", "Hidden", "Alpha")) {
+			Site site = sites.addSite("ids-" + title, "test");
+			site.setTitle(title);
+			site.setPublished(!"Hidden".equals(title));
+			site.addMember(member, "access", true, false);
+			sites.save(site);
+		}
+
+		List<String> expected = List.of("ids-Alpha", "ids-Zulu");
+		Assert.assertEquals(expected, sites.getAccessibleSiteIds(member));
+		workAsUser(member, member);
+		Assert.assertEquals(expected, sites.getAccessibleSiteIds(null));
+		Assert.assertEquals(expected, sites.getUserSites(false).stream().map(Site::getId).toList());
+
+		workAsAdmin();
+		Site hidden = sites.getSite("ids-Hidden");
+		hidden.setPublished(true);
+		sites.save(hidden);
+		Assert.assertEquals(List.of("ids-Alpha", "ids-Hidden", "ids-Zulu"), sites.getAccessibleSiteIds(member));
+	}
+
+	@Test
 	public void testNullSiteId() {
 		SiteService siteService = getService(SiteService.class);
 		workAsAdmin();

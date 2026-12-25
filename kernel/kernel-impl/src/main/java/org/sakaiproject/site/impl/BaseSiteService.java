@@ -168,6 +168,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 
 	/** Cache for sites accessible to a given user. */
 	protected Cache m_userSiteCache = null;
+	private Cache accessibleSiteIdsCache;
 
 	/** A set of observers watching site removals **/
 	protected Set<SiteRemovalAdvisor> siteRemovalAdvisors;
@@ -474,6 +475,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			if (serverConfigurationService.getBoolean(PROP_CACHE_USER_SITES, true))
 			{
 				m_userSiteCache = cacheManager.getCache(USER_SITE_CACHE);
+				accessibleSiteIdsCache = cacheManager.getCache(USER_SITE_CACHE + ".accessibleIds");
 				// Local-only is sufficient for update()'s cache-clearing branches, since
 				// m_userSiteCache (and m_siteCache) are Ignite-shared - the synchronous local
 				// notification on whichever node handles the mutation already evicts the shared
@@ -2101,6 +2103,28 @@ public abstract class BaseSiteService implements SiteService, Observer
 		return m_storage.getSiteTypes();
 	}
 
+	@Override
+	@SuppressWarnings("unchecked")
+	public List<String> getAccessibleSiteIds(String userId)
+	{
+		String id = userId == null ? sessionManager.getCurrentSessionUserId() : userId;
+		if (accessibleSiteIdsCache != null && id != null)
+		{
+			List<String> cached = accessibleSiteIdsCache.get(id, List.class);
+			if (cached != null)
+			{
+				return cached;
+			}
+		}
+
+		List<String> ids = getSiteIds(SelectionType.ACCESS, null, null, null, null, SortType.TITLE_ASC, null, id);
+		if (accessibleSiteIdsCache != null && id != null)
+		{
+			accessibleSiteIdsCache.put(id, ids);
+		}
+		return ids;
+	}
+
 	/**
 	 * Convenience method to run the getSites() call common to all getUserSites* methods.
 	 * @param requireDescription when true, full descriptions will be included; when false, full descriptions may be omitted.
@@ -2239,6 +2263,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		if (m_userSiteCache != null && userId != null)
 		{
 			m_userSiteCache.evict(userId);
+			accessibleSiteIdsCache.evict(userId);
 		}
 	}
 

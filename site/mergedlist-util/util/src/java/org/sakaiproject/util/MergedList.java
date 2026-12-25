@@ -447,30 +447,9 @@ public class MergedList extends ArrayList
 	 */
 	public String[] getAllPermittedChannels(ChannelReferenceMaker refMaker)
 	{
-		 List finalList = new ArrayList();
-		 String [] returnArray = null;
-
-		 // Get all accessible sites for the current user, not requiring descriptions
-		 List siteList = SiteService.getUserSites(false);
-		 
-		 Iterator it = siteList.iterator();
-		 
-		 // Add all the references to the list.
-		 while ( it.hasNext() )
-		 {
-			Site site = (Site) it.next();
-			finalList.add(refMaker.makeReference(site.getId()));
-		 }
-		 
-		 // Make the array that we'll return
-		 returnArray = new String[finalList.size()];
-		 
-		 for ( int i=0; i < finalList.size(); i++ )
-		 {
-			  returnArray[i] = (String) finalList.get(i);
-		 }
-		 
-		 return returnArray;		 
+		return SiteService.getInstance().getAccessibleSiteIds(null).stream()
+				.map(refMaker::makeReference)
+				.toArray(String[]::new);
 	}
 	
 	/**

@@ -720,25 +720,12 @@ RESTful, ActionsExecutable {
             }
 
 
-            // Is there a faster way to do this? I really truly hope so -AZ
-            // Only if you don't care about getMember details -MJ
-            List<Site> allUserSites = siteService.getUserSites(false, userId);
-            List<Site> sites = new ArrayList<>();
-
             boolean userCurrent = userId.equals(currentUserId);
-            if (!userCurrent) {
-                // Filter out sites where the logged in user of EB does not have view roster status.
-                for (Site site : allUserSites) {
-                    if (siteService.allowViewRoster(site.getId())) {
-                        sites.add(site);
-                    }
-                }
-            } else {
-                sites = allUserSites;
-            }
-
             if (includeMemberDetails) {
-                for (Site site : sites) {
+                for (Site site : siteService.getUserSites(false, userId)) {
+                    if (!userCurrent && !siteService.allowViewRoster(site.getId())) {
+                        continue;
+                    }
                     Member sm = site.getMember(userId);
                     if (sm != null) {
                         if (includeSites) {
@@ -761,9 +748,12 @@ RESTful, ActionsExecutable {
             }
             else  {
                 Map <String, String> userRoles = authzGroupService.getUserRoles(userId, null);
-                for (Site site : sites) {
-                    EntityMember em = new EntityMember(userId, site.getReference(), userRoles.get(site.getReference()), true, null); 
-                    members.add(em);
+                for (String siteId : siteService.getAccessibleSiteIds(userId)) {
+                    if (!userCurrent && !siteService.allowViewRoster(siteId)) {
+                        continue;
+                    }
+                    String reference = siteService.siteReference(siteId);
+                    members.add(new EntityMember(userId, reference, userRoles.get(reference), true, null));
                 }
             }
         }
