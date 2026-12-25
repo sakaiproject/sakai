@@ -44,7 +44,6 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.lang3.StringUtils;
 import org.sakaiproject.ignite.AuthorizationCache;
-import org.sakaiproject.ignite.AuthorizationCacheInvalidator;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
 import org.sakaiproject.authz.api.GroupFullException;
@@ -238,8 +237,8 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 		try
 		{
 			// Priority observers also see database replay. Only the origin contacts peers.
-			localRealmChange = realmObserver(AuthorizationCacheInvalidator.LOCAL);
-			broadcastRealmChange = realmObserver(AuthorizationCacheInvalidator.PEERS);
+			localRealmChange = realmObserver(AuthorizationCache.Target.LOCAL);
+			broadcastRealmChange = realmObserver(AuthorizationCache.Target.PEERS);
 			eventTrackingService.addPriorityObserver(localRealmChange);
 			eventTrackingService.addLocalObserver(broadcastRealmChange);
 
@@ -607,7 +606,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 	private Observer localRealmChange;
 	private Observer broadcastRealmChange;
 
-	private Observer realmObserver(AuthorizationCacheInvalidator invalidator) {
+	private Observer realmObserver(AuthorizationCache.Target invalidator) {
 		return (source, arg) -> {
 			if (!(arg instanceof Event event) || event.getEvent() == null) {
 				return;

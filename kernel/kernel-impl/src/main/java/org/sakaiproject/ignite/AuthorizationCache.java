@@ -15,15 +15,12 @@
  */
 package org.sakaiproject.ignite;
 
-import java.util.Arrays;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 
-/** All caches that must participate in acknowledged authorization changes. */
+/** Local eviction rules for the six authorization caches. */
 public enum AuthorizationCache {
     PERMISSIONS("org.sakaiproject.authz.api.SecurityService.cache"),
     CONTENT("org.sakaiproject.authz.api.SecurityService.contentCache"),
@@ -31,9 +28,6 @@ public enum AuthorizationCache {
     GRANTS("org.sakaiproject.authz.impl.DbAuthzGroupService.realmRoleGroupCache"),
     LOCKS("org.sakaiproject.authz.impl.DbAuthzGroupService.realmLocksCache"),
     GROUPS("org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache");
-
-    private static final Set<String> NAMES = Arrays.stream(values())
-            .map(cache -> cache.name).collect(Collectors.toUnmodifiableSet());
 
     final String name;
 
@@ -45,8 +39,32 @@ public enum AuthorizationCache {
         return manager.getCache(name);
     }
 
-    static boolean isAuthorizationCache(String name) {
-        return NAMES.contains(name);
+    /** Priority observers invalidate locally. Only the originating node notifies peers. */
+    public enum Target {
+        LOCAL, PEERS;
+
+        public void invalidateRealm(CacheManager manager, String realm) {
+            invalidate(manager, CacheInvalidationMessage.forRealm(realm));
+        }
+
+        public void invalidateAll(CacheManager manager) {
+            invalidate(manager, CacheInvalidationMessage.forAllRealms());
+        }
+
+        private void invalidate(CacheManager manager, CacheInvalidationMessage change) {
+            if (manager instanceof SakaiCacheManager sakai) {
+                if (this == LOCAL) {
+                    change.applyTo(sakai.getLocalCaches());
+                } else {
+                    sakai.broadcastAuthorizationChange(change);
+                }
+            } else if (this == LOCAL) {
+                // Plain Spring caches have no separate local eviction API.
+                for (AuthorizationCache cache : AuthorizationCache.values()) {
+                    cache.get(manager).clear();
+                }
+            }
+        }
     }
 
     static void clearAll(Map<String, InvalidatingCaffeineCache> caches) {

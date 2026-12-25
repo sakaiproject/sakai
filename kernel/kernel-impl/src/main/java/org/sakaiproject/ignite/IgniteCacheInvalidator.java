@@ -16,9 +16,6 @@
 package org.sakaiproject.ignite;
 
 import java.io.Serializable;
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -26,7 +23,6 @@ import java.util.concurrent.ConcurrentMap;
 import org.apache.ignite.Ignite;
 import org.apache.ignite.IgniteException;
 import org.apache.ignite.cluster.ClusterGroup;
-import org.apache.ignite.cluster.ClusterNode;
 import org.apache.ignite.events.Event;
 import org.apache.ignite.events.EventType;
 import org.apache.ignite.lang.IgniteBiPredicate;
@@ -114,7 +110,7 @@ public class IgniteCacheInvalidator {
     }
 
     public void invalidateKey(String cacheName, Object key) {
-        if (sakaiIgnite == null || key == null) {
+        if (key == null) {
             return;
         }
         if (!(key instanceof Serializable)) {
@@ -127,51 +123,33 @@ public class IgniteCacheInvalidator {
     }
 
     public void invalidateAll(String cacheName) {
-        if (sakaiIgnite == null) {
-            return;
-        }
         sendToRemotes(CacheInvalidationMessage.forClear(cacheName));
     }
 
-    void acknowledge(AuthorizationInvalidationJob change) {
-        if (sakaiIgnite == null) {
-            throw new IllegalStateException("Ignite is unavailable for authorization invalidation");
-        }
-        ClusterGroup remotes = sakaiIgnite.cluster().forRemotes();
-        Set<UUID> expected = new HashSet<>();
-        for (ClusterNode node : remotes.nodes()) {
-            expected.add(node.id());
-        }
-        if (expected.isEmpty()) {
-            return;
-        }
-        try {
-            Collection<UUID> confirmed = sakaiIgnite.compute(remotes.forNodeIds(expected))
-                    .withNoFailover().broadcast(change);
-            expected.removeAll(confirmed);
-            if (!expected.isEmpty()) {
-                throw new IgniteException("Missing authorization invalidation acknowledgements from " + expected);
+    void sendToRemotes(CacheInvalidationMessage message) {
+        // Even a one-way send can block while Ignite reconnects to a peer.
+        runAsync(() -> {
+            ClusterGroup remotes = sakaiIgnite.cluster().forRemotes();
+            if (!remotes.nodes().isEmpty()) {
+                sakaiIgnite.message(remotes).send(TOPIC, message);
             }
-        } catch (RuntimeException e) {
-            log.error("Authorization invalidation unconfirmed for nodes {}", expected, e);
-            throw e;
-        }
+        });
     }
 
-    private void sendToRemotes(CacheInvalidationMessage message) {
-        if (AuthorizationCache.isAuthorizationCache(message.getCacheName())) {
-            acknowledge(AuthorizationInvalidationJob.forCache(message));
+    void runAsync(Runnable invalidation) {
+        if (sakaiIgnite == null) {
             return;
         }
         try {
-            ClusterGroup remotes = sakaiIgnite.cluster().forRemotes();
-            if (remotes.nodes().isEmpty()) {
-                return;
-            }
-            sakaiIgnite.message(remotes).send(TOPIC, message);
-        } catch (IllegalStateException | IgniteException e) {
-            log.warn("Failed to broadcast cache invalidation for cache {} (clearAll={})",
-                    message.getCacheName(), message.isClearAll(), e);
+            sakaiIgnite.scheduler().runLocal(() -> {
+                try {
+                    invalidation.run();
+                } catch (RuntimeException e) {
+                    log.warn("Failed to propagate cache invalidation", e);
+                }
+            });
+        } catch (RuntimeException e) {
+            log.warn("Could not schedule cache invalidation", e);
         }
     }
 }

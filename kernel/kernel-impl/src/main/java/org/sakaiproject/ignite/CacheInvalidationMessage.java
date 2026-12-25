@@ -19,53 +19,53 @@ import java.io.Serializable;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Lightweight cluster invalidation payload broadcast over Ignite messaging when a
- * node-local Caffeine L1 cache entry is updated, evicted, or cleared.
- */
-public final class CacheInvalidationMessage implements Serializable {
-
+/** A one-way eviction applied locally by each recipient, including during event replay. */
+final class CacheInvalidationMessage implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    private final String cacheName;
+    private enum Operation { KEY, CLEAR, REALM, ALL_REALMS }
+
+    private final Operation operation;
+    private final String name;
     private final Object key;
-    private final boolean clearAll;
 
-    private CacheInvalidationMessage(String cacheName, Object key, boolean clearAll) {
-        this.cacheName = Objects.requireNonNull(cacheName, "cacheName must not be null");
+    private CacheInvalidationMessage(Operation operation, String name, Object key) {
+        this.operation = operation;
+        this.name = name;
         this.key = key;
-        this.clearAll = clearAll;
     }
 
-    public static CacheInvalidationMessage forKey(String cacheName, Object key) {
-        return new CacheInvalidationMessage(cacheName, Objects.requireNonNull(key, "key must not be null"), false);
+    static CacheInvalidationMessage forKey(String name, Object key) {
+        return new CacheInvalidationMessage(Operation.KEY, Objects.requireNonNull(name), Objects.requireNonNull(key));
     }
 
-    public static CacheInvalidationMessage forClear(String cacheName) {
-        return new CacheInvalidationMessage(cacheName, null, true);
+    static CacheInvalidationMessage forClear(String name) {
+        return new CacheInvalidationMessage(Operation.CLEAR, Objects.requireNonNull(name), null);
     }
 
-    public String getCacheName() {
-        return cacheName;
+    static CacheInvalidationMessage forRealm(String realm) {
+        return new CacheInvalidationMessage(Operation.REALM, Objects.requireNonNull(realm), null);
     }
 
-    public Object getKey() {
-        return key;
-    }
-
-    public boolean isClearAll() {
-        return clearAll;
+    static CacheInvalidationMessage forAllRealms() {
+        return new CacheInvalidationMessage(Operation.ALL_REALMS, null, null);
     }
 
     void applyTo(Map<String, InvalidatingCaffeineCache> caches) {
-        InvalidatingCaffeineCache cache = caches.get(cacheName);
-        if (cache == null) {
-            return;
-        }
-        if (clearAll) {
-            cache.evictAllLocal();
-        } else {
-            cache.evictLocal(key);
+        switch (operation) {
+            case REALM -> AuthorizationCache.clearRealm(caches, name);
+            case ALL_REALMS -> AuthorizationCache.clearAll(caches);
+            case KEY, CLEAR -> {
+                InvalidatingCaffeineCache cache = caches.get(name);
+                if (cache == null) {
+                    return;
+                }
+                if (operation == Operation.CLEAR) {
+                    cache.evictAllLocal();
+                } else {
+                    cache.evictLocal(key);
+                }
+            }
         }
     }
 }

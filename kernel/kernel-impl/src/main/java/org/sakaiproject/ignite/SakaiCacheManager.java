@@ -95,14 +95,14 @@ public class SakaiCacheManager implements CacheManager {
         return Collections.unmodifiableMap(localCaches);
     }
 
-    void broadcastAuthorizationChange(AuthorizationInvalidationJob change) {
+    void broadcastAuthorizationChange(CacheInvalidationMessage change) {
+        cacheInvalidator.sendToRemotes(change);
         // A per-cache mode override can still route an authorization cache to shared Ignite.
         for (AuthorizationCache type : AuthorizationCache.values()) {
             if (isDistributed(type.name)) {
-                type.get(igniteCacheManager).clear();
+                cacheInvalidator.runAsync(() -> type.get(igniteCacheManager).clear());
             }
         }
-        cacheInvalidator.acknowledge(change);
     }
 
     boolean isDistributed(String cacheName) {

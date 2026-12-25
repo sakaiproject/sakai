@@ -77,10 +77,9 @@ permissions.
 
 `AuthorizationCache` defines the eviction rules for the six caches.
 `DbAuthzGroupService` applies realm changes locally before other observers
-read membership. Only the originating node broadcasts an
-`AuthorizationInvalidationJob`. Each peer returns its node ID after applying
-the same rules locally. The origin checks those IDs against the peers it
-expected to respond.
+read membership. The origin schedules a one-way Ignite message on a local worker.
+The caller waits for neither the network send nor a reply. Peers apply the
+same eviction rules without rebroadcasting.
 
 * A realm change evicts that realm's grants and locks, and group queries that
   include it. This covers cached misses and users who have just left the realm.
@@ -89,11 +88,9 @@ expected to respond.
   `/site/!admin` clears superuser decisions for a single realm event.
 * Provider refreshes spanning multiple realms clear all six caches.
 
-A missing acknowledgement raises an error, which Sakai logs during dispatch.
-A successful save can therefore leave a peer serving a revoked grant. Monitor
-for "Authorization invalidation unconfirmed" and take affected nodes out of
-service until their authorization caches have been cleared. Restarting the
-affected Sakai instances discards their local caches.
+A peer can still serve a revoked grant until it receives the message or
+replays the event. If both are missed, the old entry can survive until
+expiry or another eviction. Send failures are logged on the origin.
 
 Database replay is best effort. By default the origin flushes queued events
 and peers poll every five seconds. A peer evicts locally without rebroadcasting.
@@ -122,7 +119,7 @@ data on one version. Stop all nodes and discard cached state before switching.
 | --- | --- |
 | Site, tools, pages, groups, user sites and accessible IDs | Site writes evict before warming. Membership changes include users dropped from the persisted access lists. Index lookups resolve against the current site. |
 | Flat storage properties, user snapshots, ID and EID mappings, locale, timezone and message bundles | Storage writes, account changes, preference changes and bundle resets evict affected keys. Renames include the old EID. |
-| Security decisions, content permissions, superuser status, realm grants, locks and user group queries | Local Caffeine entries use acknowledged invalidation and database event replay. Group queries include cached misses and departed users. Maintain roles are queried directly. |
+| Security decisions, content permissions, superuser status, realm grants, locks and user group queries | Local Caffeine entries use asynchronous invalidation and database event replay. Group queries include cached misses and departed users. Maintain roles are queried directly. |
 | Commons posts, Conversations posts and sorted statistics | Content and statistics changes evict affected views. Reader-specific post eviction requires the per-reader Conversations cache in #15651. |
 | Roster memberships and enrollments, Forums membership items | Evict by site or area. A roster site entry includes all role and group filters. Forums reads current functions and group membership. |
 | Lessons prerequisites, groups, CSS, Samigo links, published assessments and Gradebook group settings | Recheck prerequisites on access. Tool changes evict related resource, assessment or settings entries. |

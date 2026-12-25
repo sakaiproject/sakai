@@ -18,7 +18,6 @@ package org.sakaiproject.ignite;
 import java.util.Map;
 import java.util.Set;
 
-import org.apache.ignite.IgniteException;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.sakaiproject.authz.api.AuthzGroupService;
@@ -45,7 +44,7 @@ public class AuthorizationReplayTest extends SakaiKernelTestBase {
     }
 
     @Test
-    public void peerReplaysRealmChangeAfterFailedAcknowledgement() {
+    public void peerReplaysRealmChangeWithoutIgniteMessaging() {
         ClusterEventTracking peer = (ClusterEventTracking) getService(EventTrackingService.class);
         ClusterEventTracking origin = new ClusterEventTracking();
         ServerConfigurationService configuration = mock(ServerConfigurationService.class);
@@ -62,10 +61,6 @@ public class AuthorizationReplayTest extends SakaiKernelTestBase {
         String realm = "/site/!admin";
         // HSQL starts its sequence at zero, the initial polling cursor on an empty database.
         origin.post(origin.newEvent("test.start", "/site/start", false));
-        origin.addLocalObserver((source, event) -> {
-            throw new IgniteException("Missing peer acknowledgement");
-        });
-
         SakaiCacheManager manager = getService(SakaiCacheManager.class);
         for (AuthorizationCache type : AuthorizationCache.values()) {
             type.get(manager).put(realm, type == AuthorizationCache.GROUPS
