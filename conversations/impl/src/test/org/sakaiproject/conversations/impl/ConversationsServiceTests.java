@@ -62,6 +62,8 @@ import org.sakaiproject.event.api.NotificationService;
 import org.sakaiproject.grading.api.Assignment;
 import org.sakaiproject.grading.api.GradingService;
 import org.springframework.cache.Cache;
+import org.springframework.cache.concurrent.ConcurrentMapCache;
+import org.springframework.cache.support.NoOpCache;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.site.api.ToolConfiguration;
@@ -202,10 +204,9 @@ public class ConversationsServiceTests extends AbstractTransactionalJUnit4Spring
         resourceLoader = mock(ResourceLoader.class);
         when(resourceLoader.getString("anonymous")).thenReturn("Anonymous");
 
-        // this is too late for the init method, I think.
-        Cache postsCache = mock(Cache.class);
+        Cache postsCache = new ConcurrentMapCache(ConversationsService.POSTS_CACHE_NAME);
         ((ConversationsServiceImpl) AopTestUtils.getTargetObject(conversationsService)).setPostsCache(postsCache);
-        ((ConversationsServiceImpl) AopTestUtils.getTargetObject(conversationsService)).setSortedStatsCache(postsCache);
+        ((ConversationsServiceImpl) AopTestUtils.getTargetObject(conversationsService)).setSortedStatsCache(new NoOpCache(ConversationsService.STATS_CACHE_NAME));
         ((ConversationsServiceImpl) AopTestUtils.getTargetObject(conversationsService)).setResourceLoader(resourceLoader);
 
         try {
@@ -1471,6 +1472,8 @@ public class ConversationsServiceTests extends AbstractTransactionalJUnit4Spring
     }
 
     @Test
+    // Comment changes invalidate the posts cache after the service transaction commits.
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void crudComment() {
 
         try {
@@ -2454,6 +2457,9 @@ public class ConversationsServiceTests extends AbstractTransactionalJUnit4Spring
             postBean2.setMessage("Here is my message");
             postBean2 = conversationsService.savePost(postBean2, true);
 
+            assertTrue(conversationsService.getPostsByTopicId(site1Id, topicBean.id, 0, null, null)
+                .stream().allMatch(post -> post.isMine));
+
             switchToUser2();
 
             List<TopicTransferBean> topics = conversationsService.getTopicsForSite(site1Id);
@@ -2462,7 +2468,20 @@ public class ConversationsServiceTests extends AbstractTransactionalJUnit4Spring
             topicBean = topics.get(0);
             assertEquals(2, topicBean.numberOfUnreadPosts);
 
+            Collection<PostTransferBean> unread = conversationsService.getPostsByTopicId(site1Id, topicBean.id, 0, null, null);
+            assertEquals(2, unread.size());
+            assertTrue(unread.stream().noneMatch(post -> post.isMine || post.viewed));
+
             conversationsService.markPostsViewed(new HashSet(Arrays.asList(new String[] {postBean.id, postBean2.id})), topicBean.id);
+
+            Collection<PostTransferBean> viewed = conversationsService.getPostsByTopicId(site1Id, topicBean.id, 0, null, null);
+            assertEquals(2, viewed.size());
+            assertTrue(viewed.stream().allMatch(post -> post.viewed));
+
+            switchToUser1();
+            assertTrue(conversationsService.getPostsByTopicId(site1Id, topicBean.id, 0, null, null)
+                .stream().allMatch(post -> post.isMine));
+            switchToUser2();
 
             topics = conversationsService.getTopicsForSite(site1Id);
             topicBean = topics.get(0);
@@ -2486,6 +2505,10 @@ public class ConversationsServiceTests extends AbstractTransactionalJUnit4Spring
             postBean3.topic = topicBean.id;
             postBean3.setMessage("Here is my message");
             postBean3 = conversationsService.savePost(postBean3, true);
+
+            switchToUser2();
+            assertTrue(conversationsService.getPostsByTopicId(site1Id, topicBean.id, 0, null, null)
+                .stream().anyMatch(post -> !post.viewed));
 
             switchToInstructor(null);
             data = conversationsService.getSiteStats(site1Id, null, null, 1, null);

@@ -33,6 +33,7 @@ import java.util.Observer;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Stack;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.sakaiproject.util.comparator.AlphaNumericComparator;
@@ -1358,6 +1359,10 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
         return (int) Math.ceil(threads.size() / pageSize);
     }
 
+    private String readerPostsKey(String topicId, String userId) {
+        return topicId + ":" + userId;
+    }
+
     @Transactional(readOnly = true)
     public Collection<PostTransferBean> getPostsByTopicId(String siteId, String topicId, Integer page, PostSort postSort, String requestedPostId) throws ConversationsPermissionsException {
 
@@ -1382,20 +1387,25 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
             }
         }
 
+        // Evicting the topic marker invalidates every reader without loading their lists.
+        // Keep a stable key per reader so a refresh replaces the previous version.
+        String readerKey = readerPostsKey(topicId, currentUserId);
+        String version = postsCache.get(topicId, String.class);
+        PostSort pSort = postSort != null ? postSort : PostSort.NEWEST;
         List<PostTransferBean> fullList = null;
-        PostSort previousSort = null;
-        Map<String, Map<String, Object>> topicCache = postsCache.get(topicId, Map.class);
-        if (topicCache == null) {
-            topicCache = new HashMap<>();
-        } else {
-            Map<String, Object> userMap = topicCache.get(currentUserId);
-            fullList = userMap != null ? (List<PostTransferBean>) userMap.get("posts") : null;
-            previousSort = userMap != null ? (PostSort) userMap.get("sort") : null;
+        if (version == null) {
+            version = UUID.randomUUID().toString();
+            postsCache.put(topicId, version);
+        } else if (StringUtils.isBlank(requestedPostId)) {
+            Map<String, Object> cached = postsCache.get(readerKey, Map.class);
+            if (cached != null && version.equals(cached.get("version")) && pSort == cached.get("sort")) {
+                fullList = (List<PostTransferBean>) cached.get("posts");
+            }
         }
 
         String requestedThreadId = null;
 
-        if (fullList == null || (previousSort != null && previousSort != postSort) || StringUtils.isNotBlank(requestedPostId)) {
+        if (fullList == null) {
             log.debug("Cache miss on {} or post {} requested", topicId, requestedPostId);
 
             List<ConversationsPost> threads = postRepository.findByTopicIdAndParentPostIdIsNull(topicId)
@@ -1475,8 +1485,6 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
                 threads.stream().map(t -> postBeanMap.get(t.getId())).collect(Collectors.toList())
                 : postBeans;
 
-            final PostSort pSort = postSort != null ? postSort : PostSort.NEWEST;
-
             if (pSort != PostSort.OLDEST) {
                 // DB sorts by oldest already
  
@@ -1509,10 +1517,8 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
             Map<String, Object> userMap = new HashMap<>();
             userMap.put("posts", fullList);
             userMap.put("sort", pSort);
-            topicCache.put(currentUserId, userMap);
-            // topicCache is a nested value inside postsCache; Ignite deserializes a fresh copy on
-            // get(), so the mutation above only reaches the actual cache if we put it back here.
-            postsCache.put(topicId, topicCache);
+            userMap.put("version", version);
+            postsCache.put(readerKey, userMap);
         }
 
         int pageSize = serverConfigurationService.getInt(ConversationsService.PROP_THREADS_PAGE_SIZE, 10);
@@ -1771,12 +1777,7 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
                     + "due to the way the client detects posts scrolling into view", pe);
         }
 
-        Map<String, Map<String, Object>> topicCache = postsCache.get(topicId, Map.class);
-        if (topicCache != null) {
-            topicCache.remove(currentUserId);
-            // write the mutated map back; see the note in getPostsByTopicId for why this is required.
-            postsCache.put(topicId, topicCache);
-        }
+        postsCache.evict(readerPostsKey(topicId, currentUserId));
     }
 
     private void markPostViewed(String topicId, ConversationsPost post, String currentUserId) {
@@ -1900,7 +1901,9 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
             && (!isMine || !securityService.unlock(Permissions.COMMENT_DELETE_OWN.label, siteRef))) {
             throw new ConversationsPermissionsException("Current user cannot delete comment");
         }
+        String topicId = comment.getTopic().getId();
         commentRepository.deleteById(commentId);
+        afterCommit(() -> postsCache.evict(topicId));
         // Drop the comment count by one
         postRepository.findById(comment.getPost().getId()).ifPresent(p -> {
 
