@@ -625,7 +625,8 @@ public class BaseExternalCalendarSubscriptionService implements
 	private String getSubscriptionLabel(String url, int index) {
 		if (index < 0) return url;
 		String[] names = m_configurationService.getStrings(SAK_PROP_EXTSUBSCRIPTIONS_NAME);
-		return names != null && index < names.length && names[index] != null ? names[index] : url;
+		String name = names != null && index < names.length ? names[index] : null;
+		return name == null || name.isBlank() ? url : name;
 	}
 
 	/*

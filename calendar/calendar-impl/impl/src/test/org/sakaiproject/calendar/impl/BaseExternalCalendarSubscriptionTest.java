@@ -219,6 +219,9 @@ public class BaseExternalCalendarSubscriptionTest {
         when(serverConfigurationService.getStrings(ExternalCalendarSubscriptionService.SAK_PROP_EXTSUBSCRIPTIONS_URL))
             .thenReturn(new String[] {url});
         when(serverConfigurationService.getStrings(ExternalCalendarSubscriptionService.SAK_PROP_EXTSUBSCRIPTIONS_NAME))
+            .thenReturn(new String[] {"  "});
+        assertEquals(url, service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
+        when(serverConfigurationService.getStrings(ExternalCalendarSubscriptionService.SAK_PROP_EXTSUBSCRIPTIONS_NAME))
             .thenReturn(new String[] {"Term dates"});
         assertEquals("Term dates", service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
 
