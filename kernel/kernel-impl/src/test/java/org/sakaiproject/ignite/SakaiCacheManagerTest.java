@@ -133,6 +133,10 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
         manager.setLocalCacheNames(Set.of("legacy", "eternal", "disabled"));
         assertTrue(manager.isDistributed("disabled"));
         assertTrue(manager.isDistributed("unknown"));
+        for (AuthorizationCache type : AuthorizationCache.values()) {
+            when(config.getString("cache." + type.name + ".mode")).thenReturn("distributed");
+            assertTrue(type.name, type.get(manager) instanceof InvalidatingCaffeineCache);
+        }
 
         Policy<Object, Object> legacy = policy(manager, "legacy");
         assertEquals(20_000L, legacy.eviction().get().getMaximum());

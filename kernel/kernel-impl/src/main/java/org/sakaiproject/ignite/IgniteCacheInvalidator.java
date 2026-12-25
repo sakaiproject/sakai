@@ -135,22 +135,16 @@ public class IgniteCacheInvalidator {
 
     void sendToRemotes(CacheInvalidationMessage message) {
         // Even a one-way send can block while Ignite reconnects to a peer.
-        runAsync(() -> {
-            ClusterGroup remotes = sakaiIgnite.cluster().forRemotes();
-            if (!remotes.nodes().isEmpty()) {
-                sakaiIgnite.message(remotes).send(TOPIC, message);
-            }
-        });
-    }
-
-    void runAsync(Runnable invalidation) {
         if (sakaiIgnite == null) {
             return;
         }
         try {
             sakaiIgnite.scheduler().runLocal(() -> {
                 try {
-                    invalidation.run();
+                    ClusterGroup remotes = sakaiIgnite.cluster().forRemotes();
+                    if (!remotes.nodes().isEmpty()) {
+                        sakaiIgnite.message(remotes).send(TOPIC, message);
+                    }
                 } catch (RuntimeException e) {
                     log.warn("Failed to propagate cache invalidation", e);
                 }

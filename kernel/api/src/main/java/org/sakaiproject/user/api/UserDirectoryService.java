@@ -398,6 +398,12 @@ public interface UserDirectoryService extends EntityProducer
 	 */
 	String getUserId(String eid) throws UserNotDefinedException;
 
+	/** Resolve the current account for password login throttling. */
+	default String getUserIdForAuthentication(String eid) throws UserNotDefinedException
+	{
+		return getUserByEid(eid).getId();
+	}
+
 	/**
 	 * Access all user objects - known to us (not from external providers).
 	 *

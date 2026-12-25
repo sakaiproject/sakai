@@ -53,12 +53,6 @@
                 <value>org.sakaiproject.time.impl.BasicTimeService.userLocaleCache</value>
                 <value>org.sakaiproject.time.impl.BasicTimeService.userTimezoneCache</value>
                 <value>org.sakaiproject.messagebundle.cache.bundles</value>
-                <value>org.sakaiproject.authz.api.SecurityService.cache</value>
-                <value>org.sakaiproject.authz.api.SecurityService.contentCache</value>
-                <value>org.sakaiproject.authz.api.SecurityService.superCache</value>
-                <value>org.sakaiproject.authz.impl.DbAuthzGroupService.realmRoleGroupCache</value>
-                <value>org.sakaiproject.authz.impl.DbAuthzGroupService.realmLocksCache</value>
-                <value>org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache</value>
             </set>
         </property>
     </bean>

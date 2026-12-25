@@ -52,9 +52,10 @@ Much of the newer services use Hibernate for persistence and has replaced the ne
 
 ## Spring cache invalidation
 
-Spring caches default to Ignite. Only names in `localCacheNames` in
-`ignite-components.xml` use local Caffeine. Set `cache.<cacheName>.mode`
-to `local` or `distributed` on every node to override that choice.
+The six authorization caches always use local Caffeine so that event replay
+can invalidate them. Other Spring caches default to Ignite unless listed in
+`localCacheNames` in `ignite-components.xml`. For those other caches, set
+`cache.<cacheName>.mode` to `local` or `distributed` on every node to override the default.
 Hibernate second-level caching is unchanged.
 
 Before opting in, check that values are safe to share and that every write
@@ -115,6 +116,6 @@ cache invalidations. Use the same cache modes on every node.
 | Cache family | How entries become fresh |
 | --- | --- |
 | Sites, tools, pages, groups, user sites and accessible site IDs | Site writes evict before warming. Membership changes include removed users. Index lookups resolve against the current site. |
-| User snapshots and ID mappings | Account changes evict affected keys, including the previous EID on rename. |
+| User snapshots and ID mappings | Account changes evict affected keys, including the previous EID on rename. Internal password checks and login throttling read current account data directly. |
 | Locale, time zone and message bundles | Preference changes and bundle resets evict affected entries. Callers share read-only message maps. |
 | Permission decisions, content permissions, superuser status, grants, locks and group queries | The six authorization caches follow the rules above. |

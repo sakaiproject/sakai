@@ -16,12 +16,14 @@
 package org.sakaiproject.ignite;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.sakaiproject.component.api.ServerConfigurationService;
@@ -43,6 +45,10 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 public class SakaiCacheManager implements CacheManager {
+
+    private static final Set<String> AUTHORIZATION_CACHES = Arrays.stream(AuthorizationCache.values())
+            .map(cache -> cache.name)
+            .collect(Collectors.toUnmodifiableSet());
 
     static final String PROP_DEFAULT_MAX_SIZE = "cache.l1.default.maxSize";
     static final String PROP_DEFAULT_TTL_SECONDS = "cache.l1.default.ttlSeconds";
@@ -91,15 +97,13 @@ public class SakaiCacheManager implements CacheManager {
 
     void broadcastAuthorizationChange(CacheInvalidationMessage change) {
         cacheInvalidator.sendToRemotes(change);
-        // A per-cache mode override can still route an authorization cache to shared Ignite.
-        for (AuthorizationCache type : AuthorizationCache.values()) {
-            if (isDistributed(type.name)) {
-                cacheInvalidator.runAsync(() -> type.get(igniteCacheManager).clear());
-            }
-        }
     }
 
     boolean isDistributed(String cacheName) {
+        // Authorization events and database replay invalidate local entries.
+        if (AUTHORIZATION_CACHES.contains(cacheName)) {
+            return false;
+        }
         String modeOverride = getString("cache." + cacheName + ".mode");
         if ("distributed".equalsIgnoreCase(modeOverride)) {
             return true;

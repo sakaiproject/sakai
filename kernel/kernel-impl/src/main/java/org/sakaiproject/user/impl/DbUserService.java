@@ -38,6 +38,7 @@ import org.sakaiproject.entity.api.ResourcePropertiesEdit;
 import org.sakaiproject.time.api.Time;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserEdit;
+import org.sakaiproject.user.api.UserNotDefinedException;
 import org.sakaiproject.util.BaseDbFlatStorage;
 import org.springframework.cache.Cache;
 
@@ -183,6 +184,27 @@ public class DbUserService extends BaseUserDirectoryService
 		return new DbStorage();
 	}
 
+	@Override
+	public String getUserIdForAuthentication(String eid) throws UserNotDefinedException
+	{
+		eid = cleanEid(eid);
+		if (eid == null) throw new UserNotDefinedException("null");
+		if (!m_separateIdEid) return eid;
+
+		String id = readMappedId(eid);
+		if (id != null) return id;
+
+		UserEdit user = getProvidedUserByEid(null, eid);
+		if (user == null) throw new UserNotDefinedException(eid);
+		return user.getId();
+	}
+
+	private String readMappedId(String eid)
+	{
+		List<?> ids = sqlService.dbRead(userServiceSql.getUserIdSql(), new Object[] { eid }, null);
+		return ids.isEmpty() ? null : (String) ids.getFirst();
+	}
+
 	/*************************************************************************************************************************************************
 	 * Storage implementation
 	 ************************************************************************************************************************************************/
@@ -233,6 +255,27 @@ public class DbUserService extends BaseUserDirectoryService
 			UserEdit rv = (UserEdit) super.getResource(id);
 
 			return rv;
+		}
+
+		@Override
+		public UserEdit getForAuthentication(String eid)
+		{
+			if (!m_separateIdEid)
+			{
+				UserEdit user = getById(eid);
+				return user != null ? user : getProvidedUserByEid(eid, eid);
+			}
+
+			// Read the mapping and password together, including accounts with only a provider mapping.
+			UserWithEidReader reader = new UserWithEidReader(true);
+			m_sql.dbRead(userServiceSql.getUsersWhereEidsInSql(1), new Object[] { eid }, reader);
+			if (!reader.getUsersFromSakaiData().isEmpty())
+			{
+				return reader.getUsersFromSakaiData().getFirst();
+			}
+
+			List<UserEdit> provided = reader.getUsersToQueryProvider();
+			return getProvidedUserByEid(provided.isEmpty() ? null : provided.getFirst().getId(), eid);
 		}
 
 		public List getAll()
@@ -615,14 +658,9 @@ public class DbUserService extends BaseUserDirectoryService
 				return id;
 			}
 
-			String statement = userServiceSql.getUserIdSql();
-			Object fields[] = new Object[1];
-			fields[0] = eid;
-			List rv = sqlService.dbRead(statement, fields, null);
-
-			if (rv.size() > 0)
+			id = readMappedId(eid);
+			if (id != null)
 			{
-				id = (String) rv.get(0);
 				cache.put(EIDCACHE+id,eid);
 				cache.put(IDCACHE+eid,id);
 				return id;
@@ -825,6 +863,7 @@ public class DbUserService extends BaseUserDirectoryService
 							userServiceSql.getUsersWhereIdsInSql(valueArray.length);
 					m_sql.dbRead(sqlStatement, valueArray, this);
 				}
+				usersFromSakaiData.forEach(DbStorage.this::putUserInCaches);
 			}
 
 			/**
@@ -857,9 +896,6 @@ public class DbUserService extends BaseUserDirectoryService
 					if (idFromSakaiUser != null)
 					{
 						usersFromSakaiData.add(userEdit);
-
-						// Cache management is why this needs to be an inner class.
-						putUserInCaches(userEdit);
 					}
 					else
 					{
