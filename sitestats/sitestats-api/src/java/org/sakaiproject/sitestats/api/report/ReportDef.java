@@ -43,10 +43,14 @@ public class ReportDef implements Serializable {
 	}
 
 	public ReportDef(ReportDef source) {
-		this(source, source == null ? null : source.getSiteId());
+		this(source, source == null ? null : source.getSiteId(), false);
 	}
 
 	public ReportDef(ReportDef source, String siteId) {
+		this(source, siteId, true);
+	}
+
+	private ReportDef(ReportDef source, String siteId, boolean retarget) {
 		if (source == null) {
 			this.siteId = siteId;
 			this.reportParams = new ReportParams(siteId);
@@ -57,7 +61,11 @@ public class ReportDef implements Serializable {
 		this.title = source.title;
 		this.description = source.description;
 		this.hidden = source.hidden;
-		this.reportParams = source.reportParams == null ? new ReportParams(siteId) : new ReportParams(source.reportParams, siteId);
+		if (retarget) {
+			this.reportParams = source.reportParams == null ? new ReportParams(siteId) : new ReportParams(source.reportParams, siteId);
+		} else if (source.reportParams != null) {
+			this.reportParams = new ReportParams(source.reportParams);
+		}
 		this.reportDefinitionXml = source.reportDefinitionXml;
 		this.createdOn = copyDate(source.createdOn);
 		this.createdBy = source.createdBy;
