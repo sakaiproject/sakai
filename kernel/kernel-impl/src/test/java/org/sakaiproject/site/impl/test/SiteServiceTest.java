@@ -55,6 +55,8 @@ import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserIdInvalidException;
 import org.sakaiproject.user.api.UserPermissionException;
 import org.sakaiproject.util.Xml;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -71,6 +73,34 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		}
 	}
 	
+	@Test
+	public void siteExistsHandlesCachedMissesMarkersAndSites() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		CacheManager manager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
+		Cache cache = manager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
+		String id = UUID.randomUUID().toString();
+		String ref = sites.siteReference(id);
+		Assert.assertFalse(sites.siteExists(null));
+		Assert.assertFalse(sites.siteExists(id));
+		Assert.assertEquals(Boolean.FALSE, cache.get(ref, Boolean.class));
+		Assert.assertFalse(sites.siteExists(id));
+
+		Site site = sites.addSite(id, "test");
+		site.setTitle("Existence check");
+		sites.save(site);
+		Assert.assertNotNull(cache.get(ref, Site.class));
+		Assert.assertTrue(sites.siteExists(id));
+		cache.evict(ref);
+		Assert.assertTrue(sites.siteExists(id));
+		Assert.assertEquals(Boolean.TRUE, cache.get(ref, Boolean.class));
+		Assert.assertTrue(sites.siteExists(id));
+		Assert.assertEquals("Existence check", sites.getSite(id).getTitle());
+
+		sites.removeSite(site, true);
+		Assert.assertFalse(sites.siteExists(id));
+	}
+
 	@Test
 	public void testNullSiteId() {
 		SiteService siteService = getService(SiteService.class);

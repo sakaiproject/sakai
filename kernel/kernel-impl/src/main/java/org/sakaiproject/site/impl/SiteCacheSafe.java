@@ -25,6 +25,8 @@ import java.util.Collection;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.apache.ignite.IgniteCache;
+import org.apache.ignite.binary.BinaryObject;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SitePage;
@@ -52,6 +54,7 @@ public class SiteCacheSafe implements SiteCache
      * Cache of site ref -> Site object (or Boolean which indicates the site exists)
      */
     protected Cache m_cache;
+    private final IgniteCache<String, Object> binarySites;
 
     // the supporting caches - these only store keys, everything refers back to the site cache for actual data
     /**
@@ -84,6 +87,7 @@ public class SiteCacheSafe implements SiteCache
      */
     public SiteCacheSafe(CacheManager cacheManager, BaseSiteService siteService) {
         m_cache = cacheManager.getCache(MAIN_CACHE_NAME);
+        binarySites = m_cache.getNativeCache() instanceof IgniteCache<?, ?> ignite ? ignite.withKeepBinary() : null;
         m_cacheTools = cacheManager.getCache(CACHE_PREFIX+"cacheTools");
         m_cachePages = cacheManager.getCache(CACHE_PREFIX+"cachePages");
         m_cacheGroups = cacheManager.getCache(CACHE_PREFIX+"cacheGroups");
@@ -110,7 +114,17 @@ public class SiteCacheSafe implements SiteCache
 
     @Override
     public boolean containsKey(String key) {
-        return m_cache.get(key) != null;
+        return siteExists(key) != null;
+    }
+
+    @Override
+    public Boolean siteExists(String key) {
+        // Both positive and negative markers share this cache with complete sites.
+        Object value = binarySites != null ? binarySites.get(key) : get(key);
+        if (value instanceof Boolean exists) {
+            return exists;
+        }
+        return value instanceof BinaryObject || value instanceof Site ? Boolean.TRUE : null;
     }
 
     @Override

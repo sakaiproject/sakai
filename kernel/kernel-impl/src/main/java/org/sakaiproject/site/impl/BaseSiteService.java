@@ -708,51 +708,17 @@ public abstract class BaseSiteService implements SiteService, Observer
 	 */
 	public boolean siteExists(String id)
 	{
-		if (id != null)
-		{
-			// check the cache
-			String ref = siteReference(id);
-			if (m_siteCache != null)
-			{
-				Object o = m_siteCache.get(ref);
-				if (o != null)
-				{
-					if (o instanceof Site)
-					{
-						return true;
-					}
+		if (id == null) return false;
 
-					if (o instanceof Boolean)
-					{
-						// misses are cached, too
-						return o == Boolean.TRUE;
-					}
-				}
-			}
+		String ref = siteReference(id);
+		if (m_siteCache == null) return m_storage.check(id);
 
-			// check the exists cache
-			if (m_storage.check(id))
-			{
-				// cache it
-				if (m_siteCache != null)
-				{
-					m_siteCache.put(siteReference(id), Boolean.TRUE);
-				}
+		Boolean cached = m_siteCache.siteExists(ref);
+		if (cached != null) return cached;
 
-				return true;
-			}
-
-			else
-			{
-				// cache the miss
-				if (m_siteCache != null)
-				{
-					m_siteCache.put(siteReference(id), Boolean.FALSE);
-				}
-			}
-		}
-
-		return false;
+		boolean exists = m_storage.check(id);
+		m_siteCache.put(ref, exists);
+		return exists;
 	}
 
 	@Override

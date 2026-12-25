@@ -38,6 +38,9 @@ public interface SiteCache {
 
     boolean containsKey(String key);
 
+    /** Return the cached existence result, or null if the site reference is uncached. */
+    Boolean siteExists(String key);
+
     /**
      * @param key the site reference
      * @return a Site object OR Boolean (indicates site exists)
