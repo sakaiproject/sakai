@@ -197,6 +197,41 @@ public class BaseExternalCalendarSubscriptionTest {
     }
 
     @Test
+    public void subscriptionListUsesLabelsWithoutLoadingEvents() throws Exception {
+        String url = "https://example.org/term.ics";
+        String packed = BaseExternalSubscriptionDetails.getIdFromSubscriptionUrl(url);
+        String reference = BaseExternalSubscriptionDetails.calendarSubscriptionReference("other", packed);
+        Reference channel = mock(Reference.class);
+        when(channel.getContext()).thenReturn("other");
+        when(entityManager.newReference("/calendar/other")).thenReturn(channel);
+        Reference feed = mock(Reference.class);
+        when(entityManager.newReference(reference)).thenReturn(feed);
+        when(feed.getId()).thenReturn(packed);
+        Site site = mock(Site.class);
+        when(siteService.getSite("other")).thenReturn(site);
+        ToolConfiguration tool = mock(ToolConfiguration.class);
+        when(site.getToolForCommonId(SCHEDULE_TOOL_ID)).thenReturn(tool);
+        Properties config = new Properties();
+        when(tool.getConfig()).thenReturn(config);
+        config.setProperty(TC_PROP_SUBCRIPTIONS, reference);
+        assertEquals(url, service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
+
+        when(serverConfigurationService.getStrings(ExternalCalendarSubscriptionService.SAK_PROP_EXTSUBSCRIPTIONS_URL))
+            .thenReturn(new String[] {url});
+        when(serverConfigurationService.getStrings(ExternalCalendarSubscriptionService.SAK_PROP_EXTSUBSCRIPTIONS_NAME))
+            .thenReturn(new String[] {"Term dates"});
+        assertEquals("Term dates", service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
+
+        config.clear();
+        String withZone = String.join(SUBS_NAME_DELIMITER, reference, "user", "UTC");
+        config.setProperty(TC_PROP_SUBCRIPTIONS_WITH_TZ, withZone);
+        assertEquals("Term dates", service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
+        config.setProperty(TC_PROP_SUBCRIPTIONS_WITH_TZ, withZone + SUBS_NAME_DELIMITER + "Custom");
+        assertEquals("Custom", service.getSubscriptionsForChannel("/calendar/other", false).iterator().next().getSubscriptionName());
+        verify(importer, times(0)).doImport(any(), any(), any(), any(), any());
+    }
+
+    @Test
     public void testGetCalendarSubscriptionChannelsForChannels() throws IdUnusedException {
         {
             Reference ref = mock(Reference.class);
