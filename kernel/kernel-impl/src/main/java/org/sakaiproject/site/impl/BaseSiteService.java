@@ -2091,22 +2091,22 @@ public abstract class BaseSiteService implements SiteService, Observer
 	@SuppressWarnings("unchecked")
 	public List<String> getAccessibleSiteIds(String userId)
 	{
-		String id = userId == null ? sessionManager.getCurrentSessionUserId() : userId;
+		String id = StringUtils.isBlank(userId) ? sessionManager.getCurrentSessionUserId() : userId;
 		if (accessibleSiteIdsCache != null && id != null)
 		{
 			List<String> cached = accessibleSiteIdsCache.get(id, List.class);
 			if (cached != null)
 			{
-				return cached;
+				return Collections.unmodifiableList(cached);
 			}
 		}
 
-		List<String> ids = List.copyOf(getSiteIds(SelectionType.ACCESS, null, null, null, null, SortType.TITLE_ASC, null, id));
+		List<String> ids = new ArrayList<>(getSiteIds(SelectionType.ACCESS, null, null, null, null, SortType.TITLE_ASC, null, id));
 		if (accessibleSiteIdsCache != null && id != null)
 		{
 			accessibleSiteIdsCache.put(id, ids);
 		}
-		return ids;
+		return Collections.unmodifiableList(ids);
 	}
 
 	/**
@@ -2267,7 +2267,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 	 */
 	protected void clearUserCacheForSite(Site site)
 	{
-		if (m_userSiteCache != null && site != null)
+		if ((m_userSiteCache != null || accessibleSiteIdsCache != null) && site != null)
 		{
 			for (Member member : site.getMembers())
 			{

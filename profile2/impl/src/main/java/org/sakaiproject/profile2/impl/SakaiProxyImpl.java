@@ -17,6 +17,7 @@ package org.sakaiproject.profile2.impl;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 
 import lombok.extern.slf4j.Slf4j;
@@ -589,8 +590,12 @@ public class SakaiProxyImpl implements SakaiProxy {
         }
 
         try {
-            return !Collections.disjoint(new HashSet<>(siteService.getAccessibleSiteIds(userId1)),
-                    siteService.getAccessibleSiteIds(userId2));
+            List<String> sitesUser1 = siteService.getAccessibleSiteIds(userId1);
+            List<String> sitesUser2 = siteService.getAccessibleSiteIds(userId2);
+            if (sitesUser1.isEmpty() || sitesUser2.isEmpty()) {
+                return false;
+            }
+            return !Collections.disjoint(new HashSet<>(sitesUser1), sitesUser2);
         } catch (Exception ex) {
             return false;
         }
