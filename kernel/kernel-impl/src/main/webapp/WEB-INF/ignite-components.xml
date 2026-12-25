@@ -7,22 +7,22 @@
 
     <cache:annotation-driven cache-manager="org.sakaiproject.ignite.SakaiCacheManager"/>
 
+    <bean id="org.sakaiproject.ignite.cache.spring" class="org.apache.ignite.configuration.CacheConfiguration">
+        <property name="atomicityMode" value="ATOMIC"/>
+        <property name="cacheMode" value="REPLICATED"/>
+        <property name="dataRegionName" value="spring_region"/>
+        <property name="onheapCacheEnabled" value="false"/>
+        <property name="expiryPolicyFactory" ref="org.sakaiproject.ignite.cache.expiryPolicy"/>
+        <property name="eagerTtl" value="true"/>
+        <property name="writeSynchronizationMode" value="FULL_ASYNC"/>
+        <property name="readFromBackup" value="true"/>
+        <property name="statisticsEnabled" value="true"/>
+    </bean>
+
     <bean id="org.sakaiproject.ignite.SakaiCacheManager"
           class="org.sakaiproject.ignite.IgniteSpringCacheManager"
           init-method="init">
-        <property name="dynamicCacheConfiguration">
-            <bean class="org.apache.ignite.configuration.CacheConfiguration">
-                <property name="atomicityMode" value="ATOMIC"/>
-                <property name="cacheMode" value="REPLICATED"/>
-                <property name="dataRegionName" value="spring_region"/>
-                <property name="onheapCacheEnabled" value="false"/>
-                <property name="expiryPolicyFactory" ref="org.sakaiproject.ignite.cache.expiryPolicy"/>
-                <property name="eagerTtl" value="true"/>
-                <property name="writeSynchronizationMode" value="FULL_ASYNC"/>
-                <property name="readFromBackup" value="true"/>
-                <property name="statisticsEnabled" value="true"/>
-            </bean>
-        </property>
+        <property name="dynamicCacheConfiguration" ref="org.sakaiproject.ignite.cache.spring"/>
         <property name="sakaiIgnite" ref="org.sakaiproject.ignite.SakaiIgnite"/>
         <property name="igniteConfiguration" ref="org.sakaiproject.ignite.SakaiIgniteConfiguration"/>
     </bean>
@@ -106,6 +106,7 @@
                 </property>
             </bean>
         </property>
+        <property name="springCacheConfiguration" ref="org.sakaiproject.ignite.cache.spring"/>
         <property name="hibernateCacheConfiguration" ref="org.sakaiproject.ignite.cache.list.hibernate"/>
         <property name="requiredCacheConfiguration" ref="org.sakaiproject.ignite.cache.list.core"/>
         <property name="conditionalCacheConfiguration" ref="org.sakaiproject.ignite.cache.list.contrib"/>

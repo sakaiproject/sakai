@@ -2150,7 +2150,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 	 * @inheritDoc
 	 */
 	public List<Site> getUserSites( boolean requireDescription, boolean includeUnpublishedSites ) {
-		return getUserSites( requireDescription, false, null );
+		return getUserSites( requireDescription, includeUnpublishedSites, null );
 	}
 
 	/**
@@ -2158,20 +2158,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 	 */
 	public List<Site> getUserSites( boolean requireDescription, boolean includeUnpublishedSites, List excludedSites )
 	{
-		String userID = sessionManager.getCurrentSessionUserId();
-		List<Site> userSites = getCachedUserSites( userID );
-		
-
-		// Retrieve sites on cache miss or anonymous user
-		if( userSites == null )
-		{
-			userSites = getUserSitesByPublishedStatus( requireDescription, null, includeUnpublishedSites, excludedSites );
-
-			// Cache the results
-			setCachedUserSites( userID, userSites );
-		}
-
-		return userSites;
+		return getUserSites(requireDescription, sessionManager.getCurrentSessionUserId(), includeUnpublishedSites, excludedSites);
 	}
 
 	/**
@@ -2195,17 +2182,22 @@ public abstract class BaseSiteService implements SiteService, Observer
 	 */
 	public List<Site> getUserSites( boolean requireDescription, String userID, boolean includeUnpublishedSites, List excludedSites )
 	{
-		List<Site> userSites = getCachedUserSites( userID );
-
-		if( userSites == null )
+		// The shared list is the complete ACCESS selection, never a MEMBER or filtered result.
+		if (includeUnpublishedSites || m_userSiteCache == null || StringUtils.isBlank(userID))
 		{
-			userSites = getUserSitesByPublishedStatus( requireDescription, userID, includeUnpublishedSites, excludedSites );
-
-			// Cache the results
-			setCachedUserSites( userID, userSites );
+			return getUserSitesByPublishedStatus(requireDescription, userID, includeUnpublishedSites, excludedSites);
 		}
 
-		return userSites;
+		List<Site> sites = getCachedUserSites(userID, requireDescription, excludedSites);
+		if (sites == null)
+		{
+			sites = getUserSitesByPublishedStatus(requireDescription, userID, false, excludedSites);
+			if (excludedSites == null || excludedSites.isEmpty())
+			{
+				setCachedUserSites(userID, sites);
+			}
+		}
+		return sites;
 	}
 
 	/**
@@ -2224,7 +2216,12 @@ public abstract class BaseSiteService implements SiteService, Observer
 			}
 			else
 			{
-				m_userSiteCache.put(userId, sites);
+				List<BaseSite.Summary> summaries = new ArrayList<>(sites.size());
+				for (Site site : sites)
+				{
+					summaries.add(new BaseSite.Summary((BaseSite) site));
+				}
+				m_userSiteCache.put(userId, List.copyOf(summaries));
 			}
 		}
 	}
@@ -2264,30 +2261,21 @@ public abstract class BaseSiteService implements SiteService, Observer
 		}
 	}
 
-	/**
-	 * Get the list of sites that are accessible to a given user from the cache.
-	 *
-	 * @param userId the internal user ID to check in the cache; null results in a null return
-	 * @return a List of Sites that are accessible to the user, null on cache miss
-	 */
 	@SuppressWarnings("unchecked")
-	protected List<Site> getCachedUserSites(String userId)
+	protected List<Site> getCachedUserSites(String userId, boolean requireDescription, List<String> excludedSites)
 	{
-		List<Site> userSites = null;
-		if (m_userSiteCache != null && userId != null)
+		List<BaseSite.Summary> summaries = m_userSiteCache.get(userId, List.class);
+		if (summaries == null) return null;
+
+		Set<String> excluded = excludedSites == null || excludedSites.isEmpty() ? Collections.emptySet() : new HashSet<>(excludedSites);
+		List<Site> sites = new ArrayList<>(summaries.size());
+		for (BaseSite.Summary summary : summaries)
 		{
-			List<Site> cached = m_userSiteCache.get(userId, List.class);
-			if (cached != null)
-			{
-				// return fresh copies with live services re-attached, same as getCachedSite()
-				userSites = new ArrayList<>(cached.size());
-				for (Site site : cached)
-				{
-					userSites.add(new BaseSite(this, site, true));
-				}
-			}
+			if (excluded.contains(summary.id)) continue;
+			if (requireDescription && !summary.descriptionLoaded) return null;
+			sites.add(summary.toSite(this));
 		}
-		return userSites;
+		return sites;
 	}
 
 	/**

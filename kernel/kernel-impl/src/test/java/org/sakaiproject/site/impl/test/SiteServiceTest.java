@@ -17,6 +17,7 @@ package org.sakaiproject.site.impl.test;
 
 import static org.junit.Assert.assertEquals;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
@@ -32,6 +33,7 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import org.sakaiproject.authz.api.AuthzGroupService;
 import org.sakaiproject.authz.api.Role;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
 import org.sakaiproject.authz.api.SecurityService;
@@ -187,6 +189,74 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		
 	}
 	
+	@Test
+	public void userSiteSummariesIsolateEditsAndRestoreDetails() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = UUID.randomUUID().toString();
+		users.commitEdit(users.addUser(member, member));
+		Site site = sites.addSite(UUID.randomUUID().toString(), "test");
+		site.setTitle("Published");
+		site.setDescription("Course description");
+		site.setPublished(true);
+		site.addMember(member, "access", true, false);
+		site.getPropertiesEdit().addProperty("color", "blue");
+		site.addPage().setTitle("Resources");
+		site.addGroup().setTitle("Section A");
+		sites.save(site);
+		Site hidden = sites.addSite(UUID.randomUUID().toString(), "test");
+		hidden.setPublished(false);
+		hidden.addMember(member, "access", true, false);
+		sites.save(hidden);
+
+		workAsUser(member, member);
+		try {
+			assertEquals(1, sites.getUserSites(false).size());
+			Assert.assertTrue(sites.getUserSites(false, false, List.of(site.getId())).isEmpty());
+			assertEquals(2, sites.getUserSites(false, true).size());
+			Site copy = sites.getUserSites().get(0);
+			assertEquals("Course description", copy.getDescription());
+			copy.setTitle("Unsaved");
+			copy.getPropertiesEdit().addProperty("color", "red");
+			List<Site> warm = sites.getUserSites();
+			assertEquals(1, warm.size());
+			Site restored = warm.get(0);
+			assertEquals(site.getReference(), restored.getReference());
+			assertEquals("Published", restored.getTitle());
+			assertEquals("blue", restored.getProperties().getProperty("color"));
+			assertEquals("Resources", restored.getPages().get(0).getTitle());
+			assertEquals("Section A", restored.getGroups().iterator().next().getTitle());
+		} finally {
+			workAsAdmin();
+		}
+	}
+
+	@Test
+	public void groupQueriesIsolateResultsAndUseExactRealmSets() throws Exception {
+		workAsAdmin();
+		AuthzGroupService groups = getService(AuthzGroupService.class);
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = UUID.randomUUID().toString();
+		users.commitEdit(users.addUser(member, member));
+		String prefix = UUID.randomUUID().toString();
+		Site first = sites.addSite(prefix + "Aa", "test");
+		Site second = sites.addSite(prefix + "BB", "test");
+		first.addMember(member, "access", true, false);
+		sites.save(first);
+		sites.save(second);
+		// The two references have equal String hash codes but different memberships.
+		ArrayList<String> one = new ArrayList<>(List.of(first.getReference()));
+		ArrayList<String> two = new ArrayList<>(List.of(second.getReference()));
+		assertEquals(one, groups.getAuthzUserGroupIds(one, member));
+		Assert.assertTrue(groups.getAuthzUserGroupIds(two, member).isEmpty());
+		ArrayList<String> both = new ArrayList<>(List.of(first.getReference(), second.getReference()));
+		assertEquals(one, groups.getAuthzUserGroupIds(both, member));
+		groups.getAuthzUserGroupIds(both, member).clear();
+		assertEquals(one, groups.getAuthzUserGroupIds(new ArrayList<>(both.reversed()), member));
+	}
+
     @Test
     public void testDuplicateSiteRemapsGroupGradebookPlacements() throws Exception {
         SiteService service = getService(SiteService.class);

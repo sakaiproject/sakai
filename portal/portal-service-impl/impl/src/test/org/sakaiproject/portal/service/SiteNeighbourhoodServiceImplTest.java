@@ -70,10 +70,9 @@ public class SiteNeighbourhoodServiceImplTest extends TestCase {
 		// Change the order to make it more interesting...
 		Collections.reverse(orderList);
 		
-		when(siteService.getSites(
-				org.sakaiproject.site.api.SiteService.SelectionType.ACCESS, null, null,
-				null, org.sakaiproject.site.api.SiteService.SortType.TITLE_ASC, null)).thenReturn(siteList);
-		
+		when(siteService.getUserSites(false, false, Collections.emptyList())).thenReturn(siteList);
+		when(portalService.getPinnedSites()).thenReturn(orderList);
+
 		// Make sure the prefs return the order list
 		PreferencesService preferenceService = mock(PreferencesService.class);
 		Preferences preferences = mock(Preferences.class);
@@ -87,10 +86,14 @@ public class SiteNeighbourhoodServiceImplTest extends TestCase {
 		// Call the method
 		List<Site> allSites = siteNeighbourhoodService.getAllSites(req, session, false);
 		// Check the result
+		assertEquals(siteList.size(), allSites.size());
 		int index = 0;
 		for (Site site : allSites) {
 			assertEquals(orderList.get(index++), site.getId());
 		}
+		when(portalService.getPinnedSites()).thenReturn(Collections.emptyList());
+		assertEquals(siteList, siteNeighbourhoodService.getAllSites(req, session, false));
+		verify(rp, never()).getProperty(SiteService.PROP_PARENT_ID);
 
 	}
 

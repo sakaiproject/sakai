@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Observable;
 import java.util.Observer;
 import java.util.Set;
+import java.util.UUID;
 import java.util.Vector;
 import java.util.concurrent.TimeUnit;
 
@@ -127,6 +128,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 	// KNL-600 CACHING for the realm role groups
 	private Cache m_realmRoleGRCache;
 	
+	private static final String GROUP_QUERY_USER_PREFIX = "user:";
 	private Cache authzUserGroupIdsCache;
 
     private Cache maintainRolesCache;
@@ -625,7 +627,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 				}
 
 				for (String user : getAuthzUsersInGroups(new HashSet<String>(Arrays.asList(realmId)))) {
-					authzUserGroupIdsCache.evict(user);
+					authzUserGroupIdsCache.evict(GROUP_QUERY_USER_PREFIX + user);
 				}
 
 				m_realmRoleGRCache.evict(realmId);
@@ -1085,16 +1087,17 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			if (authzGroupIds == null || userid == null || authzGroupIds.size() < 1)
 				return new ArrayList(); // empty list
 
-			// first consult the cache
-			UserAndGroups uag = authzUserGroupIdsCache.get(userid, UserAndGroups.class);
-			if (uag != null) {
-				List<String> result = uag.getRealmQuery(new HashSet<String>(authzGroupIds));
-				log.debug(uag.toString());
-				if (result != null) {
-					// hit
-					return result;
-				}
-				// miss
+			// The existing user eviction invalidates all queries without reading or rewriting other results.
+			String userKey = GROUP_QUERY_USER_PREFIX + userid;
+			String version = authzUserGroupIdsCache.get(userKey, String.class);
+			if (version == null) {
+				version = UUID.randomUUID().toString();
+				authzUserGroupIdsCache.put(userKey, version);
+			}
+			String key = groupQueryKey(version, authzGroupIds);
+			List<String> cached = authzUserGroupIdsCache.get(key, List.class);
+			if (cached != null) {
+				return new ArrayList<>(cached);
 			}
 
 			// not in the cache
@@ -1107,17 +1110,29 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			}
 			fields[authzGroupIds.size()] = userid;
 
-			List dbResult = sqlService.dbRead(statement, fields, null );
-
-			// no cache for user so create
-			if (uag == null) {
-				uag =  new UserAndGroups(userid);
-			}
-			// add to the users cache
-			uag.addRealmQuery(new HashSet<String>(authzGroupIds), dbResult);
-			authzUserGroupIdsCache.put(userid, uag);
-
+			List<String> dbResult = sqlService.dbRead(statement, fields, null);
+			authzUserGroupIdsCache.put(key, dbResult == null ? List.of() : List.copyOf(dbResult));
 			return dbResult;
+		}
+
+		private String groupQueryKey(String version, List<String> ids)
+		{
+			// A scalar key avoids marshalling a collection on every hit. Lengths keep IDs unambiguous.
+			String[] realms = ids.toArray(String[]::new);
+			Arrays.sort(realms);
+			int length = version.length();
+			for (String realm : realms) {
+				length += realm.length() + 4;
+			}
+			StringBuilder query = new StringBuilder(length).append(version);
+			String previous = null;
+			for (String realm : realms) {
+				if (!realm.equals(previous)) {
+					query.append(realm.length()).append(':').append(realm);
+					previous = realm;
+				}
+			}
+			return query.toString();
 		}
 
 		/**
@@ -3145,86 +3160,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
         public RealmLock newRealmLock(Integer key, String reference, RealmLockMode lockMode) {
             return new RealmLock(key, reference, lockMode);
         }
-
-		private static class UserAndGroups implements Serializable
-		{
-			String user;
-			long total;
-			long hit;
-			Map<Long, List<String>> realmsQuery;
-
-			public UserAndGroups(String userid) {
-				this.user = userid;
-				this.total = 0;
-				this.hit = 0;
-				this.realmsQuery = new HashMap<Long, List<String>>();
-			}
-
-			void addRealmQuery(Set<String> query, List<String> result) {
-				if (query == null || query.size() < 1) return;
-				total++;
-				Long queryHash = computeRealmQueryHash(query);
-
-				if (queryHash != null) {
-					if (result == null) result = Collections.emptyList();
-					realmsQuery.put(queryHash, result);
-				}
-			}
-
-			List<String> getRealmQuery(Set<String> query) {
-				if (query == null || query.size() < 1) return null;
-				List<String> result = null;
-
-				total++;
-				Long queryHash = computeRealmQueryHash(query);
-
-				if (queryHash != null) {
-					if (realmsQuery.containsKey(queryHash)) {
-						result = realmsQuery.get(queryHash);
-						hit++;
-					}
-				}
-				return result;
-			}
-
-			Long computeRealmQueryHash(Set<String> query) {
-
-				if (query == null || query.size() == 0) return null;
-
-				long hash = 0;
-				for (String q : query) {
-					hash += q.hashCode();
-				}
-
-				return Long.valueOf(hash);
-			}
-
-			@Override
-			public int hashCode() {
-				return user.hashCode();
-			}
-
-			@Override
-			public boolean equals(Object obj) {
-				if (obj == null) return false;
-				if (this == obj) return true;
-				if (getClass() != obj.getClass())
-					return false;
-				UserAndGroups other = (UserAndGroups) obj;
-				if (user == null) {
-					if (other.user != null)
-						return false;
-				} else if (!user.equals(other.user))
-					return false;
-				return true;
-			}
-
-			@Override
-			public String toString() {
-				return "UserAndGroups [" + (user != null ? "user=" + user : "") + "]" +
-					" size=" + realmsQuery.size() + ", total=" + total + ", hits=" + hit + ", hit ratio=" + (hit * 100) / (float) total;
-			}
-		}
 
 		public class RealmAndProvider
 		{

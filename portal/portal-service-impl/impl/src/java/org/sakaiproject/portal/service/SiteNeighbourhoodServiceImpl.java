@@ -212,7 +212,7 @@ public class SiteNeighbourhoodServiceImpl implements SiteNeighbourhoodService
 			// ignore parent/child sorting put all the sites
 			// at the top
 			String ourParent = null;
-			if ( prefOrder.size() == 0 ) 
+			if (siteCount <= 200 && prefOrder.isEmpty())
 			{
 				ResourceProperties rp = s.getProperties();
 				ourParent = rp.getProperty(SiteService.PROP_PARENT_ID);

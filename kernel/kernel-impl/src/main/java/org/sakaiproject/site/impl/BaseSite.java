@@ -568,6 +568,69 @@ public class BaseSite implements Site, Serializable
 	}
 
 	/**
+	 * Only row data belongs in a user list. Pages, groups, properties and live services
+	 * belong to the individual site and must never be shared between callers.
+	 */
+	static final class Summary implements Serializable
+	{
+		private static final long serialVersionUID = 1L;
+
+		final String id;
+		private final String title;
+		private final String type;
+		private final String shortDescription;
+		private final String description;
+		private final String icon;
+		private final String info;
+		private final String skin;
+		private final String joinerRole;
+		private final String createdUserId;
+		private final String lastModifiedUserId;
+		private final Instant createdTime;
+		private final Instant lastModifiedTime;
+		private final boolean published;
+		private final boolean joinable;
+		private final boolean pubView;
+		private final boolean customPageOrdered;
+		private final boolean isSoftlyDeleted;
+		final boolean descriptionLoaded;
+		private final Instant softlyDeletedDate;
+
+		Summary(BaseSite site)
+		{
+			id = site.m_id;
+			title = site.m_title;
+			type = site.m_type;
+			shortDescription = site.m_shortDescription;
+			description = site.m_description;
+			icon = site.m_icon;
+			info = site.m_info;
+			skin = site.m_skin;
+			joinerRole = site.m_joinerRole;
+			createdUserId = site.m_createdUserId;
+			lastModifiedUserId = site.m_lastModifiedUserId;
+			createdTime = site.m_createdTime;
+			lastModifiedTime = site.m_lastModifiedTime;
+			published = site.m_published;
+			joinable = site.m_joinable;
+			pubView = site.m_pubView;
+			customPageOrdered = site.m_customPageOrdered;
+			isSoftlyDeleted = site.m_isSoftlyDeleted;
+			descriptionLoaded = site.m_descriptionLoaded;
+			softlyDeletedDate = site.m_softlyDeletedDate == null ? null : Instant.ofEpochMilli(site.m_softlyDeletedDate.getTime());
+		}
+
+		BaseSite toSite(BaseSiteService service)
+		{
+			return new BaseSite(service, id, title, type, shortDescription, description, icon, info, skin,
+					published, joinable, pubView, joinerRole, false, false, createdUserId, createdTime,
+					lastModifiedUserId, lastModifiedTime, customPageOrdered, isSoftlyDeleted,
+					softlyDeletedDate == null ? null : Date.from(softlyDeletedDate), descriptionLoaded,
+					service.sessionManager, service.userDirectoryService);
+		}
+	}
+
+	/**
 	 * Sets up the services needed by the BaseSite to operate
 	 * @param siteService the BSS
 	 * @param sessionManager the SM

@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.ignite.cache.eviction.lru.LruEvictionPolicyFactory;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.DataStorageConfiguration;
 import org.apache.ignite.configuration.DeploymentMode;
@@ -67,6 +68,7 @@ public class IgniteConfigurationAdapter extends AbstractFactoryBean<IgniteConfig
     private Boolean configured = Boolean.FALSE;
 
     @Setter private ServerConfigurationService serverConfigurationService;
+    @Setter private CacheConfiguration<Object, Object> springCacheConfiguration;
     @Setter private List<CacheConfiguration> hibernateCacheConfiguration;
     @Setter private List<CacheConfiguration> requiredCacheConfiguration;
     @Setter private List<IgniteConditionalCache> conditionalCacheConfiguration;
@@ -270,8 +272,42 @@ public class IgniteConfigurationAdapter extends AbstractFactoryBean<IgniteConfig
         home = igniteHome.getAbsolutePath();
     }
 
+    // Only caches whose values are immutable on every write path may share references.
+    // Keep mutable application and Hibernate caches on their original configurations.
+    private static final List<String> LOOKUPS = List.of(
+            "org.sakaiproject.user.api.UserDirectoryService",
+            "org.sakaiproject.site.impl.SiteCacheImpl.cacheTools",
+            "org.sakaiproject.site.impl.SiteCacheImpl.cachePages",
+            "org.sakaiproject.site.impl.SiteCacheImpl.cacheGroups",
+            "org.sakaiproject.site.impl.SiteCacheImpl.cacheExists",
+            "org.sakaiproject.time.impl.BasicTimeService.userLocaleCache",
+            "org.sakaiproject.time.impl.BasicTimeService.userTimezoneCache",
+            "org.sakaiproject.tool.gradebook.group.enabled");
+
+    private void addOnHeapCache(List<CacheConfiguration> caches, String name, int defaultEntries, long defaultBytes) {
+        int entries = serverConfigurationService.getInt("ignite.onheap.maxEntries." + name, defaultEntries);
+        long bytes = serverConfigurationService.getLong("ignite.onheap.maxBytes." + name, defaultBytes);
+        if (entries <= 0 || bytes <= 0) {
+            return;
+        }
+
+        CacheConfiguration<Object, Object> cache = new CacheConfiguration<>(springCacheConfiguration);
+        cache.setName(name);
+        cache.setOnheapCacheEnabled(true);
+        cache.setCopyOnRead(false);
+        cache.setEvictionPolicyFactory(new LruEvictionPolicyFactory<>(entries, 1, bytes));
+        caches.add(cache);
+    }
+
     private void configureCaches() {
         List<CacheConfiguration> caches = new ArrayList<>();
+        if (serverConfigurationService.getBoolean("ignite.onheap.enabled", true)) {
+            for (String name : LOOKUPS) {
+                addOnHeapCache(caches, name, 4096, 1024L * 1024);
+            }
+            addOnHeapCache(caches, "org.sakaiproject.site.api.SiteService.userSiteCache", 256, 32L * 1024 * 1024);
+            addOnHeapCache(caches, "org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache", 4096, 8L * 1024 * 1024);
+        }
         caches.addAll(hibernateCacheConfiguration);
         caches.addAll(requiredCacheConfiguration);
         conditionalCacheConfiguration.stream().filter(IgniteConditionalCache::exists).map(IgniteConditionalCache::getCacheConfiguration).forEach(caches::add);
