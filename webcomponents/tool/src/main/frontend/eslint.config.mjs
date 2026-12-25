@@ -108,6 +108,11 @@ export default [
       "no-param-reassign": "error",
       "no-proto": "error",
       "no-redeclare": "error",
+      "no-restricted-syntax": [ "error", {
+        selector: "PropertyDefinition[static=true][key.name='properties'] > ObjectExpression > " +
+          "Property[value.name=/^(Array|Boolean|Number|Object|String)$/]",
+        message: "Declare Lit properties with an options object, for example { type: Boolean }.",
+      } ],
       "no-return-await": "error",
       "no-script-url": "error",
       "no-self-compare": "error",

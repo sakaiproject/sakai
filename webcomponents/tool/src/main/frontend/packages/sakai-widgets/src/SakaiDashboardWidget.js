@@ -10,8 +10,8 @@ export class SakaiDashboardWidget extends SakaiShadowElement {
 
     siteId: { attribute: "site-id", type: String },
     userId: { attribute: "user-id", type: String },
-    title: String,
-    state: String,
+    title: { type: String },
+    state: { type: String },
     editing: { type: Boolean },
     tileW: { attribute: "tile-w", type: Number },
     tileH: { attribute: "tile-h", type: Number },

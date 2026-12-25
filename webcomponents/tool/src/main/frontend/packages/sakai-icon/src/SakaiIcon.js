@@ -11,8 +11,8 @@ export class SakaiIcon extends SakaiShadowElement {
   static properties = {
 
     hasAlerts: { attribute: "has-alerts", type: Boolean },
-    type: String,
-    size: String,
+    type: { type: String },
+    size: { type: String },
   };
 
   constructor() {

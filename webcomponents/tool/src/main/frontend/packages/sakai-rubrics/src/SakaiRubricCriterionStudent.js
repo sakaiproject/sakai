@@ -9,12 +9,12 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
   static properties = {
 
     criteria: { type: Array },
-    totalPoints: Number,
+    totalPoints: { type: Number },
     association: { type: Object },
     outcomes: { type: Array },
-    preview: Boolean,
+    preview: { type: Boolean },
     entityId: { attribute: "entity-id", type: String },
-    weighted: Boolean,
+    weighted: { type: Boolean },
   };
 
   set criteria(newValue) {

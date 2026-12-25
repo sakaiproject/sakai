@@ -7,7 +7,7 @@ export class SakaiRubricCriteriaReadonly extends RubricsElement {
   static properties = {
 
     criteria: { type: Array },
-    weighted: Boolean,
+    weighted: { type: Boolean },
   };
 
   render() {

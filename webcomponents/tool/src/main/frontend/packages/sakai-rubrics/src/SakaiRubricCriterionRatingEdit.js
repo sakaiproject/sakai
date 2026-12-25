@@ -10,8 +10,8 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
     criterionId: { attribute: "criterion-id", type: String },
     removable: { attribute: "removable", type: Boolean },
     isLocked: { attribute: "is-locked", type: Boolean },
-    minpoints: Number,
-    maxpoints:  Number,
+    minpoints: { type: Number },
+    maxpoints: { type: Number },
   };
 
   set rating(value) {
