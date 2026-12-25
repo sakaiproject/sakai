@@ -960,11 +960,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			throw new IdUnusedException(site.getId());
 		}
 		
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
+		clearUserCacheForSite(site);
 		cacheSite(site);
 
 		try
@@ -997,11 +993,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			throw new IdUnusedException(site.getId());
 		}
 		
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
+		clearUserCacheForSite(site);
 		cacheSite(site);
 
 		try
@@ -1056,11 +1048,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		// complete the edit
 		m_storage.save(site);
 		
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
+		clearUserCacheForSite(site);
 		cacheSite(site);
 
 		// save any modified azgs
@@ -1529,11 +1517,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			advisor.removed(site);
 		}
 
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
+		clearUserCacheForSite(site);
 		
 		// complete the edit
 		m_storage.remove(site);
@@ -2268,7 +2252,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 	}
 
 	/**
-	 * Clear the user-site cache for all the members of this site.
+	 * Clear site lists for all members even when the site itself is no longer cached.
 	 *
 	 * This is provided to force retrieval of the user-site list for all members of an updated site.
 	 *
