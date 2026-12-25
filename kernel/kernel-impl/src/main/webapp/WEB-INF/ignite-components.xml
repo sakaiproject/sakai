@@ -35,7 +35,7 @@
     </bean>
 
     <bean id="org.sakaiproject.ignite.SakaiCacheManager"
-          class="org.sakaiproject.ignite.SakaiCacheManager">
+          class="org.sakaiproject.ignite.SakaiCacheManager" primary="true">
         <property name="igniteCacheManager" ref="org.sakaiproject.ignite.IgniteSpringCacheManager"/>
         <property name="cacheInvalidator" ref="org.sakaiproject.ignite.IgniteCacheInvalidator"/>
         <property name="serverConfigurationService" ref="org.sakaiproject.component.api.ServerConfigurationService"/>

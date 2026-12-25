@@ -23,6 +23,7 @@ import org.apache.ignite.IgniteCache;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.sakaiproject.component.api.ServerConfigurationService;
+import org.sakaiproject.component.impl.SpringCompMgr;
 import org.sakaiproject.ignite.api.CacheAdminService;
 import org.sakaiproject.test.SakaiKernelTestBase;
 import org.springframework.cache.Cache;
@@ -54,7 +55,8 @@ public class SakaiCacheManagerTest extends SakaiKernelTestBase {
 
     @Test
     public void routesAllowlistedCachesToIgniteAndDefaultCachesToCaffeineL1() {
-        CacheManager cacheManager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
+        SpringCompMgr components = (SpringCompMgr) testComponentManagerContainer.getComponentManager();
+        CacheManager cacheManager = components.getApplicationContext().getBean(CacheManager.class);
         assertTrue(cacheManager instanceof SakaiCacheManager);
 
         Cache authCache = cacheManager.getCache("org.sakaiproject.user.api.AuthenticationManager");

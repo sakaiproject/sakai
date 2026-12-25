@@ -118,7 +118,6 @@ public class IgniteCacheInvalidatorClusterTest {
         Cache cacheA = managerA.getCache(cacheName);
         Cache cacheB = managerB.getCache(cacheName);
 
-        cacheA.put("k1", "v1");
         cacheB.put("k1", "v1");
         cacheB.put("k2", "v2");
 
@@ -135,7 +134,11 @@ public class IgniteCacheInvalidatorClusterTest {
         Cache cacheA = managerA.getCache(cacheName);
         Cache cacheB = managerB.getCache(cacheName);
 
-        cacheB.put("k1", "stale");
+        // Seed B locally so setup cannot send a late invalidation back to A.
+        @SuppressWarnings("unchecked")
+        com.github.benmanes.caffeine.cache.Cache<Object, Object> localB =
+                (com.github.benmanes.caffeine.cache.Cache<Object, Object>) cacheB.getNativeCache();
+        localB.put("k1", "stale");
         assertEquals("stale", cacheB.get("k1", String.class));
 
         cacheA.put("k1", "fresh");
