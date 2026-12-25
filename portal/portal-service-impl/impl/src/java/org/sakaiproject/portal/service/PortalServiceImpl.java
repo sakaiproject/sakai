@@ -207,7 +207,8 @@ public class PortalServiceImpl implements PortalService, Observer
 			}
 			case SiteService.SECURE_UPDATE_SITE_MEMBERSHIP: {
 				transactionTemplate.executeWithoutResult(status -> {
-					Set<String> pinnedUserIds = pinnedSiteRepository.findBySiteId(event.getContext()).stream()
+					List<PinnedSite> pins = pinnedSiteRepository.findBySiteId(event.getContext());
+					Set<String> pinnedUserIds = pins.stream()
 							.map(PinnedSite::getUserId)
 							.collect(Collectors.toSet());
 
@@ -223,9 +224,9 @@ public class PortalServiceImpl implements PortalService, Observer
 						Site site = siteService.getSite(event.getContext());
 						Set<String> siteUsers = site.getUsers();
 
-						pinnedUserIds.forEach(userId -> {
-							if (!siteUsers.contains(userId)) {
-								pinnedSiteRepository.deleteByUserIdAndSiteId(userId, event.getContext());
+						pins.forEach(pin -> {
+							if (!pin.getHasBeenUnpinned() && !siteUsers.contains(pin.getUserId())) {
+								pinnedSiteRepository.deleteByUserIdAndSiteId(pin.getUserId(), event.getContext());
 							}
 						});
 						recentUserIds.forEach(userId -> {
