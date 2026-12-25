@@ -1566,7 +1566,6 @@ public class SiteAction extends PagedResourceActionII {
 		// all site types
 		context.put("courseSiteTypeStrings", siteService.getSiteTypeStrings("course"));
 		context.put("projectSiteTypeStrings", siteService.getSiteTypeStrings("project"));
-		context.put("manualAddNumber", -1);
 		
 		//can the user create course sites?
 		context.put(STATE_SITE_ADD_COURSE, siteService.allowAddCourseSite());
@@ -1988,6 +1987,8 @@ public class SiteAction extends PagedResourceActionII {
 				}
 				else if (state.getAttribute(STATE_CM_REQUESTED_SECTIONS) != null) {
 					context.put("manualAddNumber", Integer.valueOf(((List) state.getAttribute(STATE_CM_REQUESTED_SECTIONS)).size()));
+				} else {
+					context.put("manualAddNumber", -1);
 				}
 
 				context.put("skins", state.getAttribute(STATE_ICONS));
@@ -2527,6 +2528,7 @@ public class SiteAction extends PagedResourceActionII {
 						hasRosterAttached = true;
 					}
 				} else {
+					context.put("manualAddNumber", -1);
 					if (site != null)
 						if (!hasRosterAttached)
 						{
@@ -3692,6 +3694,7 @@ public class SiteAction extends PagedResourceActionII {
 						.getAttribute(STATE_MANUAL_ADD_COURSE_FIELDS));
 				context.put("backIndex", "37");
 			} else {
+				context.put("manualAddNumber", -1);
 				context.put("backIndex", "36");
 			}
 			// those manual inputs
