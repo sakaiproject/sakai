@@ -21,6 +21,7 @@ import java.util.Objects;
 
 import org.apache.ignite.Ignite;
 import org.apache.ignite.IgniteCluster;
+import org.apache.ignite.IgniteException;
 import org.apache.ignite.cache.CacheMetrics;
 import org.apache.ignite.lang.IgniteCallable;
 import org.apache.ignite.resources.IgniteInstanceResource;
@@ -48,7 +49,11 @@ public class CacheAdminServiceImpl implements CacheAdminService {
     @Override
     public void clearAllCaches() {
         sakaiIgnite.cacheNames().forEach(name -> sakaiIgnite.cache(name).clear());
-        visitLocalCaches(null, true);
+        try {
+            visitLocalCaches(null, true);
+        } catch (IgniteException | IllegalStateException e) {
+            throw new LocalResetException(e);
+        }
     }
 
     @Override

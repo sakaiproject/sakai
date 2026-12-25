@@ -186,6 +186,7 @@ public class InvalidatingCaffeineCache implements Cache {
     void evictGroupQueries(String realm) {
         cache.asMap().entrySet().removeIf(entry -> entry.getValue() instanceof Map<?, ?> queries
                 && queries.keySet().stream().anyMatch(key -> key instanceof Set<?> ids && ids.contains(realm)));
+        remoteInvalidations.incrementAndGet();
     }
 
     void evictAllLocal() {

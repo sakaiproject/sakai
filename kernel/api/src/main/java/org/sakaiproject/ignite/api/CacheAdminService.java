@@ -39,6 +39,15 @@ public interface CacheAdminService {
      */
     void clearAllCaches();
 
+    /** The distributed reset completed, but local caches could still contain entries. */
+    class LocalResetException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        public LocalResetException(Throwable cause) {
+            super("Ignite caches cleared. Local cache resets could not be confirmed on all nodes.", cause);
+        }
+    }
+
     /** Estimated local entry counts summed across all nodes, by cache name. */
     Map<String, Long> getLocalCacheSizes();
 

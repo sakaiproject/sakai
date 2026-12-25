@@ -112,8 +112,15 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
     public ActionReturn cacheNames(EntityView view) {
         requiresAdmin();
         Set<String> names = new TreeSet<>(ignite.cacheNames());
-        names.addAll(cacheAdminService.getLocalCacheSizes().keySet());
-        return new ActionReturn(names);
+        try {
+            names.addAll(cacheAdminService.getLocalCacheSizes().keySet());
+            return new ActionReturn(names);
+        } catch (IgniteException | IllegalStateException e) {
+            log.warn("Local cache inventory unavailable", e);
+            ActionReturn result = new ActionReturn(names, Map.of("X-Sakai-Cache-Inventory", "ignite-only"));
+            result.getEntityData().setDisplayTitle("Only Ignite caches are shown. Local cache inventory is unavailable.");
+            return result;
+        }
     }
 
     @EntityCustomAction
@@ -121,7 +128,7 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
         requiresAdmin();
         String cacheName = view.getEntityReference().getId();
         if (ignite.cacheNames().contains(cacheName)) {
-            return new ActionReturn(ignite.cache(cacheName).metrics());
+            return new ActionReturn(ignite.cache(cacheName).metrics(), Map.of("X-Sakai-Cache-Provider", "Ignite"));
         }
         Long entries = cacheAdminService.getLocalCacheSizes().get(cacheName);
         if (entries != null) {
@@ -160,7 +167,14 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
     @EntityCustomAction(viewKey=EntityView.VIEW_LIST)
     public ActionReturn clearAllCaches(EntityView view) {
         requiresAdmin();
-        cacheAdminService.clearAllCaches();
+        try {
+            cacheAdminService.clearAllCaches();
+        } catch (CacheAdminService.LocalResetException e) {
+            log.warn("Unable to confirm local resets for user {}", developerHelperService.getCurrentUserId(), e);
+            ActionReturn result = new ActionReturn((Object) e.getMessage());
+            result.setResponseCode(503);
+            return result;
+        }
         log.info("Cleared all caches by user {}", developerHelperService.getCurrentUserId());
         return new ActionReturn((Object) ("Cleared all caches at " + LocalDateTime.now()));
     }

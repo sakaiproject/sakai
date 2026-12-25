@@ -76,14 +76,24 @@ permissions.
 Authorization changes use one synchronous Ignite compute broadcast per realm
 event. Each peer clears affected entries and returns its node ID. A missing
 acknowledgement raises an error, which Sakai logs when dispatching events.
-The database event poll also evicts locally without rebroadcasting. Provider
-changes spanning multiple realms reset all six caches. Nodes discard cached
-authorization data on membership changes in the cluster and client reconnects.
-Acknowledgement covers the current cluster membership, not isolated nodes.
+A successful save can therefore leave a peer serving a revoked grant. Monitor
+for "Authorization invalidation unconfirmed" and take affected nodes out of
+service until their authorization caches have been cleared. Restarting the
+affected Sakai instances discards their local caches.
+
+Database replay is best effort. By default the origin flushes queued events
+and peers poll every five seconds. A peer evicts locally without rebroadcasting.
+A failed batch write discards the batch, and a reader advances its cursor
+before observer delivery. Waiting another poll interval cannot guarantee recovery.
+Provider changes spanning multiple realms reset all six caches. Nodes discard
+cached authorization data on cluster membership changes and client reconnects.
 
 Administrator resets use synchronous Ignite compute jobs. Each node lists or
 clears its own caches, including caches that the requesting node has never used.
-An unavailable registry or failed job raises an error to the caller.
+If a local job fails after the Ignite reset, Memory reports the partial reset
+and EntityBroker returns HTTP 503. The cache list can still return Ignite names
+with the header `X-Sakai-Cache-Inventory: ignite-only`. For a name shared by
+both providers, metrics describe Ignite and a named reset clears both.
 
 Deploy this change to all nodes together with a fresh in-memory cluster.
 The previous nodes do not send L1 invalidations and use a single Microsoft token

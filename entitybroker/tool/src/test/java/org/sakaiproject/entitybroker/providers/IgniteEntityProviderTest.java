@@ -24,10 +24,13 @@ import org.apache.ignite.cache.CacheMetrics;
 import org.junit.Test;
 import org.sakaiproject.entitybroker.DeveloperHelperService;
 import org.sakaiproject.entitybroker.EntityView;
+import org.sakaiproject.entitybroker.entityprovider.extension.ActionReturn;
 import org.sakaiproject.ignite.api.CacheAdminService;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -55,9 +58,20 @@ public class IgniteEntityProviderTest {
         provider.setCacheAdminService(admin);
 
         EntityView view = new EntityView("/ignite/shared");
-        assertSame(metrics, provider.cacheMetrics(view).getEntityData().getData());
+        ActionReturn inventory = provider.cacheNames(view);
+        assertEquals(Set.of("shared"), inventory.getEntityData().getData());
+        assertEquals("ignite-only", inventory.getHeaders().get("X-Sakai-Cache-Inventory"));
+        ActionReturn details = provider.cacheMetrics(view);
+        assertSame(metrics, details.getEntityData().getData());
+        assertEquals("Ignite", details.getHeaders().get("X-Sakai-Cache-Provider"));
         String result = (String) provider.clearCache(view).getEntityData().getData();
         verify(cache).clear();
         assertTrue(result.contains("Local cache reset could not be confirmed"));
+
+        doThrow(new CacheAdminService.LocalResetException(new IgniteException("Registry unavailable")))
+                .when(admin).clearAllCaches();
+        ActionReturn partial = provider.clearAllCaches(view);
+        assertEquals(503, partial.getResponseCode());
+        assertTrue(partial.getEntityData().getData().toString().contains("Ignite caches cleared"));
     }
 }

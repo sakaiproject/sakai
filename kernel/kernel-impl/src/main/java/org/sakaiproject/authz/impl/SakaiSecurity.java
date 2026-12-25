@@ -162,8 +162,10 @@ public class SakaiSecurity implements SecurityService, Observer {
             m_superCache = cacheManager.getCache("org.sakaiproject.authz.api.SecurityService.superCache");
             m_contentCache = cacheManager.getCache("org.sakaiproject.authz.api.SecurityService.contentCache");
         }
-        // Cache evictions propagate to peers without replaying the event on each node.
-        eventTrackingService.addLocalObserver(this);
+        // DbAuthzGroupService already handles realm changes for SakaiCacheManager.
+        if (!(cacheManager instanceof SakaiCacheManager)) {
+            eventTrackingService.addLocalObserver(this);
+        }
     }
 
     /**
@@ -774,10 +776,7 @@ public class SakaiSecurity implements SecurityService, Observer {
         String realmRef = org.sakaiproject.authz.api.AuthzGroupService.REFERENCE_ROOT + Entity.SEPARATOR + azGroupId;
         eventTrackingService.post(eventTrackingService.newEvent(EVENT_ROLESWAP_CLEAR, realmRef, true));
 
-        // The realm event already invalidated the decisions in one cluster operation.
-        if (!(cacheManager instanceof SakaiCacheManager)) {
-            cacheRealmPermsChanged(realmRef, null, null);
-        }
+        cacheRealmPermsChanged(realmRef, null, null);
     }
 
     @Override

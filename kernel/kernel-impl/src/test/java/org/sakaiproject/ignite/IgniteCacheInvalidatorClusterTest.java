@@ -33,6 +33,7 @@ import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.sakaiproject.component.api.ServerConfigurationService;
+import org.sakaiproject.ignite.api.CacheAdminService;
 import org.springframework.cache.Cache;
 
 import static org.junit.Assert.assertEquals;
@@ -151,12 +152,14 @@ public class IgniteCacheInvalidatorClusterTest {
         }
         Cache grants = managerB.getCache(AuthorizationInvalidation.GRANTS);
         grants.put("/site/other", true);
+        InvalidatingCaffeineCache groups = (InvalidatingCaffeineCache) managerB.getCache(AuthorizationInvalidation.GROUPS);
+        long before = groups.getRemoteInvalidations();
         managerA.broadcastAuthorizationChange(realm);
         // No polling here. A successful return includes acknowledgement from node B.
         for (String name : AuthorizationInvalidation.NAMES) {
             assertNull(name, managerB.getCache(name).get(realm));
         }
-        Cache groups = managerB.getCache(AuthorizationInvalidation.GROUPS);
+        assertEquals(before + 1, groups.getRemoteInvalidations());
         assertNull(groups.get("removed"));
         assertNull(groups.get("denied"));
         assertNotNull(groups.get("other"));
@@ -187,6 +190,22 @@ public class IgniteCacheInvalidatorClusterTest {
         peer.put("super@user", true);
         local.evict("super@user");
         assertNull(peer.get("super@user"));
+    }
+
+    @Test
+    public void failedLocalResetReportsCompletedIgnitePhase() {
+        CacheAdminServiceImpl admin = new CacheAdminServiceImpl();
+        admin.setSakaiIgnite(igniteA);
+        String name = "reset." + UUID.randomUUID();
+        igniteA.getOrCreateCache(name).put("key", "value");
+        invalidatorB.destroy();
+        try {
+            assertThrows(CacheAdminService.LocalResetException.class, admin::clearAllCaches);
+            assertNull(igniteA.cache(name).get("key"));
+        } finally {
+            invalidatorB.init();
+            igniteA.destroyCache(name);
+        }
     }
 
     @Test
