@@ -78,6 +78,46 @@ class SiteInfoTest extends SakaiUiTestBase {
         assertThat(page.locator("sakai-course-dashboard")).isVisible();
     }
 
+    @Test
+    void singleManualRosterAppearsOnCourseDetailsAndConfirmation() {
+        sakai.login("instructor1", "/portal/site/~instructor1");
+        sakai.toolClick("Worksite Setup");
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Create New Site").setExact(true)).click();
+        page.locator("#course").check();
+        Locator terms = page.locator("#selectTerm option");
+        assertThat(terms.nth(1)).isAttached();
+        page.locator("#selectTerm").selectOption(terms.nth(1).getAttribute("value"));
+        sakai.submitForm(() -> page.locator("#submitBuildOwn").click());
+
+        Locator findCourse = page.getByRole(AriaRole.LINK,
+            new Page.GetByRoleOptions().setName("Add course(s) and/or section(s) not listed above...").setExact(true));
+        sakai.submitForm(findCourse::click);
+        Locator enterRoster = page.getByRole(AriaRole.LINK,
+            new Page.GetByRoleOptions().setName("Still cannot find your course/section?").setExact(true));
+        sakai.submitForm(enterRoster::click);
+        Locator rosterFields = page.locator("form[name='requestCourseForm'] .course-section input[type='text']");
+        assertThat(rosterFields).hasCount(3);
+        rosterFields.nth(0).fill("E2EROST");
+        rosterFields.nth(1).fill("921");
+        rosterFields.nth(2).fill("01");
+        Locator authorizer = page.locator("#uniqname");
+        if (authorizer.isVisible()) {
+            authorizer.fill("admin");
+        }
+        sakai.submitForm(() -> page.locator("#addButton").click());
+
+        Locator details = page.locator("#classInformationForm");
+        assertThat(details).isVisible();
+        assertThat(details).containsText(Pattern.compile("E2EROST\\s+921\\s+01\\s+\\(Requested\\)"));
+        Locator next = page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Continue").setExact(true));
+        sakai.submitForm(next::click);
+        sakai.submitForm(next::click);
+        sakai.submitForm(next::click);
+        assertThat(page.getByRole(AriaRole.HEADING,
+            new Page.GetByRoleOptions().setName("Confirm Your Course Site Setup"))).isVisible();
+        assertThat(page.locator("ul.indnt2.attachList")).containsText(Pattern.compile("E2EROST\\s+921\\s+01\\s+\\(Requested\\)"));
+    }
+
     private void startManualProject() {
         page.waitForLoadState();
         page.locator("#project").check();
