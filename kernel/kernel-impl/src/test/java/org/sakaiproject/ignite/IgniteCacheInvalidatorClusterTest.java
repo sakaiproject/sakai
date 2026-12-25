@@ -1,0 +1,241 @@
+/**
+ * Copyright (c) 2026 The Apereo Foundation
+ *
+ * Licensed under the Educational Community License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *             http://opensource.org/licenses/ecl2
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.sakaiproject.ignite;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.apache.ignite.Ignite;
+import org.apache.ignite.Ignition;
+import org.apache.ignite.configuration.IgniteConfiguration;
+import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
+import org.apache.ignite.spi.discovery.tcp.TcpDiscoverySpi;
+import org.apache.ignite.spi.discovery.tcp.ipfinder.vm.TcpDiscoveryVmIpFinder;
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.sakaiproject.component.api.ServerConfigurationService;
+import org.springframework.cache.Cache;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * Two-node embedded Ignite cluster test verifying that {@link IgniteCacheInvalidator}
+ * propagates key evictions, puts, and clears between peer nodes' local Caffeine L1 caches.
+ */
+public class IgniteCacheInvalidatorClusterTest {
+
+    private static Ignite igniteA;
+    private static Ignite igniteB;
+    private static IgniteCacheInvalidator invalidatorA;
+    private static IgniteCacheInvalidator invalidatorB;
+    private static SakaiCacheManager managerA;
+    private static SakaiCacheManager managerB;
+    private static Map<String, String> configOverrides;
+    private static Path workDirA;
+    private static Path workDirB;
+
+    @BeforeClass
+    public static void startTwoNodeCluster() throws Exception {
+        System.setProperty("IGNITE_NO_ASCII", "true");
+        System.setProperty("IGNITE_QUIET", "true");
+        System.setProperty("IGNITE_PERFORMANCE_SUGGESTIONS_DISABLED", "true");
+
+        TcpDiscoveryVmIpFinder sharedIpFinder = new TcpDiscoveryVmIpFinder(true);
+        sharedIpFinder.setAddresses(Collections.singletonList("127.0.0.1:47500..47509"));
+
+        workDirA = Files.createTempDirectory("ignite-l1-nodeA");
+        workDirB = Files.createTempDirectory("ignite-l1-nodeB");
+
+        igniteA = Ignition.start(nodeConfig("l1-cluster-a-" + UUID.randomUUID(), sharedIpFinder, workDirA));
+        igniteB = Ignition.start(nodeConfig("l1-cluster-b-" + UUID.randomUUID(), sharedIpFinder, workDirB));
+
+        assertEquals("Expected two-node Ignite cluster", 2, igniteA.cluster().nodes().size());
+
+        configOverrides = new HashMap<>();
+        ServerConfigurationService config = mockConfig(configOverrides);
+
+        invalidatorA = new IgniteCacheInvalidator();
+        invalidatorA.setSakaiIgnite(igniteA);
+        invalidatorA.init();
+
+        invalidatorB = new IgniteCacheInvalidator();
+        invalidatorB.setSakaiIgnite(igniteB);
+        invalidatorB.init();
+
+        managerA = new SakaiCacheManager();
+        managerA.setCacheInvalidator(invalidatorA);
+        managerA.setServerConfigurationService(config);
+
+        managerB = new SakaiCacheManager();
+        managerB.setCacheInvalidator(invalidatorB);
+        managerB.setServerConfigurationService(config);
+    }
+
+    @AfterClass
+    public static void stopTwoNodeCluster() {
+        if (invalidatorA != null) {
+            invalidatorA.destroy();
+        }
+        if (invalidatorB != null) {
+            invalidatorB.destroy();
+        }
+        if (igniteB != null) {
+            igniteB.close();
+        }
+        if (igniteA != null) {
+            igniteA.close();
+        }
+    }
+
+    @Test
+    public void evictOnNodeAInvalidatesKeyOnNodeB() throws Exception {
+        String cacheName = "cluster.evict." + UUID.randomUUID();
+        Cache cacheA = managerA.getCache(cacheName);
+        Cache cacheB = managerB.getCache(cacheName);
+
+        cacheA.put("k1", "v1");
+        cacheB.put("k1", "v1");
+        cacheB.put("k2", "v2");
+
+        cacheA.evict("k1");
+
+        awaitNull(cacheB, "k1");
+        assertEquals("v2", cacheB.get("k2", String.class));
+        assertTrue(((InvalidatingCaffeineCache) cacheB).getRemoteInvalidations() >= 1L);
+    }
+
+    @Test
+    public void putOnNodeAInvalidatesStaleEntryOnNodeB() throws Exception {
+        String cacheName = "cluster.put." + UUID.randomUUID();
+        Cache cacheA = managerA.getCache(cacheName);
+        Cache cacheB = managerB.getCache(cacheName);
+
+        cacheB.put("k1", "stale");
+        assertEquals("stale", cacheB.get("k1", String.class));
+
+        cacheA.put("k1", "fresh");
+        assertEquals("fresh", cacheA.get("k1", String.class));
+        awaitNull(cacheB, "k1");
+    }
+
+    @Test
+    public void putDoesNotInvalidatePeerWhenInvalidateOnPutDisabled() throws Exception {
+        String cacheName = "cluster.noPutInvalidate." + UUID.randomUUID();
+        configOverrides.put("cache." + cacheName + ".invalidateOnPut", "false");
+
+        Cache cacheA = managerA.getCache(cacheName);
+        Cache cacheB = managerB.getCache(cacheName);
+
+        cacheB.put("k1", "v1");
+        cacheA.put("k1", "v2");
+
+        // Give messaging a brief window; Node B should NOT be invalidated by put()
+        Thread.sleep(150L);
+        assertEquals("v1", cacheB.get("k1", String.class));
+
+        // Explicit evict() must still invalidate Node B
+        cacheA.evict("k1");
+        awaitNull(cacheB, "k1");
+    }
+
+    @Test
+    public void clearOnNodeAClearsNodeB() throws Exception {
+        String cacheName = "cluster.clear." + UUID.randomUUID();
+        Cache cacheA = managerA.getCache(cacheName);
+        Cache cacheB = managerB.getCache(cacheName);
+
+        cacheB.put("k1", "v1");
+        cacheB.put("k2", "v2");
+        assertNotNull(cacheB.get("k1"));
+        assertNotNull(cacheB.get("k2"));
+
+        cacheA.clear();
+
+        awaitNull(cacheB, "k1");
+        awaitNull(cacheB, "k2");
+    }
+
+    @Test
+    public void nonSerializableKeyFallsBackToClearAllOnPeer() throws Exception {
+        String cacheName = "cluster.nonSerializable." + UUID.randomUUID();
+        Cache cacheA = managerA.getCache(cacheName);
+        Cache cacheB = managerB.getCache(cacheName);
+
+        cacheB.put("k1", "v1");
+        cacheA.evict(new Object());
+
+        awaitNull(cacheB, "k1");
+    }
+
+    private static void awaitNull(Cache cache, Object key) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 5_000L;
+        while (System.currentTimeMillis() < deadline) {
+            if (cache.get(key) == null) {
+                return;
+            }
+            Thread.sleep(20L);
+        }
+        assertNull("Expected key " + key + " to be invalidated on peer node", cache.get(key));
+    }
+
+    private static IgniteConfiguration nodeConfig(
+            String name, TcpDiscoveryVmIpFinder ipFinder, Path workDir) {
+        IgniteConfiguration cfg = new IgniteConfiguration();
+        cfg.setIgniteInstanceName(name);
+        cfg.setLocalHost("127.0.0.1");
+        cfg.setWorkDirectory(workDir.toAbsolutePath().toString());
+        cfg.setMetricsLogFrequency(0L);
+
+        TcpDiscoverySpi discoverySpi = new TcpDiscoverySpi();
+        discoverySpi.setLocalAddress("127.0.0.1");
+        discoverySpi.setIpFinder(ipFinder);
+        cfg.setDiscoverySpi(discoverySpi);
+
+        TcpCommunicationSpi commSpi = new TcpCommunicationSpi();
+        commSpi.setLocalAddress("127.0.0.1");
+        cfg.setCommunicationSpi(commSpi);
+        return cfg;
+    }
+
+    private static ServerConfigurationService mockConfig(Map<String, String> overrides) {
+        ServerConfigurationService config = mock(ServerConfigurationService.class);
+        when(config.getBoolean(anyString(), anyBoolean())).thenAnswer(inv -> {
+            String key = inv.getArgument(0);
+            boolean def = inv.getArgument(1);
+            String val = overrides.get(key);
+            return val != null ? Boolean.parseBoolean(val) : def;
+        });
+        when(config.getString(anyString())).thenAnswer(inv -> overrides.get(inv.getArgument(0)));
+        when(config.getString(anyString(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(0);
+            String def = inv.getArgument(1);
+            return overrides.getOrDefault(key, def);
+        });
+        return config;
+    }
+}

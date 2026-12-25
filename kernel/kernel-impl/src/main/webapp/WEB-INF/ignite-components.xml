@@ -7,7 +7,7 @@
 
     <cache:annotation-driven cache-manager="org.sakaiproject.ignite.SakaiCacheManager"/>
 
-    <bean id="org.sakaiproject.ignite.SakaiCacheManager"
+    <bean id="org.sakaiproject.ignite.IgniteSpringCacheManager"
           class="org.sakaiproject.ignite.IgniteSpringCacheManager"
           init-method="init">
         <property name="dynamicCacheConfiguration">
@@ -27,6 +27,30 @@
         <property name="igniteConfiguration" ref="org.sakaiproject.ignite.SakaiIgniteConfiguration"/>
     </bean>
 
+    <bean id="org.sakaiproject.ignite.IgniteCacheInvalidator"
+          class="org.sakaiproject.ignite.IgniteCacheInvalidator"
+          init-method="init"
+          destroy-method="destroy">
+        <property name="sakaiIgnite" ref="org.sakaiproject.ignite.SakaiIgnite"/>
+    </bean>
+
+    <bean id="org.sakaiproject.ignite.SakaiCacheManager"
+          class="org.sakaiproject.ignite.SakaiCacheManager">
+        <property name="igniteCacheManager" ref="org.sakaiproject.ignite.IgniteSpringCacheManager"/>
+        <property name="cacheInvalidator" ref="org.sakaiproject.ignite.IgniteCacheInvalidator"/>
+        <property name="serverConfigurationService" ref="org.sakaiproject.component.api.ServerConfigurationService"/>
+        <property name="distributedCacheNames">
+            <set>
+                <value>org.sakaiproject.user.api.AuthenticationManager</value>
+                <value>org.sakaiproject.lti.impl.SakaiAccessTokenServiceImpl_cache</value>
+                <value>org.sakaiproject.lti13.ClientAssertionReplay_cache</value>
+                <value>org.sakaiproject.lti.util.SakaiKeySetUtil_cache</value>
+                <value>org.sakaiproject.event.api.ActivityService</value>
+                <value>org.sakaiproject.event.api.UsageSessionService.recentUserRefresh</value>
+            </set>
+        </property>
+    </bean>
+
     <bean id="org.sakaiproject.ignite.SakaiIgnite"
           class="org.sakaiproject.ignite.EagerIgniteSpringBean"
           destroy-method="destroy">
@@ -36,6 +60,7 @@
     <bean id="org.sakaiproject.ignite.api.CacheAdminService"
           class="org.sakaiproject.ignite.CacheAdminServiceImpl">
         <property name="sakaiIgnite" ref="org.sakaiproject.ignite.SakaiIgnite"/>
+        <property name="sakaiCacheManager" ref="org.sakaiproject.ignite.SakaiCacheManager"/>
     </bean>
 
     <!--
