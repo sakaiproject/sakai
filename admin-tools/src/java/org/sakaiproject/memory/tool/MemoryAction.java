@@ -21,7 +21,6 @@
 
 package org.sakaiproject.memory.tool;
 
-import lombok.extern.slf4j.Slf4j;
 import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.cheftool.Context;
 import org.sakaiproject.cheftool.JetspeedRunData;
@@ -39,7 +38,6 @@ import org.sakaiproject.util.ResourceLoader;
  * MemoryAction is the Sakai memory tool.
  * </p>
  */
-@Slf4j
 @SuppressWarnings("serial")
 public class MemoryAction extends VelocityPortletPaneledAction
 {
@@ -96,11 +94,6 @@ public class MemoryAction extends VelocityPortletPaneledAction
 		try
 		{
 			cacheAdminService.clearAllCaches();
-		}
-		catch (CacheAdminService.LocalResetException e)
-		{
-			log.warn("Unable to confirm local cache resets", e);
-			state.setAttribute("message", rb.getString("memory.reset.partial"));
 		}
 		catch (SecurityException e)
 		{

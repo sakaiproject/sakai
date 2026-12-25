@@ -105,8 +105,8 @@ client reconnects.
 
 Administrator resets use synchronous Ignite compute jobs. Each node lists or
 clears its own caches, including caches that the requesting node has never used.
-If a local job fails after the Ignite reset, Memory reports the partial reset
-and EntityBroker returns HTTP 503. The cache list can still return Ignite names
+If a local job fails after the Ignite reset, EntityBroker returns HTTP 503.
+The cache list can still return Ignite names
 with the header `X-Sakai-Cache-Inventory: ignite-only`. For a name shared by
 both providers, metrics describe Ignite and a named reset clears both.
 
