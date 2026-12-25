@@ -223,7 +223,8 @@ public class ConversationsServiceImpl implements ConversationsService, EntityTra
         Permissions.stream().forEach(p -> functionManager.registerFunction(p.label, true));
         this.sortedStatsCache = cacheManager.getCache(STATS_CACHE_NAME);
         this.postsCache = cacheManager.getCache(POSTS_CACHE_NAME);
-        eventTrackingService.addObserver(this);
+        // Local-only is sufficient: SakaiCacheManager broadcasts evictions across the cluster.
+        eventTrackingService.addLocalObserver(this);
 
 
         userMessagingService.importTemplateFromResourceXmlFile("emailtemplates/new_question.xml", TOOL_ID + ".newquestion");

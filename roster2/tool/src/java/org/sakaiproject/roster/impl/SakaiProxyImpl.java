@@ -187,7 +187,8 @@ public class SakaiProxyImpl implements SakaiProxy, Observer {
             }
         }
 
-        eventTrackingService.addObserver(this);
+        // Local-only is sufficient: SakaiCacheManager broadcasts evictions across the cluster.
+        eventTrackingService.addLocalObserver(this);
         userPropsRegex = Pattern.compile(serverConfigurationService.getString("roster.filter.user.properties.regex", "^udp\\.dn$|additionalInfo|specialNeeds|studentNumber"));
     }
 
