@@ -52,8 +52,8 @@ Much of the newer services use Hibernate for persistence and has replaced the ne
 
 ## Spring cache invalidation
 
-The six authorization caches always use local Caffeine so that event replay
-can invalidate them. Other Spring caches default to Ignite unless listed in
+The six authorization caches always use local Caffeine.
+Other Spring caches default to Ignite unless listed in
 `localCacheNames` in `ignite-components.xml`. For those other caches, set
 `cache.<cacheName>.mode` to `local` or `distributed` on every node to override the default.
 Hibernate second-level caching is unchanged.
@@ -76,10 +76,9 @@ Use immutable values or copy snapshots before editing them.
 ### Authorization changes
 
 `AuthorizationCache` defines the eviction rules for the six caches.
-`DbAuthzGroupService` applies realm changes locally before other observers
-read membership. The origin schedules a one-way Ignite message on a local worker.
-The caller waits for neither the network send nor a reply. Peers apply the
-same eviction rules without rebroadcasting.
+After a realm write, Sakai invalidates local entries before posting the event
+so observers read current membership. It schedules one asynchronous Ignite
+message per change. Peers apply the same rules without rebroadcasting.
 
 * A realm change evicts that realm's grants and locks, and group queries that
   include it. This covers cached misses and users who have just left the realm.
@@ -88,16 +87,9 @@ same eviction rules without rebroadcasting.
   `/site/!admin` clears superuser decisions for a single realm event.
 * Provider refreshes spanning multiple realms clear all six caches.
 
-A peer can still serve a revoked grant until it receives the message or
-replays the event. If both are missed, the old entry can survive until
-expiry or another eviction. Send failures are logged on the origin.
-
-Database replay is best effort. By default the origin flushes queued events
-and peers poll every five seconds. A peer evicts locally without rebroadcasting.
-A failed batch write discards the batch, and a reader advances its cursor
-before observer delivery. Waiting another poll interval cannot guarantee recovery.
-Nodes discard cached authorization data on cluster membership changes and
-client reconnects.
+A peer that misses the message can retain a revoked grant until eviction
+or expiry. Client reconnects clear all local caches. Other nodes joining or
+leaving the cluster do not flush warm caches.
 
 ### Administration and deployment
 

@@ -19,7 +19,7 @@ import java.io.Serializable;
 import java.util.Map;
 import java.util.Objects;
 
-/** A one-way eviction applied locally by each recipient, including during event replay. */
+/** A one-way eviction applied locally by the sender and each recipient. */
 final class CacheInvalidationMessage implements Serializable {
     private static final long serialVersionUID = 1L;
 

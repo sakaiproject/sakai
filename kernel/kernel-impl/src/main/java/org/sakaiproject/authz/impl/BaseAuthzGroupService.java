@@ -56,6 +56,7 @@ import org.sakaiproject.entity.api.Entity;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.Reference;
 import org.sakaiproject.event.api.EventTrackingService;
+import org.sakaiproject.ignite.AuthorizationCache;
 import org.sakaiproject.javax.PagingPosition;
 import org.sakaiproject.messaging.api.MicrosoftMessagingService;
 import org.sakaiproject.scheduling.api.SchedulingService;
@@ -586,6 +587,13 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		completeSave(azGroup);
 	}
 
+	protected void postRealmChange(String event, AuthzGroup realm)
+	{
+		// Observers can read membership as soon as the event is posted.
+		AuthorizationCache.invalidateRealm(cacheManager, realm.getId());
+		eventTrackingService.post(eventTrackingService.newEvent(event, realm.getReference(), true));
+	}
+
 	/**
 	 * Complete the saving of the group, once id and security checks have been cleared.
 	 * 
@@ -610,7 +618,7 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		// track it
 		String event = ((BaseAuthzGroup) azGroup).getEvent();
 		if (event == null) event = SECURE_UPDATE_AUTHZ_GROUP;
-		eventTrackingService.post(eventTrackingService.newEvent(event, azGroup.getReference(), true));
+		postRealmChange(event, azGroup);
 
 		// close the azGroup object
 		((BaseAuthzGroup) azGroup).closeEdit();
@@ -651,11 +659,7 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		// add user to the azGroup
 		m_storage.addNewUser(azGroup, userId, roleId, maxSize);
 
-		// track it
-		// KNL-523 set the event
-		//String event = ((BaseAuthzGroup) azGroup).getEvent();
-		//if (event == null) event = SECURE_JOIN_AUTHZ_GROUP;
-		eventTrackingService.post(eventTrackingService.newEvent(SECURE_JOIN_AUTHZ_GROUP, azGroup.getReference(), true));
+		postRealmChange(SECURE_JOIN_AUTHZ_GROUP, azGroup);
 
 		// close the azGroup object
 		((BaseAuthzGroup) azGroup).closeEdit();
@@ -696,11 +700,7 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		// remove user from the azGroup
 		m_storage.removeUser(azGroup, userId);
 
-		// track it
-		// KNL-523 set the event
-		//String event = ((BaseAuthzGroup) azGroup).getEvent();
-		//if (event == null) event = SECURE_UNJOIN_AUTHZ_GROUP;
-		eventTrackingService.post(eventTrackingService.newEvent(SECURE_UNJOIN_AUTHZ_GROUP, azGroup.getReference(), true));
+		postRealmChange(SECURE_UNJOIN_AUTHZ_GROUP, azGroup);
 
 		// close the azGroup object
 		((BaseAuthzGroup) azGroup).closeEdit();
@@ -849,7 +849,7 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		}
 		m_storage.remove(azGroup);
 		// track it
-		eventTrackingService.post(eventTrackingService.newEvent(SECURE_REMOVE_AUTHZ_GROUP, azGroup.getReference(), true));
+		postRealmChange(SECURE_REMOVE_AUTHZ_GROUP, azGroup);
 
 		// close the azGroup object
 		((BaseAuthzGroup) azGroup).closeEdit();

@@ -37,7 +37,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Observer;
 import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.TimeUnit;
@@ -56,7 +55,6 @@ import org.sakaiproject.db.api.SqlReader;
 import org.sakaiproject.entity.api.Entity;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.Reference;
-import org.sakaiproject.event.api.Event;
 import org.sakaiproject.event.api.NotificationService;
 import org.sakaiproject.javax.PagingPosition;
 import org.sakaiproject.site.api.SiteService;
@@ -236,12 +234,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 
 		try
 		{
-			// Priority observers also see database replay. Only the origin contacts peers.
-			localRealmChange = realmObserver(AuthorizationCache.Target.LOCAL);
-			broadcastRealmChange = realmObserver(AuthorizationCache.Target.PEERS);
-			eventTrackingService.addPriorityObserver(localRealmChange);
-			eventTrackingService.addLocalObserver(broadcastRealmChange);
-
 			// if we are auto-creating our schema, check and create
 			if (m_autoDdl)
 			{
@@ -303,10 +295,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 	*/
 	public void destroy()
 	{
-		// done with event watching
-		eventTrackingService.deleteObserver(localRealmChange);
-		eventTrackingService.deleteObserver(broadcastRealmChange);
-
 		log.info(this +".destroy()");
 	}
 
@@ -601,31 +589,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 		return null;
 	}
 	
-	private static final String PROVIDER_GRANTS_CHANGED = "authz.provider.grants.changed";
-
-	private Observer localRealmChange;
-	private Observer broadcastRealmChange;
-
-	private Observer realmObserver(AuthorizationCache.Target invalidator) {
-		return (source, arg) -> {
-			if (!(arg instanceof Event event) || event.getEvent() == null) {
-				return;
-			}
-			switch (event.getEvent()) {
-				case SECURE_UPDATE_AUTHZ_GROUP, SECURE_UPDATE_OWN_AUTHZ_GROUP, SECURE_REMOVE_AUTHZ_GROUP,
-						SECURE_JOIN_AUTHZ_GROUP, SECURE_UNJOIN_AUTHZ_GROUP, SECURE_ADD_AUTHZ_GROUP -> {
-					String realm = event.getResource() == null ? null : extractEntityId(event.getResource());
-					if (realm == null) {
-						log.warn("Unable to identify changed realm for {}", event.getResource());
-						return;
-					}
-					invalidator.invalidateRealm(cacheManager, realm);
-				}
-				case PROVIDER_GRANTS_CHANGED -> invalidator.invalidateAll(cacheManager);
-			}
-		};
-	}
-
 	/**
 	 * based on value from RealmRoleGroupCache
 	 * transform a Map<String, MemberWithRoleId> object into a Map<String, Member> object
@@ -2608,7 +2571,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 			finally
 			{
 				// Earlier writes may have committed even if a later write failed.
-				eventTrackingService.post(eventTrackingService.newEvent(PROVIDER_GRANTS_CHANGED, REFERENCE_ROOT, true));
+				AuthorizationCache.invalidateAll(cacheManager);
 			}
 		}
 
@@ -2921,7 +2884,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 					log.debug("Realm {} refresh attempted {} deletes, {} inserts, and {} updates; previously provided {}, previously non-provider {}",
 							realmId, toDelete.size(), grantsToWrite.size() - updateAttempts, updateAttempts, existing.size(), nonProvider.size());
 				}
-				eventTrackingService.post(eventTrackingService.newEvent(SECURE_UPDATE_AUTHZ_GROUP, realm.getReference(), true));
+				postRealmChange(SECURE_UPDATE_AUTHZ_GROUP, realm);
 			}
 		}
 

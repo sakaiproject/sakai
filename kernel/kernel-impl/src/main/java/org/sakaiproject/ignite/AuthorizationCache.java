@@ -39,30 +39,21 @@ public enum AuthorizationCache {
         return manager.getCache(name);
     }
 
-    /** Priority observers invalidate locally. Only the originating node notifies peers. */
-    public enum Target {
-        LOCAL, PEERS;
+    public static void invalidateRealm(CacheManager manager, String realm) {
+        invalidate(manager, CacheInvalidationMessage.forRealm(realm));
+    }
 
-        public void invalidateRealm(CacheManager manager, String realm) {
-            invalidate(manager, CacheInvalidationMessage.forRealm(realm));
-        }
+    public static void invalidateAll(CacheManager manager) {
+        invalidate(manager, CacheInvalidationMessage.forAllRealms());
+    }
 
-        public void invalidateAll(CacheManager manager) {
-            invalidate(manager, CacheInvalidationMessage.forAllRealms());
-        }
-
-        private void invalidate(CacheManager manager, CacheInvalidationMessage change) {
-            if (manager instanceof SakaiCacheManager sakai) {
-                if (this == LOCAL) {
-                    change.applyTo(sakai.getLocalCaches());
-                } else {
-                    sakai.broadcastAuthorizationChange(change);
-                }
-            } else if (this == LOCAL) {
-                // Plain Spring caches have no separate local eviction API.
-                for (AuthorizationCache cache : AuthorizationCache.values()) {
-                    cache.get(manager).clear();
-                }
+    private static void invalidate(CacheManager manager, CacheInvalidationMessage change) {
+        if (manager instanceof SakaiCacheManager sakai) {
+            sakai.invalidateAuthorization(change);
+        } else {
+            // Plain Spring caches do not support realm-specific eviction.
+            for (AuthorizationCache cache : values()) {
+                cache.get(manager).clear();
             }
         }
     }

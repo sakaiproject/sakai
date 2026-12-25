@@ -95,12 +95,13 @@ public class SakaiCacheManager implements CacheManager {
         return cacheInvalidator.getLocalCaches();
     }
 
-    void broadcastAuthorizationChange(CacheInvalidationMessage change) {
+    void invalidateAuthorization(CacheInvalidationMessage change) {
+        change.applyTo(getLocalCaches());
         cacheInvalidator.sendToRemotes(change);
     }
 
     boolean isDistributed(String cacheName) {
-        // Authorization events and database replay invalidate local entries.
+        // Realm changes invalidate local entries on each node.
         if (AUTHORIZATION_CACHES.contains(cacheName)) {
             return false;
         }

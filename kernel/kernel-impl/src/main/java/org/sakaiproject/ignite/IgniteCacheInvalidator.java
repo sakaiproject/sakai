@@ -42,11 +42,6 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class IgniteCacheInvalidator {
 
-    private static final int[] TOPOLOGY_EVENTS = {
-        EventType.EVT_CLIENT_NODE_RECONNECTED, EventType.EVT_NODE_JOINED,
-        EventType.EVT_NODE_LEFT, EventType.EVT_NODE_FAILED
-    };
-
     static final String TOPIC = "org.sakaiproject.ignite.cache.invalidation";
 
     @Setter
@@ -81,14 +76,10 @@ public class IgniteCacheInvalidator {
         sakaiIgnite.message().localListen(TOPIC, messageListener);
 
         reconnectListener = (Event event) -> {
-            if (event.type() == EventType.EVT_CLIENT_NODE_RECONNECTED) {
-                registeredCaches.values().forEach(InvalidatingCaffeineCache::evictAllLocal);
-            } else {
-                AuthorizationCache.clearAll(registeredCaches);
-            }
+            registeredCaches.values().forEach(InvalidatingCaffeineCache::evictAllLocal);
             return true;
         };
-        sakaiIgnite.events().localListen(reconnectListener, TOPOLOGY_EVENTS);
+        sakaiIgnite.events().localListen(reconnectListener, EventType.EVT_CLIENT_NODE_RECONNECTED);
     }
 
     public void destroy() {
@@ -101,7 +92,7 @@ public class IgniteCacheInvalidator {
                 sakaiIgnite.message().stopLocalListen(TOPIC, messageListener);
             }
             if (reconnectListener != null) {
-                sakaiIgnite.events().stopLocalListen(reconnectListener, TOPOLOGY_EVENTS);
+                sakaiIgnite.events().stopLocalListen(reconnectListener, EventType.EVT_CLIENT_NODE_RECONNECTED);
             }
         } catch (IllegalStateException | IgniteException e) {
             log.debug("Ignite already stopped while unregistering cache invalidation listeners: {}", e.getMessage());
