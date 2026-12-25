@@ -351,7 +351,6 @@ public abstract class BaseSiteService implements SiteService, Observer
 				Site edit = m_storage.get(site.getId());
 				edit.regenerateIds();
 				m_storage.save(edit);
-				invalidateCachedSite(edit.getId());
 
 				log.info("regenerateAllSiteIds: site: " + site.getId());
 			}
@@ -1516,8 +1515,6 @@ public abstract class BaseSiteService implements SiteService, Observer
 			advisor.removed(site);
 		}
 
-		clearUserCacheForSite(site);
-		
 		// complete the edit
 		m_storage.remove(site);
 
@@ -1526,6 +1523,9 @@ public abstract class BaseSiteService implements SiteService, Observer
 		{
 			m_siteCache.remove(site.getReference());
 		}
+
+		// Evict member lists after removal, while the site realm still exists.
+		clearUserCacheForSite(site);
 
 		// track it
 		eventTrackingService.post(eventTrackingService.newEvent(SECURE_REMOVE_SITE, site.getReference(), true));

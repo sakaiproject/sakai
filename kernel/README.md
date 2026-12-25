@@ -63,6 +63,7 @@ Use immutable values or copy snapshots before editing them.
 
 * On a miss, populate with `put`, `putIfAbsent` or `get(key, loader)`. These
   operations stay local so that two readers can warm both nodes.
+  A `put` alone never notifies peers.
 * When the data changes, explicitly `evict` each affected key, even when the
   writing node has no entry. Include old identifiers, removed members, cached
   misses and derived lists. Use `clear` when every key is affected. Evictions

@@ -95,6 +95,25 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 	}
 
 	@Test
+	public void hardDeleteEvictsCachedSitesForMembers() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = "deleted-site-member";
+		users.commitEdit(users.addUser(member, member));
+		Site site = sites.addSite("deleted-site", "test");
+		site.setTitle("Deleted site");
+		site.setPublished(true);
+		site.addMember(member, "access", true, false);
+		sites.save(site);
+		Assert.assertEquals(1, sites.getUserSites(false, member).size());
+
+		sites.removeSite(sites.getSite(site.getId()), true);
+
+		Assert.assertTrue(sites.getUserSites(false, member).isEmpty());
+	}
+
+	@Test
 	public void removingMemberEvictsTheirCachedSites() throws Exception {
 		workAsAdmin();
 		SiteService sites = getService(SiteService.class);

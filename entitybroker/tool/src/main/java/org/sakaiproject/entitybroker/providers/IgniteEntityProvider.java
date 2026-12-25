@@ -143,25 +143,38 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
     public ActionReturn clearCache(EntityView view) {
         requiresAdmin();
         String cacheName = view.getEntityReference().getId();
-        if (ignite.cacheNames().contains(cacheName)) {
+        boolean shared = ignite.cacheNames().contains(cacheName);
+        long cacheSize = 0;
+        if (shared) {
             IgniteCache cache = ignite.cache(cacheName);
-            long cacheSize = cache.sizeLong(CachePeekMode.ALL);
+            cacheSize = cache.sizeLong(CachePeekMode.ALL);
             cache.clear();
             log.info("Cleared cache [{}:{}] by user {}", cacheName, cacheSize, developerHelperService.getCurrentUserId());
-            // A local cache can share this name. Report a partial reset if a peer is unavailable.
-            try {
-                cacheAdminService.clearLocalCache(cacheName);
-            } catch (IgniteException | IllegalStateException e) {
-                log.warn("Cleared Ignite cache [{}] but could not confirm local resets", cacheName, e);
-                return new ActionReturn((Object) ("Cleared Ignite cache [" + cacheName + "]. Local cache reset could not be confirmed."));
-            }
+        }
+
+        // A local cache can share the same name as an Ignite cache.
+        boolean local;
+        try {
+            local = cacheAdminService.clearLocalCache(cacheName);
+        } catch (IgniteException | IllegalStateException e) {
+            log.warn("Could not confirm local reset for cache [{}]", cacheName, e);
+            String message = shared ? "Cleared Ignite cache [" + cacheName + "]. " : "";
+            return resetUnavailable(message + "Local cache reset could not be confirmed for [" + cacheName + "].");
+        }
+        if (shared) {
             return new ActionReturn((Object) ("Cleared cache [" + cacheName + ":" + cacheSize + "] at " + LocalDateTime.now()));
-        } else if (cacheAdminService.clearLocalCache(cacheName)) {
-            log.info("Cleared local cache [{}] across nodes by user {}", cacheName, developerHelperService.getCurrentUserId());
-            return new ActionReturn((Object) ("Cleared cache [" + cacheName + "] at " + LocalDateTime.now()));
-        } else {
+        }
+        if (!local) {
             return new ActionReturn((Object) ("The cache [" + cacheName + "] does not exist please supply a valid cache name"));
         }
+        log.info("Cleared local cache [{}] across nodes by user {}", cacheName, developerHelperService.getCurrentUserId());
+        return new ActionReturn((Object) ("Cleared cache [" + cacheName + "] at " + LocalDateTime.now()));
+    }
+
+    private ActionReturn resetUnavailable(String message) {
+        ActionReturn result = new ActionReturn("UTF-8", "text/plain", message);
+        result.setResponseCode(503);
+        return result;
     }
 
     @EntityCustomAction(viewKey=EntityView.VIEW_LIST)
@@ -171,9 +184,7 @@ public class IgniteEntityProvider extends AbstractEntityProvider implements Acti
             cacheAdminService.clearAllCaches();
         } catch (CacheAdminService.LocalResetException e) {
             log.warn("Unable to confirm local resets for user {}", developerHelperService.getCurrentUserId(), e);
-            ActionReturn result = new ActionReturn("UTF-8", "text/plain", e.getMessage());
-            result.setResponseCode(503);
-            return result;
+            return resetUnavailable(e.getMessage());
         }
         log.info("Cleared all caches by user {}", developerHelperService.getCurrentUserId());
         return new ActionReturn((Object) ("Cleared all caches at " + LocalDateTime.now()));

@@ -69,6 +69,7 @@ public class IgniteEntityProviderTest {
         CacheAdminService admin = mock(CacheAdminService.class);
         when(admin.getLocalCacheSizes()).thenThrow(new IgniteException("Registry unavailable"));
         when(admin.clearLocalCache("shared")).thenThrow(new IgniteException("Registry unavailable"));
+        when(admin.clearLocalCache("local")).thenThrow(new IgniteException("Registry unavailable"));
         provider.setCacheAdminService(admin);
 
         EntityView view = new EntityView("/ignite/shared");
@@ -78,21 +79,25 @@ public class IgniteEntityProviderTest {
         ActionReturn details = provider.cacheMetrics(view);
         assertSame(metrics, details.getEntityData().getData());
         assertEquals("Ignite", details.getHeaders().get("X-Sakai-Cache-Provider"));
-        String result = (String) provider.clearCache(view).getEntityData().getData();
-        verify(cache).clear();
-        assertTrue(result.contains("Local cache reset could not be confirmed"));
 
         doThrow(new CacheAdminService.LocalResetException(new IgniteException("Registry unavailable")))
                 .when(admin).clearAllCaches();
         providers.registerEntityProvider(provider);
         try {
-            EntityHttpServletRequest request = new EntityHttpServletRequest("GET", "/direct/ignite/clearAllCaches.json");
-            EntityHttpServletResponse response = new EntityHttpServletResponse();
-            handler.handleEntityAccess(request, response, null);
-            assertEquals(503, response.getStatus());
-            assertTrue(response.getContentAsString().contains("Ignite caches cleared"));
+            assertResetUnavailable("shared/clearCache", "Cleared Ignite cache [shared]");
+            verify(cache).clear();
+            assertResetUnavailable("local/clearCache", "Local cache reset could not be confirmed");
+            assertResetUnavailable("clearAllCaches", "Ignite caches cleared");
         } finally {
             providers.unregisterEntityProvider(provider);
         }
+    }
+
+    private void assertResetUnavailable(String action, String message) {
+        EntityHttpServletRequest request = new EntityHttpServletRequest("GET", "/direct/ignite/" + action + ".json");
+        EntityHttpServletResponse response = new EntityHttpServletResponse();
+        handler.handleEntityAccess(request, response, null);
+        assertEquals(503, response.getStatus());
+        assertTrue(response.getContentAsString().contains(message));
     }
 }
