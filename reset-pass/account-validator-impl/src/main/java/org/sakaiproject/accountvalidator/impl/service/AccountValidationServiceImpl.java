@@ -551,6 +551,12 @@ public class AccountValidationServiceImpl implements AccountValidationService {
     }
 
 	private void sendEmailTemplate(ValidationAccount account, String newUserId) {
+		// Use the configured public URL for email links.
+		String serverUrl = serverConfigurationService.getString("serverUrl", null);
+		if (StringUtils.isBlank(serverUrl)) {
+			log.error("Cannot send account validation email: serverUrl is not configured");
+			return;
+		}
 		// Now send the validation
 		String userReference = userDirectoryService.userReference(account.getUserId());
 		List<String> userIds = new ArrayList<>();
@@ -559,7 +565,6 @@ public class AccountValidationServiceImpl implements AccountValidationService {
 		replacementValues.put("validationToken", account.getValidationToken());
 		// We want a direct tool url
 		String page = getPageForAccountStatus(account.getAccountStatus());
-		String serverUrl = serverConfigurationService.getServerUrl();
 		String url = serverUrl + "/accountvalidator/" + page + "?tokenId=" + account.getValidationToken();
 
 		replacementValues.put("expireTime", getFormattedExpirationMinutes());
