@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.apache.commons.lang3.StringUtils;
 
+import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.event.api.UsageSessionService;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
@@ -55,6 +56,9 @@ public class LoginController extends AbstractSakaiApiController {
 
 	@Resource
 	private UserDirectoryService userDirectoryService;
+
+    @Resource
+    private ServerConfigurationService serverConfigurationService;
 
     @Resource
     private AuthenticationManager authenticationManager;
@@ -113,6 +117,7 @@ public class LoginController extends AbstractSakaiApiController {
 
             Cookie c = new Cookie(cookieName, s.getId() + "." + suffix);
             c.setPath("/");
+            c.setHttpOnly(serverConfigurationService.getBoolean(RequestFilter.SAKAI_COOKIE_HTTP_ONLY, true));
             c.setMaxAge(-1);
             if (System.getProperty(RequestFilter.SAKAI_COOKIE_DOMAIN) != null) {
                 c.setDomain(System.getProperty(RequestFilter.SAKAI_COOKIE_DOMAIN));
