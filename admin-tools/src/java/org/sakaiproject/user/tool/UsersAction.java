@@ -1451,10 +1451,14 @@ public class UsersAction extends PagedResourceActionII
 				User newUser;
 				if (validateWithAccountValidator)
 				{
+					AccountValidationService avService = ComponentManager.get(AccountValidationService.class);
+					if (!avService.isValidationEmailConfigured()) {
+						addAlert(state, rb.getString("useact.validationUnavailable"));
+						return false;
+					}
 					// the eid is their email address. The password is random
 					newUser = userDirectoryService.addUser(id, eid, firstName, lastName, email, passwordFactory.generatePassword(), type, properties);
 					// Invoke AccountValidator to send an email to the user containing a link to a form on which they can set their name and password
-					AccountValidationService avService = ComponentManager.get(AccountValidationService.class);
 					avService.createValidationAccount(newUser.getId(), ValidationAccount.ACCOUNT_STATUS_REQUEST_ACCOUNT);
 				}
 				else

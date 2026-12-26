@@ -208,6 +208,13 @@ public class ParticipantRealmUpdater {
         UserEdit userEdit = null;
         boolean committed = false;
         try {
+            if (serverConfigurationService.getBoolean("siteManage.validateNewUsers", true)
+                    && serverConfigurationService.getBoolean("notifyNewUserEmail", true)
+                    && !accountValidationService.isValidationEmailConfigured()) {
+                messages.add(new ParticipantMessage("java.validation.unavailable", null,
+                        ParticipantMessage.Severity.ERROR));
+                return null;
+            }
             userEdit = userDirectoryService.addUser(null, eid);
             userEdit.setEmail(eid);
             userEdit.setType("guest");

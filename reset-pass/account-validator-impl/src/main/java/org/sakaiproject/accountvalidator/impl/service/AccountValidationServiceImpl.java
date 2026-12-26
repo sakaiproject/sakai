@@ -22,6 +22,7 @@ package org.sakaiproject.accountvalidator.impl.service;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.sakaiproject.accountvalidator.api.dto.PasswordResetRequest;
 import org.sakaiproject.accountvalidator.api.exception.ValidationException;
 import org.sakaiproject.accountvalidator.api.model.ValidationAccount;
@@ -60,6 +61,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.Instant;
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -235,6 +238,9 @@ public class AccountValidationServiceImpl implements AccountValidationService {
 	@Override
 	public ValidationAccount createValidationAccount(String userRef, String newUserId) {
 		String serverUrl = getEmailServerUrl();
+		if (serverUrl == null) {
+			return null;
+		}
 		ValidationAccount account = new ValidationAccount();
 		account.setUserId(userRef);
 		account.setValidationToken(idManager.createUuid());
@@ -250,6 +256,9 @@ public class AccountValidationServiceImpl implements AccountValidationService {
 	@Override
 	public ValidationAccount createValidationAccount(String userRef, Integer accountStatus) {
 		String serverUrl = getEmailServerUrl();
+		if (serverUrl == null) {
+			return null;
+		}
 		log.debug("create validation account ref [{}], status [{}]", userRef, accountStatus);
 
 		// TODO creating a new Validation should clear old ones for the user
@@ -415,6 +424,9 @@ public class AccountValidationServiceImpl implements AccountValidationService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public PasswordReset sendPasswordReset(String userId) {
         String serverUrl = getEmailServerUrl();
+        if (serverUrl == null) {
+            return null;
+        }
         String id = EntityReference.getIdFromRef(userId);
         if (securityService.isSuperUser(id) || !reserveResetRequest(id,
                 positiveConfig("resetPass.maxEmailsPerHour", 5), positiveConfig("resetPass.emailCooldownSeconds", 60))) {
@@ -489,6 +501,9 @@ public class AccountValidationServiceImpl implements AccountValidationService {
 
     private void resendPendingValidation(ValidationAccount account) {
         String serverUrl = getEmailServerUrl();
+        if (serverUrl == null) {
+            return;
+        }
         int validationsSent = account.getValidationsSent() == null ? 1 : account.getValidationsSent();
         account.setValidationSent(clock.instant());
         account.setValidationsSent(validationsSent + 1);
@@ -554,11 +569,29 @@ public class AccountValidationServiceImpl implements AccountValidationService {
         return PasswordResetResult.SUCCESS;
     }
 
+	@Override
+	public boolean isValidationEmailConfigured() {
+		return getEmailServerUrl() != null;
+	}
+
 	private String getEmailServerUrl() {
 		// Use the configured public URL for email links.
 		String serverUrl = serverConfigurationService.getString("serverUrl", null);
 		if (StringUtils.isBlank(serverUrl)) {
-			throw new IllegalStateException("Cannot send account validation email: serverUrl is not configured");
+			log.error("Cannot send account validation email: serverUrl is not configured");
+			return null;
+		}
+		int securePort = NumberUtils.toInt(System.getProperty("sakai.force.url.secure"));
+		if (securePort > 0 && securePort <= 65535) {
+			try {
+				URI configured = new URI(serverUrl);
+				return new URI("https", configured.getUserInfo(), configured.getHost(),
+						securePort == 443 ? -1 : securePort, configured.getPath(),
+						configured.getQuery(), configured.getFragment()).toString();
+			} catch (URISyntaxException e) {
+				log.error("Cannot send account validation email: serverUrl is invalid", e);
+				return null;
+			}
 		}
 		return serverUrl;
 	}
