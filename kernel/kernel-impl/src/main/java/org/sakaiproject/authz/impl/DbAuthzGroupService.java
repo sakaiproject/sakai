@@ -2853,38 +2853,47 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartI
 					}
 				}
 
-				// Revoke departing members before adding or updating grants.
-				String deleteSql = dbAuthzGroupSql.getDeleteRealmRoleGroup4Sql();
-				for (String userId : toDelete)
+				int updateAttempts = 0;
+				try
 				{
-					m_sql.dbWrite(deleteSql, new Object[] {realmId, userId});
+					// Revoke departing members before adding or updating grants.
+					String deleteSql = dbAuthzGroupSql.getDeleteRealmRoleGroup4Sql();
+					for (String userId : toDelete)
+					{
+						m_sql.dbWrite(deleteSql, new Object[] {realmId, userId});
+					}
+
+					String insertSql = dbAuthzGroupSql.getInsertRealmRoleGroup3Sql();
+					String updateSql = dbAuthzGroupSql.getUpdateRealmRoleGroupSql();
+					Object insertRealm = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_1Sql(), realmId);
+					for (UserAndRole grant : grantsToWrite)
+					{
+						String active = grant.active ? "1" : "0";
+						String provided = grant.provided ? "1" : "0";
+						if (toUpdate.remove(grant.userId))
+						{
+							// Replace an existing grant in place so permission checks always see a grant.
+							m_sql.dbWrite(updateSql, new Object[] {grant.role, active, provided, realmId, grant.userId});
+							updateAttempts++;
+						}
+						else
+						{
+							Object insertRole = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_2Sql(), grant.role);
+							m_sql.dbWrite(insertSql, new Object[] {insertRealm, grant.userId, insertRole, active, provided});
+						}
+					}
+				}
+				finally
+				{
+					// A revocation can commit before a later grant fails.
+					AuthorizationCache.invalidateRealm(cacheManager, realm.getId());
 				}
 
-				String insertSql = dbAuthzGroupSql.getInsertRealmRoleGroup3Sql();
-				String updateSql = dbAuthzGroupSql.getUpdateRealmRoleGroupSql();
-				Object insertRealm = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_1Sql(), realmId);
-				int updateAttempts = 0;
-				for (UserAndRole grant : grantsToWrite)
-				{
-					String active = grant.active ? "1" : "0";
-					String provided = grant.provided ? "1" : "0";
-					if (toUpdate.remove(grant.userId))
-					{
-						// Replace an existing grant in place so permission checks always see a grant.
-						m_sql.dbWrite(updateSql, new Object[] {grant.role, active, provided, realmId, grant.userId});
-						updateAttempts++;
-					}
-					else
-					{
-						Object insertRole = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_2Sql(), grant.role);
-						m_sql.dbWrite(insertSql, new Object[] {insertRealm, grant.userId, insertRole, active, provided});
-					}
-				}
 				if (log.isDebugEnabled()) {
 					log.debug("Realm {} refresh attempted {} deletes, {} inserts, and {} updates; previously provided {}, previously non-provider {}",
 							realmId, toDelete.size(), grantsToWrite.size() - updateAttempts, updateAttempts, existing.size(), nonProvider.size());
 				}
-				postRealmChange(SECURE_UPDATE_AUTHZ_GROUP, realm);
+				eventTrackingService.post(eventTrackingService.newEvent(SECURE_UPDATE_AUTHZ_GROUP, realm.getReference(), true));
 			}
 		}
 
