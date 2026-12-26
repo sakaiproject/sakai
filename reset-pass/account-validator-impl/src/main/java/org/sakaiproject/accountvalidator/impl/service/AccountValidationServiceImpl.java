@@ -234,6 +234,7 @@ public class AccountValidationServiceImpl implements AccountValidationService {
 
 	@Override
 	public ValidationAccount createValidationAccount(String userRef, String newUserId) {
+		String serverUrl = getEmailServerUrl();
 		ValidationAccount account = new ValidationAccount();
 		account.setUserId(userRef);
 		account.setValidationToken(idManager.createUuid());
@@ -242,12 +243,13 @@ public class AccountValidationServiceImpl implements AccountValidationService {
 		if (StringUtils.isNotBlank(newUserId)) {
 			account.setEid(newUserId);
 		}
-		sendEmailTemplate(account, newUserId);
+		sendEmailTemplate(account, newUserId, serverUrl);
 		return saveValidationAccount(account);
 	}
 
 	@Override
 	public ValidationAccount createValidationAccount(String userRef, Integer accountStatus) {
+		String serverUrl = getEmailServerUrl();
 		log.debug("create validation account ref [{}], status [{}]", userRef, accountStatus);
 
 		// TODO creating a new Validation should clear old ones for the user
@@ -258,7 +260,7 @@ public class AccountValidationServiceImpl implements AccountValidationService {
 		v.setValidationsSent(1);
 
         v.setAccountStatus(accountStatus == null ? ValidationAccount.ACCOUNT_STATUS_NEW : accountStatus);
-		sendEmailTemplate(v, null);
+		sendEmailTemplate(v, null, serverUrl);
 
 		return saveValidationAccount(v);
 	}
@@ -412,6 +414,7 @@ public class AccountValidationServiceImpl implements AccountValidationService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public PasswordReset sendPasswordReset(String userId) {
+        String serverUrl = getEmailServerUrl();
         String id = EntityReference.getIdFromRef(userId);
         if (securityService.isSuperUser(id) || !reserveResetRequest(id,
                 positiveConfig("resetPass.maxEmailsPerHour", 5), positiveConfig("resetPass.emailCooldownSeconds", 60))) {
@@ -432,7 +435,7 @@ public class AccountValidationServiceImpl implements AccountValidationService {
         email.setUserId(id);
         email.setAccountStatus(ValidationAccount.ACCOUNT_STATUS_PASSWORD_RESET);
         email.setValidationToken(reset.getToken());
-        sendEmailTemplate(email, null);
+        sendEmailTemplate(email, null, serverUrl);
         return reset;
     }
 
@@ -485,12 +488,13 @@ public class AccountValidationServiceImpl implements AccountValidationService {
     }
 
     private void resendPendingValidation(ValidationAccount account) {
+        String serverUrl = getEmailServerUrl();
         int validationsSent = account.getValidationsSent() == null ? 1 : account.getValidationsSent();
         account.setValidationSent(clock.instant());
         account.setValidationsSent(validationsSent + 1);
         account.setStatus(ValidationAccount.STATUS_RESENT);
         save(account);
-        sendEmailTemplate(account, null);
+        sendEmailTemplate(account, null, serverUrl);
     }
 
     @Override
@@ -550,13 +554,16 @@ public class AccountValidationServiceImpl implements AccountValidationService {
         return PasswordResetResult.SUCCESS;
     }
 
-	private void sendEmailTemplate(ValidationAccount account, String newUserId) {
+	private String getEmailServerUrl() {
 		// Use the configured public URL for email links.
 		String serverUrl = serverConfigurationService.getString("serverUrl", null);
 		if (StringUtils.isBlank(serverUrl)) {
-			log.error("Cannot send account validation email: serverUrl is not configured");
-			return;
+			throw new IllegalStateException("Cannot send account validation email: serverUrl is not configured");
 		}
+		return serverUrl;
+	}
+
+	private void sendEmailTemplate(ValidationAccount account, String newUserId, String serverUrl) {
 		// Now send the validation
 		String userReference = userDirectoryService.userReference(account.getUserId());
 		List<String> userIds = new ArrayList<>();
