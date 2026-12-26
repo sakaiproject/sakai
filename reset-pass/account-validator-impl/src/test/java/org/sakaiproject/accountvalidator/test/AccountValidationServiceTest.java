@@ -87,12 +87,12 @@ public class AccountValidationServiceTest extends AbstractTransactionalJUnit4Spr
         ((AccountValidationServiceImpl) AopTestUtils.getTargetObject(service)).setResourceLoader(resourceLoader);
 
         // Setup server configuration mocks
-        Mockito.when(serverConfigurationService.getServerUrl()).thenReturn("http://localhost:8080");
         Mockito.when(serverConfigurationService.getString("mail.support")).thenReturn("support@example.com");
         Mockito.when(serverConfigurationService.getString("ui.institution")).thenReturn("Test Institution");
         Mockito.when(serverConfigurationService.getSmtpFrom()).thenReturn("noreply@example.com");
         Mockito.when(serverConfigurationService.getString(Mockito.eq("mail.support.name"), Mockito.anyString())).thenReturn("Support");
         Mockito.when(serverConfigurationService.getString(Mockito.anyString(), Mockito.anyString())).thenReturn("Support");
+        Mockito.when(serverConfigurationService.getString("serverUrl", null)).thenReturn("http://localhost:8080");
         Mockito.when(serverConfigurationService.getInt(Mockito.anyString(), Mockito.anyInt())).thenAnswer(invocation -> invocation.getArgument(1));
 
         Mockito.when(idManager.createUuid()).thenAnswer(invocation -> UUID.randomUUID().toString());
