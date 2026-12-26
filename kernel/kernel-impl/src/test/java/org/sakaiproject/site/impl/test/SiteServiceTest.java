@@ -17,6 +17,7 @@ package org.sakaiproject.site.impl.test;
 
 import static org.junit.Assert.assertEquals;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
@@ -33,6 +34,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import org.sakaiproject.authz.api.Role;
+import org.sakaiproject.authz.api.AuthzGroup;
+import org.sakaiproject.authz.api.AuthzGroupService;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
 import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.exception.IdInvalidException;
@@ -71,6 +74,102 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		}
 	}
 	
+	@Test
+	public void userSiteCacheDoesNotRetainCallerEdits() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = "cache-site-member";
+		users.commitEdit(users.addUser(member, member));
+		Site site = sites.addSite("cached-membership", "test");
+		site.setTitle("Original");
+		site.setPublished(true);
+		site.addMember(member, "access", true, false);
+		sites.save(site);
+
+		List<Site> first = sites.getUserSites(false, member);
+		first.get(0).setTitle("Unsaved");
+		Assert.assertEquals("Original", sites.getUserSites(false, member).get(0).getTitle());
+		first.clear();
+		Assert.assertEquals("Original", sites.getUserSites(false, member).get(0).getTitle());
+	}
+
+	@Test
+	public void hardDeleteEvictsCachedSitesForMembers() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = "deleted-site-member";
+		users.commitEdit(users.addUser(member, member));
+		Site site = sites.addSite("deleted-site", "test");
+		site.setTitle("Deleted site");
+		site.setPublished(true);
+		site.addMember(member, "access", true, false);
+		sites.save(site);
+		Assert.assertEquals(1, sites.getUserSites(false, member).size());
+
+		sites.removeSite(sites.getSite(site.getId()), true);
+
+		Assert.assertTrue(sites.getUserSites(false, member).isEmpty());
+	}
+
+	@Test
+	public void removingMemberEvictsTheirCachedSites() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = "removed-cache-member";
+		users.commitEdit(users.addUser(member, member));
+		Site site = sites.addSite("removed-membership", "test");
+		site.setTitle("Membership");
+		site.setPublished(true);
+		site.addMember(member, "maintain", true, false);
+		sites.save(site);
+		Assert.assertEquals(1, sites.getUserSites(false, member).size());
+		SecurityService security = getService(SecurityService.class);
+		Assert.assertTrue(security.unlock(member, SiteService.SECURE_UPDATE_SITE, site.getReference()));
+
+		site.removeMember(member);
+		sites.saveSiteMembership(site);
+		Assert.assertTrue(sites.getUserSites(false, member).isEmpty());
+		Assert.assertFalse(security.unlock(member, SiteService.SECURE_UPDATE_SITE, site.getReference()));
+	}
+
+	@Test
+	public void groupQueryResultsAreIsolatedByMembershipAndCaller() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		AuthzGroupService realms = getService(AuthzGroupService.class);
+		String user = "cache-query-member";
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		users.commitEdit(users.addUser(user, user));
+		Site site = sites.addSite("query-Aa", "test");
+		site.setTitle("Group query");
+		site.addMember(user, "access", true, false);
+		sites.save(site);
+		ArrayList<String> query = new ArrayList<>(List.of(site.getReference()));
+		List<?> result = realms.getAuthzUserGroupIds(query, user);
+		Assert.assertEquals(query, result);
+		result.clear();
+		Assert.assertEquals(query, realms.getAuthzUserGroupIds(query, user));
+		// Aa and BB have equal String hash codes but refer to different realms.
+		Assert.assertTrue(realms.getAuthzUserGroupIds(new ArrayList<>(List.of("/site/query-BB")), user).isEmpty());
+		site.removeMember(user);
+		sites.saveSiteMembership(site);
+		Assert.assertTrue(realms.getAuthzUserGroupIds(query, user).isEmpty());
+	}
+
+	@Test
+	public void unsavedLockChangesStayOnTheEditedRealm() throws Exception {
+		workAsAdmin();
+		AuthzGroupService realms = getService(AuthzGroupService.class);
+		String id = "/site/lock-isolation";
+		realms.addAuthzGroup(id);
+		AuthzGroup first = realms.getAuthzGroup(id);
+		first.setLockForReference("assignment", RealmLockMode.ALL);
+		Assert.assertEquals(RealmLockMode.NONE, realms.getAuthzGroup(id).getLockForReference("assignment"));
+	}
+
 	@Test
 	public void testNullSiteId() {
 		SiteService siteService = getService(SiteService.class);

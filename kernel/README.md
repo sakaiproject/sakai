@@ -49,3 +49,65 @@ Contains utilities that are specific to the kernel, and it's operation such as H
 Contains storage/persistence classes that are used by traditional Sakai services.
 Much of the newer services use Hibernate for persistence and has replaced the need for these.
 
+
+## Spring cache invalidation
+
+The six authorization caches always use local Caffeine.
+Other Spring caches default to Ignite unless listed in
+`localCacheNames` in `ignite-components.xml`. For those other caches, set
+`cache.<cacheName>.mode` to `local` or `distributed` on every node to override the default.
+Hibernate second-level caching is unchanged.
+
+Before opting in, check that values are safe to share and that every write
+evicts stale entries. Caffeine returns the same object to multiple callers.
+Use immutable values or copy snapshots before editing them.
+
+* On a miss, populate with `put`, `putIfAbsent` or `get(key, loader)`. These
+  operations stay local so that two readers can warm both nodes.
+  A `put` alone never notifies peers.
+* When the data changes, explicitly `evict` each affected key, even when the
+  writing node has no entry. Include old identifiers, removed members, cached
+  misses and derived lists. Use `clear` when every key is affected. Evictions
+  and clears reach peers through Ignite messaging. After eviction, optionally
+  warm the local entry with the saved value.
+* Keep authoritative shared state in Ignite. Invalidation messages are
+  asynchronous and do not provide transactional consistency.
+
+### Authorization changes
+
+`AuthorizationCache` defines the eviction rules for the six caches.
+After a realm write, Sakai invalidates local entries before posting the event
+so observers read current membership. It schedules one asynchronous Ignite
+message per change. Peers apply the same rules without rebroadcasting.
+
+* A realm change evicts that realm's grants and locks, and group queries that
+  include it. This covers cached misses and users who have just left the realm.
+* Site and content decisions can depend on inherited permissions or a swapped
+  role, so a realm change clears both decision caches. Only a change to
+  `/site/!admin` clears superuser decisions for a single realm event.
+* Provider refreshes spanning multiple realms clear all six caches.
+
+A peer that misses the message can retain a revoked grant until eviction
+or expiry. Client reconnects clear all local caches. Other nodes joining or
+leaving the cluster do not flush warm caches.
+
+### Administration and deployment
+
+Administrator resets use synchronous Ignite compute jobs. Each node lists or
+clears its own caches, including caches that the requesting node has never used.
+If a local job fails after the Ignite reset, EntityBroker returns HTTP 503.
+The cache list can still return Ignite names
+with the header `X-Sakai-Cache-Inventory: ignite-only`. For a name shared by
+both providers, metrics describe Ignite and a named reset clears both.
+
+Deploy all nodes together with empty caches. Older nodes do not send local
+cache invalidations. Use the same cache modes on every node.
+
+### Local cache inventory
+
+| Cache family | How entries become fresh |
+| --- | --- |
+| Sites, tools, pages, groups, user sites and accessible site IDs | Site writes evict before warming. Membership changes include removed users. Index lookups resolve against the current site. |
+| User snapshots and ID mappings | Account changes evict affected keys, including the previous EID on rename. Internal password checks and login throttling read current account data directly. |
+| Locale, time zone and message bundles | Preference changes and bundle resets evict affected entries. Callers share read-only message maps. |
+| Permission decisions, content permissions, superuser status, grants, locks and group queries | The six authorization caches follow the rules above. |

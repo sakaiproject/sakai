@@ -22,6 +22,7 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import org.sakaiproject.db.api.SqlService;
 import org.sakaiproject.test.SakaiKernelTestBase;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
@@ -39,6 +40,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class AuthenticationManagerTest extends SakaiKernelTestBase {
 
@@ -61,6 +63,33 @@ public class AuthenticationManagerTest extends SakaiKernelTestBase {
         userDirectoryService = getService(UserDirectoryService.class);
         String eid = "auth-" + UUID.randomUUID();
         user = userDirectoryService.addUser(null, eid, "First", "Last", "auth@example.test", PASSWORD, null, null);
+    }
+
+    @Test
+    public void ordinaryAuthenticationIgnoresStaleDirectoryEntries() throws Exception {
+        String eid = user.getEid();
+        userDirectoryService.getUserByEid(eid);
+
+        // Simulate a change on another node whose eviction never arrived.
+        SqlService sql = getService(SqlService.class);
+        String renamed = eid + "-renamed";
+        assertTrue(sql.dbWrite("UPDATE SAKAI_USER_ID_MAP SET EID = ? WHERE USER_ID = ?", new Object[]{renamed, user.getId()}));
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertThrows(AuthenticationException.class, () ->
+                    authenticationManager.authenticate(new IdPwEvidence(eid, PASSWORD, ADDRESS)));
+        }
+        // Failures for the obsolete name must not throttle the renamed account.
+        assertEquals(user.getId(), authenticationManager.authenticate(new IdPwEvidence(renamed, PASSWORD, ADDRESS)).getUid());
+    }
+
+    @Test
+    public void ordinaryAuthenticationRejectsCachedPasswordAfterChange() throws Exception {
+        String eid = user.getEid();
+        userDirectoryService.getUserByEid(eid);
+        SqlService sql = getService(SqlService.class);
+        assertTrue(sql.dbWrite("UPDATE SAKAI_USER SET PW = NULL WHERE USER_ID = ?", new Object[]{user.getId()}));
+        assertThrows(AuthenticationException.class, () ->
+                authenticationManager.authenticate(new IdPwEvidence(eid, PASSWORD, ADDRESS)));
     }
 
     @Test

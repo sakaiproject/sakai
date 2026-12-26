@@ -15,23 +15,31 @@
  */
 package org.sakaiproject.ignite;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
 import org.apache.ignite.Ignite;
 import org.apache.ignite.IgniteCluster;
+import org.apache.ignite.IgniteException;
 import org.apache.ignite.cache.CacheMetrics;
+import org.apache.ignite.lang.IgniteCallable;
+import org.apache.ignite.resources.IgniteInstanceResource;
 
 import org.sakaiproject.ignite.api.CacheAdminService;
 
+import com.github.benmanes.caffeine.cache.stats.CacheStats;
+
 import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * Ignite-backed implementation of {@link CacheAdminService}, sharing the same live
  * {@code sakaiIgnite} cluster handle as {@link IgniteSpringCacheManager}.
  */
-@Slf4j
 public class CacheAdminServiceImpl implements CacheAdminService {
 
     @Setter private Ignite sakaiIgnite;
+    @Setter private SakaiCacheManager sakaiCacheManager;
 
     @Override
     public long getAvailableMemory() {
@@ -41,7 +49,63 @@ public class CacheAdminServiceImpl implements CacheAdminService {
     @Override
     public void clearAllCaches() {
         sakaiIgnite.cacheNames().forEach(name -> sakaiIgnite.cache(name).clear());
-        log.info("Cleared all {} caches", sakaiIgnite.cacheNames().size());
+        try {
+            visitLocalCaches(null, true);
+        } catch (IgniteException | IllegalStateException e) {
+            throw new LocalResetException(e);
+        }
+    }
+
+    @Override
+    public Map<String, Long> getLocalCacheSizes() {
+        return visitLocalCaches(null, false);
+    }
+
+    @Override
+    public boolean clearLocalCache(String name) {
+        return visitLocalCaches(Objects.requireNonNull(name), true).containsKey(name);
+    }
+
+    // Admin operations wait for the nodes to finish. Ordinary evictions use messaging.
+    private Map<String, Long> visitLocalCaches(String name, boolean clear) {
+        Map<String, Long> sizes = new HashMap<>();
+        for (Map<String, Long> result : sakaiIgnite.compute(sakaiIgnite.cluster()).withNoFailover().broadcast(new LocalCacheOperation(name, clear))) {
+            result.forEach((key, value) -> sizes.merge(key, value, Long::sum));
+        }
+        return sizes;
+    }
+
+    private static final class LocalCacheOperation implements IgniteCallable<Map<String, Long>> {
+        private static final long serialVersionUID = 1L;
+
+        @IgniteInstanceResource
+        private transient Ignite ignite;
+        private final String name;
+        private final boolean clear;
+
+        LocalCacheOperation(String name, boolean clear) {
+            this.name = name;
+            this.clear = clear;
+        }
+
+        @Override
+        public Map<String, Long> call() {
+            Map<String, InvalidatingCaffeineCache> caches = ignite.cluster()
+                    .<String, Map<String, InvalidatingCaffeineCache>>nodeLocalMap().get(IgniteCacheInvalidator.REGISTRY);
+            if (caches == null) {
+                throw new IllegalStateException("Local cache registry unavailable on " + ignite.name());
+            }
+            Map<String, Long> sizes = new HashMap<>();
+            caches.forEach((key, cache) -> {
+                if (name == null || name.equals(key)) {
+                    sizes.put(key, cache.getEstimatedSize());
+                    if (clear) {
+                        cache.evictAllLocal();
+                    }
+                }
+            });
+            return sizes;
+        }
     }
 
     @Override
@@ -67,7 +131,7 @@ public class CacheAdminServiceImpl implements CacheAdminService {
                 .append(", nodes=").append(cluster.nodes().size())
                 .append("\n\n");
 
-        sb.append("Caches:\n");
+        sb.append("Ignite Caches:\n");
         sakaiIgnite.cacheNames().stream().sorted().forEach(name -> {
             CacheMetrics metrics = sakaiIgnite.cache(name).metrics();
             sb.append("  ").append(name)
@@ -78,6 +142,21 @@ public class CacheAdminServiceImpl implements CacheAdminService {
                     .append(", removals=").append(metrics.getCacheRemovals())
                     .append("\n");
         });
+
+        if (sakaiCacheManager != null && !sakaiCacheManager.getLocalCaches().isEmpty()) {
+            sb.append("\nLocal L1 Caches (Caffeine + Ignite invalidation):\n");
+            Map<String, InvalidatingCaffeineCache> localCaches = sakaiCacheManager.getLocalCaches();
+            localCaches.keySet().stream().sorted().forEach(name -> {
+                InvalidatingCaffeineCache cache = localCaches.get(name);
+                CacheStats stats = cache.getStats();
+                sb.append("  ").append(name)
+                        .append(": size=").append(cache.getEstimatedSize())
+                        .append(", hits=").append(stats.hitCount())
+                        .append(", misses=").append(stats.missCount())
+                        .append(", evictions=").append(stats.evictionCount())
+                        .append("\n");
+            });
+        }
 
         return sb.toString();
     }

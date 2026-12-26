@@ -158,7 +158,7 @@ public class UserAuthnComponent implements AuthenticationManager {
         String key;
         try {
             // Local account spelling/case variants must share the same allowance.
-            key = "user:" + userDirectoryService.getUserByEid(identifier).getId();
+            key = "user:" + userDirectoryService.getUserIdForAuthentication(identifier);
         } catch (UserNotDefinedException e) {
             // Unknown identifiers receive the same policy; hash keys to bound their size.
             key = "login:" + identifier.trim().toLowerCase(Locale.ROOT);

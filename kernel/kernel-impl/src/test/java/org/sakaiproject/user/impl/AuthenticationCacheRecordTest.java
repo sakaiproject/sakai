@@ -73,12 +73,12 @@ public class AuthenticationCacheRecordTest extends SakaiKernelTestBase {
         assertNull(policy.getExpiryForUpdate());
         assertEquals(CacheMode.REPLICATED, configuration.getCacheMode());
 
-        CacheManager cacheManager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
-        IgniteCache<?, ?> userCache = (IgniteCache<?, ?>) cacheManager
+        CacheManager igniteCacheManager = (CacheManager) getService("org.sakaiproject.ignite.IgniteSpringCacheManager");
+        IgniteCache<?, ?> defaultIgniteCache = (IgniteCache<?, ?>) igniteCacheManager
                 .getCache("org.sakaiproject.user.api.UserDirectoryService").getNativeCache();
-        CacheConfiguration<?, ?> userConfiguration = userCache.getConfiguration(CacheConfiguration.class);
+        CacheConfiguration<?, ?> defaultConfiguration = defaultIgniteCache.getConfiguration(CacheConfiguration.class);
         assertEquals(new Duration(TimeUnit.MINUTES, 120),
-                userConfiguration.getExpiryPolicyFactory().create().getExpiryForCreation());
+                defaultConfiguration.getExpiryPolicyFactory().create().getExpiryForCreation());
     }
 
     @Test

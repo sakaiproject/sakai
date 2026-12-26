@@ -15,6 +15,8 @@
  */
 package org.sakaiproject.ignite.api;
 
+import java.util.Map;
+
 /**
  * Admin-facing diagnostic and maintenance operations for the Ignite-backed Spring
  * {@code CacheManager} that replaced {@code org.sakaiproject.memory.api.MemoryService}.
@@ -36,6 +38,21 @@ public interface CacheAdminService {
      * Clear every cache's entries (not the caches themselves).
      */
     void clearAllCaches();
+
+    /** The distributed reset completed, but local caches could still contain entries. */
+    class LocalResetException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        public LocalResetException(Throwable cause) {
+            super("Ignite caches cleared. Local cache resets could not be confirmed on all nodes.", cause);
+        }
+    }
+
+    /** Estimated local entry counts summed across all nodes, by cache name. */
+    Map<String, Long> getLocalCacheSizes();
+
+    /** Clear a named local cache across the cluster, returning whether any node had it. */
+    boolean clearLocalCache(String name);
 
     /**
      * Force an eviction sweep of expired entries across every cache.

@@ -858,7 +858,13 @@
             <scope>compile</scope>
         </dependency>
 
-        <!-- Ignite -->
+        <!-- Spring cache providers -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+            <scope>compile</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.apache.ignite</groupId>
             <artifactId>ignite-core</artifactId>
