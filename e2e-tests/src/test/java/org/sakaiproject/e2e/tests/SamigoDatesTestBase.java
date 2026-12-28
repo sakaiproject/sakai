@@ -223,7 +223,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
         assertThat(row.locator("td.inProgress")).hasText(Integer.toString(inProgress));
     }
 
-    private void openInstructorTool() {
+    protected void openInstructorTool() {
         if (!instructor.username().equals(page.evaluate("() => window.portal?.user?.eid"))) {
             sakai.login(instructor.username());
         }

@@ -16,6 +16,8 @@
 package org.sakaiproject.tool.assessment.ui.listener.select;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -78,6 +80,10 @@ public class SelectActionListenerTest {
         assertEquals("", takeablePublishedList.get(1).getAlternativeDeliveryUrl());
         assertEquals("https://example.test/launch", takeablePublishedList.get(2).getAlternativeDeliveryUrl());
         assertEquals("", takeablePublishedList.get(3).getAlternativeDeliveryUrl());
+        assertFalse(takeablePublishedList.get(0).isSecureDelivery());
+        assertFalse(takeablePublishedList.get(1).isSecureDelivery());
+        assertTrue(takeablePublishedList.get(2).isSecureDelivery());
+        assertFalse(takeablePublishedList.get(3).isSecureDelivery());
         verify(secureDelivery).getAlternativeDeliveryUrl("module-c", 103L, "student-1");
         verifyNoMoreInteractions(secureDelivery);
     }

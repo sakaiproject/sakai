@@ -263,17 +263,14 @@ implements ActionListener
             }
         }
 
-	    // kk. remove the existing title decoration (if any) and then add the new one (if any)	    
+	    // kk. remove the existing title decoration (if any). No new decoration is added:
+	    // the assessment list shows a lock icon for assessments with a secure delivery module.
 	    String titleDecoration = assessment.getAssessmentMetaDataByLabel( SecureDeliveryServiceAPI.TITLE_DECORATION );
 	    String newTitle = StringUtils.isNotEmpty(titleDecoration) && !"NONE".equals(titleDecoration)
 	            ? StringUtils.replace(assessment.getTitle(), " " + titleDecoration, "")
 	            : assessment.getTitle();
-	    titleDecoration = secureDeliveryService.getTitleDecoration( assessmentSettings.getSecureDeliveryModule(), new ResourceLoader().getLocale() );
-	    if (titleDecoration != null && !titleDecoration.trim().equals("")) {
-	    	newTitle = newTitle + " " + titleDecoration;
-	    }
 	    assessment.setTitle( newTitle );
-	    assessment.updateAssessmentMetaData(SecureDeliveryServiceAPI.TITLE_DECORATION, titleDecoration );
+	    assessment.updateAssessmentMetaData(SecureDeliveryServiceAPI.TITLE_DECORATION, "" );
 
 	    // Save Instructor Notification value
 	    try

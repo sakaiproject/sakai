@@ -62,7 +62,6 @@ import org.sakaiproject.tool.assessment.ui.bean.author.ItemAuthorBean;
 import org.sakaiproject.tool.assessment.ui.bean.author.AssessmentSettingsBean;
 import org.sakaiproject.tool.cover.ToolManager;
 import org.sakaiproject.tool.assessment.util.TextFormat;
-import org.sakaiproject.util.ResourceLoader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.context.support.SpringBeanAutowiringSupport;
@@ -418,18 +417,15 @@ public class SaveAssessmentSettings extends SpringBeanAutowiringSupport
       }
     }
     
-    // kkk. remove the existing title decoration (if any) and then add the new one (if any)    
+    // kkk. remove the existing title decoration (if any). No new decoration is added:
+    // the assessment list shows a lock icon for assessments with a secure delivery module.
     String titleDecoration = assessment.getAssessmentMetaDataByLabel( SecureDeliveryServiceAPI.TITLE_DECORATION );
     String newTitle = StringUtils.isNotEmpty(titleDecoration) && !"NONE".equals(titleDecoration)
             ? StringUtils.replace(assessment.getTitle(), " " + titleDecoration, "")
             : assessment.getTitle();
-    titleDecoration = secureDeliveryService.getTitleDecoration( assessmentSettings.getSecureDeliveryModule(), new ResourceLoader().getLocale() );
-    if (titleDecoration != null && !titleDecoration.trim().equals("")) {
-    	newTitle = newTitle + " " + titleDecoration;
-    }
-    
+
     assessment.setTitle( newTitle );
-    assessment.updateAssessmentMetaData(SecureDeliveryServiceAPI.TITLE_DECORATION, titleDecoration );
+    assessment.updateAssessmentMetaData(SecureDeliveryServiceAPI.TITLE_DECORATION, "" );
 
     try
     {

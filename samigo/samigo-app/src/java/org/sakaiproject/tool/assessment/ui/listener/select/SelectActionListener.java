@@ -883,6 +883,7 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
                                SecureDeliveryServiceAPI secureDelivery,
                                String userId) {
       for (DeliveryBeanie deliveryBeanie : takeablePublishedList) {
+          deliveryBeanie.setSecureDelivery(false);
           if (!NumberUtils.isCreatable(deliveryBeanie.getAssessmentId())) {
               deliveryBeanie.setAlternativeDeliveryUrl("");
               continue;
@@ -895,6 +896,7 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
               continue;
           }
 
+          deliveryBeanie.setSecureDelivery(true);
           deliveryBeanie.setAlternativeDeliveryUrl(
                   secureDelivery.getAlternativeDeliveryUrl(moduleId, publishedAssessmentId, userId).orElse(""));
       }

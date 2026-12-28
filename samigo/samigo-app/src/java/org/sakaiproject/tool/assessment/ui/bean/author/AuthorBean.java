@@ -24,11 +24,13 @@ package org.sakaiproject.tool.assessment.ui.bean.author;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.stream.Collectors;
 
@@ -52,17 +54,21 @@ import org.sakaiproject.tool.assessment.facade.AssessmentTemplateFacade;
 import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.tool.assessment.ui.bean.authz.AuthorizationBean;
 import org.sakaiproject.tool.assessment.ui.listener.util.ContextUtil;
 import org.sakaiproject.util.ResourceLoader;
 import org.sakaiproject.component.cover.ComponentManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.context.support.SpringBeanAutowiringSupport;
 
 /* For author: Assessment Authoring backing bean. */
 @Slf4j
 @ManagedBean(name="author")
 @SessionScoped
-public class AuthorBean implements Serializable {
+public class AuthorBean extends SpringBeanAutowiringSupport implements Serializable {
 
   /** Use serialVersionUID for interoperability. */
   private final static long serialVersionUID = 4216587136245498157L;
@@ -80,6 +86,8 @@ public class AuthorBean implements Serializable {
   private List allAssessments;
   private List inactivePublishedAssessments;
   private Map<String, String> groups;
+  private Set<Long> secureDeliveryAssessmentIds;
+  private Set<Long> secureDeliveryPublishedAssessmentIds;
   private SelectItem[] assessmentTemplates;
   private boolean showCompleteAssessment;
   private String totalPoints;
@@ -139,6 +147,10 @@ public class AuthorBean implements Serializable {
   private PublishedAssessmentService publishedAssessmentService = new PublishedAssessmentService();
   private RubricsService rubricsService = ComponentManager.get(RubricsService.class);
   private UserTimeService userTimeService = ComponentManager.get(UserTimeService.class);
+
+  @Autowired
+  @Qualifier("SecureDeliveryServiceAPI")
+  private SecureDeliveryServiceAPI secureDeliveryService;
 
   /* ------------------------------------ /*
   
@@ -242,6 +254,16 @@ public class AuthorBean implements Serializable {
   public void setAllAssessments(List allAssessments) {
     this.allAssessments = allAssessments;
 
+    // Ids of the assessments with Safe Exam Browser (or other secure delivery module), shown with a lock in the list.
+    // Skip the queries when no secure delivery module is available.
+    if (secureDeliveryService != null && secureDeliveryService.isSecureDeliveryAvaliable()) {
+      this.secureDeliveryAssessmentIds = assessmentService.getSecureDeliveryAssessmentIds();
+      this.secureDeliveryPublishedAssessmentIds = publishedAssessmentService.getSecureDeliveryPublishedAssessmentIds(AgentFacade.getCurrentSiteId());
+    } else {
+      this.secureDeliveryAssessmentIds = Collections.emptySet();
+      this.secureDeliveryPublishedAssessmentIds = Collections.emptySet();
+    }
+
     if (this.isGroupFilterEnabled()) {
       Map<String, String> groups = new HashMap<>();
       for (Object assessment : allAssessments) {
@@ -269,6 +291,14 @@ public class AuthorBean implements Serializable {
 
   public List getAllAssessments(){
     return allAssessments;
+  }
+
+  public Set<Long> getSecureDeliveryAssessmentIds() {
+    return secureDeliveryAssessmentIds;
+  }
+
+  public Set<Long> getSecureDeliveryPublishedAssessmentIds() {
+    return secureDeliveryPublishedAssessmentIds;
   }
 
   public void setInactivePublishedAssessments(List inactivePublishedAssessments){

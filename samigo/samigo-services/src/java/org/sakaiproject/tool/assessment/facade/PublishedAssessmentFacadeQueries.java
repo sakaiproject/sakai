@@ -114,6 +114,7 @@ import org.sakaiproject.tool.assessment.facade.util.PagingUtilQueriesAPI;
 import org.sakaiproject.tool.assessment.integration.helper.ifc.GradebookServiceHelper;
 import org.sakaiproject.tool.assessment.osid.shared.impl.IdImpl;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
+import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.user.api.UserDirectoryService;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -1712,6 +1713,27 @@ public class PublishedAssessmentFacadeQueries implements PublishedAssessmentFaca
         }
         return authors;
     }
+
+	public Set<Long> getSecureDeliveryPublishedAssessmentIds(final String siteAgentId) {
+		Session session = sessionFactory.getCurrentSession();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+
+		Root<PublishedAssessmentData> pRoot = cq.from(PublishedAssessmentData.class);
+		Root<PublishedMetaData> mRoot = cq.from(PublishedMetaData.class);
+		Root<AuthorizationData> zRoot = cq.from(AuthorizationData.class);
+
+		cq.select(pRoot.get("publishedAssessmentId"))
+			.where(
+				cb.equal(pRoot, mRoot.get("assessment")),
+				cb.equal(mRoot.get("label"), SecureDeliveryServiceAPI.MODULE_KEY),
+				cb.notEqual(mRoot.get("entry"), SecureDeliveryServiceAPI.NONE_ID),
+				cb.equal(pRoot.get("publishedAssessmentId").as(String.class), zRoot.get("qualifierId")),
+				cb.equal(zRoot.get("functionId"), "OWN_PUBLISHED_ASSESSMENT"),
+				cb.equal(zRoot.get("agentIdString"), siteAgentId));
+
+		return new HashSet<>(session.createQuery(cq).getResultList());
+	}
 
 	// This is for instructors view (author index page)
 	public List<PublishedAssessmentFacade> getBasicInfoOfAllPublishedAssessments2(String sortString, boolean ascending, final String siteAgentId) {

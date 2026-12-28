@@ -106,6 +106,7 @@ import org.sakaiproject.tool.assessment.facade.util.PagingUtilQueriesAPI;
 import org.sakaiproject.tool.assessment.osid.shared.impl.IdImpl;
 import org.sakaiproject.tool.assessment.services.QuestionPoolService;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
+import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -720,6 +721,25 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 			assessmentList.add(new AssessmentFacade(a.getAssessmentBaseId(), a.getTitle(), a.getLastModifiedDate()));
 		}
 		return assessmentList;
+	}
+
+	public Set<Long> getSecureDeliveryAssessmentIdsByAgent(final String siteAgentId) {
+		Session session = sessionFactory.getCurrentSession();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+
+		Root<AssessmentMetaData> mRoot = cq.from(AssessmentMetaData.class);
+		Root<AuthorizationData> zRoot = cq.from(AuthorizationData.class);
+
+		cq.select(mRoot.get("assessment").get("assessmentBaseId"))
+			.where(
+				cb.equal(mRoot.get("label"), SecureDeliveryServiceAPI.MODULE_KEY),
+				cb.notEqual(mRoot.get("entry"), SecureDeliveryServiceAPI.NONE_ID),
+				cb.equal(mRoot.get("assessment").get("assessmentBaseId").as(String.class), zRoot.get("qualifierId")),
+				cb.equal(zRoot.get("functionId"), "EDIT_ASSESSMENT"),
+				cb.equal(zRoot.get("agentIdString"), siteAgentId));
+
+		return new HashSet<>(session.createQuery(cq).getResultList());
 	}
 
 	public List<AssessmentFacade> getBasicInfoOfAllActiveAssessmentsByAgent(String orderBy, final String siteAgentId, boolean ascending) {
