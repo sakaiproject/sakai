@@ -37,6 +37,22 @@ public interface SecureDeliveryServiceAPI {
 	public static final String MODULE_KEY = "SECURE_DELIVERY_MODULE_KEY";
 	public static final String EXITPWD_KEY = "SECURE_DELIVERY_EXITPWD_KEY";
 	public static final String TITLE_DECORATION = "SECURE_DELIVERY_TITLE_DECORATION";
+
+	/**
+	 * Removes the decoration that older versions appended to the title of assessments with a secure delivery module.
+	 * Only the trailing decoration is removed, so text the author typed is kept.
+	 *
+	 * @param title the stored assessment title
+	 * @param decoration the stored TITLE_DECORATION metadata entry
+	 * @return the title without the trailing decoration
+	 */
+	public static String removeTitleDecoration(String title, String decoration) {
+		if (title == null || decoration == null || decoration.trim().isEmpty() || "NONE".equals(decoration)) {
+			return title;
+		}
+		String suffix = " " + decoration;
+		return title.endsWith(suffix) ? title.substring(0, title.length() - suffix.length()) : title;
+	}
 	public static final String NONE_ID = "SECURE_DELIVERY_NONE_ID";
 	
 	public enum PhaseStatus { SUCCESS, FAILURE };	

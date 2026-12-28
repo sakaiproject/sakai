@@ -38,18 +38,17 @@ class SamigoSecureDeliveryTest extends SamigoDatesTestBase {
     void safeExamBrowserShowsALockInsteadOfChangingTheTitle() {
         String draft = quiz("Quiz SEB Draft");
         samigo.openSettings();
-        Locator seb = page.locator("input[name='assessmentSettingsAction:secureDeliveryModule']"
-                + ":not([value='SECURE_DELIVERY_NONE_ID'])");
+        Locator seb = page.locator("input[name='assessmentSettingsAction:secureDeliveryModule'][value='Safe Exam Browser']");
         if (Boolean.getBoolean(SECURE_DELIVERY_EXPECTED)) {
-            assertThat(seb).not().hasCount(0);
+            assertThat(seb).hasCount(1);
         }
-        assumeTrue(seb.count() > 0, "No secure delivery module is available on this server");
-        seb.first().check();
+        assumeTrue(seb.count() > 0, "Safe Exam Browser is not available on this server");
+        seb.check();
         samigo.saveSettings();
 
         String published = quiz("Quiz SEB Published");
         samigo.openSettings();
-        seb.first().check();
+        seb.check();
         publish(published);
 
         String plain = quiz("Quiz Plain");

@@ -417,14 +417,8 @@ public class SaveAssessmentSettings extends SpringBeanAutowiringSupport
       }
     }
     
-    // kkk. remove the existing title decoration (if any). No new decoration is added:
-    // the assessment list shows a lock icon for assessments with a secure delivery module.
-    String titleDecoration = assessment.getAssessmentMetaDataByLabel( SecureDeliveryServiceAPI.TITLE_DECORATION );
-    String newTitle = StringUtils.isNotEmpty(titleDecoration) && !"NONE".equals(titleDecoration)
-            ? StringUtils.replace(assessment.getTitle(), " " + titleDecoration, "")
-            : assessment.getTitle();
-
-    assessment.setTitle( newTitle );
+    // No title decoration is added: the assessment lists show a lock icon for assessments with a secure delivery
+    // module. The settings bean already removed any old decoration from the title.
     assessment.updateAssessmentMetaData(SecureDeliveryServiceAPI.TITLE_DECORATION, "" );
 
     try
