@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
@@ -123,10 +122,8 @@ class RosterNameThatFaceTest extends SakaiUiTestBase {
         assertThat(banner).hasClass(Pattern.compile("sak-banner-success"));
         assertThat(banner).containsText("Correct! That was " + names.get(first) + "!");
         assertThat(banner).containsText("1 of 1 attempts were correct for this student.");
-        if (!learned(first)) {
-            assertThat(banner.locator("[data-mark-learned]"))
-                .hasText("I know this student, don\u2019t show them to me in this round.");
-        }
+        assertThat(banner.locator("[data-mark-learned]"))
+            .hasText("I know this student, don\u2019t show them to me in this round.");
 
         // the other student, and the wrong name
         game.locator("[data-continue]").click();
@@ -156,13 +153,7 @@ class RosterNameThatFaceTest extends SakaiUiTestBase {
         guess(names.get(known));
         checkGuess();
         assertThat(banner).hasClass(Pattern.compile("sak-banner-success"));
-        if (learned(known)) {
-            // a low cardgame.minAttempts already counts the student as learned, so the link is not offered
-            assertThat(banner.locator("[data-mark-learned]")).hasCount(0);
-            game.locator("[data-continue]").click();
-        } else {
-            banner.locator("[data-mark-learned]").click();
-        }
+        banner.locator("[data-mark-learned]").click();
         assertThat(progress()).hasText("You have learned 1 of 2 student names (from entire site)");
         assertNotEquals(known, currentStudent(), "A known student is not shown again in this round");
 
@@ -235,10 +226,14 @@ class RosterNameThatFaceTest extends SakaiUiTestBase {
         String api = "/api/sites/" + sakai.siteIdFromUrl(siteUrl) + "/card-game/";
         APIResponse config = page.request().get(api + "config");
         assertTrue(config.ok(), "Game configuration: HTTP " + config.status());
-        boolean officialPhotos = JsonParser.parseString(config.text()).getAsJsonObject().get("showOfficialPhoto")
-            .getAsBoolean();
+        JsonObject settings = JsonParser.parseString(config.text()).getAsJsonObject();
         config.dispose();
-        assumeFalse(officialPhotos, "The game uses official photos, not the uploaded pictures (cardgame.showOfficialPhoto)");
+        assumeFalse(settings.get("showOfficialPhoto").getAsBoolean(),
+            "The game uses official photos, not the uploaded pictures (cardgame.showOfficialPhoto)");
+        // no student gets more than two attempts before being marked as learned by hand, so with a lower
+        // cardgame.minAttempts (5 by default) the game would count them as learned on its own
+        assumeTrue(settings.get("minAttempts").getAsInt() > 2,
+            "The game counts students as learned after two attempts (cardgame.minAttempts)");
         APIResponse players = page.request().get(api + "users");
         String body = players.text();
         assertTrue(players.ok(), "Game students: HTTP " + players.status());
@@ -252,33 +247,6 @@ class RosterNameThatFaceTest extends SakaiUiTestBase {
             response -> response.url().contains("/card-game/users/") && response.url().contains("/checkResult"),
             () -> game.locator("[data-check]").click());
         assertTrue(saved.ok(), "Saving the guess: HTTP " + saved.status());
-    }
-
-    /**
-     * Whether the game already counts a student as learned, with the same rule as the game: marked as learned, or
-     * at least cardgame.minAttempts attempts (5 by default) with a hit ratio of cardgame.minHitRatio (0.5 by default).
-     */
-    private boolean learned(String userId) {
-        String site = "/api/sites/" + sakai.siteIdFromUrl(siteUrl) + "/card-game/";
-        APIResponse configResponse = page.request().get(site + "config");
-        APIResponse usersResponse = page.request().get(site + "users");
-        try {
-            JsonObject config = JsonParser.parseString(configResponse.text()).getAsJsonObject();
-            for (JsonElement element : JsonParser.parseString(usersResponse.text()).getAsJsonArray()) {
-                JsonObject user = element.getAsJsonObject();
-                if (userId.equals(user.get("id").getAsString())) {
-                    int hits = user.get("hits").getAsInt();
-                    int attempts = hits + user.get("misses").getAsInt();
-                    return user.get("markedAsLearned").getAsBoolean()
-                        || attempts >= config.get("minAttempts").getAsInt()
-                        && (double) hits / attempts >= config.get("minHitRatio").getAsDouble();
-                }
-            }
-            throw new AssertionError(userId + " is not in the game: " + usersResponse.text());
-        } finally {
-            configResponse.dispose();
-            usersResponse.dispose();
-        }
     }
 
     private void openGame() {
