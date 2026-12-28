@@ -166,9 +166,8 @@ public class SecureDeliveryController extends AbstractSakaiApiController {
 
 
     private String getSebConfigFileName(PublishedAssessmentFacade publishedAssessment) {
-        String fileName = publishedAssessment.getTitle() + ".seb";
-        fileName = StringUtils.remove(fileName, " " + publishedAssessment.getAssessmentMetaDataByLabel(
-                SecureDeliveryServiceAPI.TITLE_DECORATION));
+        String fileName = SecureDeliveryServiceAPI.removeTitleDecoration(publishedAssessment.getTitle(),
+                publishedAssessment.getAssessmentMetaDataByLabel(SecureDeliveryServiceAPI.TITLE_DECORATION)) + ".seb";
         return cleanFileName(fileName);
     }
 
