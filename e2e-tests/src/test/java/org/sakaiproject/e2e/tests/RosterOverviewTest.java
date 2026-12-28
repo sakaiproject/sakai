@@ -68,7 +68,10 @@ class RosterOverviewTest extends SakaiUiTestBase {
     private TestUser tom;
     private String adaId;
     private String bobId;
+    private static final List<String> CANDIDATE_DETAILS = List.of("Student Number", "Special Needs", "Notes");
+
     private boolean viewEmail;
+    private boolean viewCandidateDetails;
     private boolean showVisits;
     private boolean pictureUploaded;
 
@@ -156,16 +159,18 @@ class RosterOverviewTest extends SakaiUiTestBase {
 
         // 1.05 the student number and the additional information pop-up; the demo candidate details provider
         // leaves about one user in ten without them, so the first participant who has them is used
-        Locator withDetails = page.locator("#roster-members-content .roster-entry").filter(new Locator.FilterOptions()
-            .setHas(page.locator("button.additional-info"))).first();
-        assertThat(withDetails.locator(".roster-card-label").filter(new Locator.FilterOptions().setHasText("Student Number")))
-            .hasCount(1);
-        String name = withDetails.locator(".roster-card-value").first().innerText().trim();
-        withDetails.locator("button.additional-info").click();
-        Locator additional = page.locator("#roster-modal");
-        assertThat(additional.locator(".modal-title")).hasText("Additional information of user " + name);
-        additional.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Close")).click();
-        assertThat(additional).isHidden();
+        if (viewCandidateDetails) {
+            Locator withDetails = page.locator("#roster-members-content .roster-entry")
+                .filter(new Locator.FilterOptions().setHas(page.locator("button.additional-info"))).first();
+            assertThat(withDetails.locator(".roster-card-label")
+                .filter(new Locator.FilterOptions().setHasText("Student Number"))).hasCount(1);
+            String name = withDetails.locator(".roster-card-value").first().innerText().trim();
+            withDetails.locator("button.additional-info").click();
+            Locator additional = page.locator("#roster-modal");
+            assertThat(additional.locator(".modal-title")).hasText("Additional information of user " + name);
+            additional.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Close")).click();
+            assertThat(additional).isHidden();
+        }
 
         // 1.06 and 1.07 the photo grid, and the profile of a member from their photo
         page.locator("#roster-photo-view-radio").check();
@@ -283,9 +288,8 @@ class RosterOverviewTest extends SakaiUiTestBase {
         page.locator("#roster-card-view-radio").check();
         List<List<String>> rows = export();
         // the site title comes before the column names
-        List<String> columns = rows.get(1).stream().filter(column -> viewEmail || !"Email".equals(column)).toList();
         assertEquals(List.of(shownLabels("Name", "User ID", "Email", "Student Number", "Special Needs", "Notes", "Role")),
-            columns, "Exported columns: " + rows);
+            rows.get(1), "Exported columns: " + rows);
         assertEquals(8, rows.size(), "The title, the column names and the six participants: " + rows);
         assertRow(rows, ada, "Student");
         assertRow(rows, tom, "Teaching Assistant");
@@ -313,15 +317,18 @@ class RosterOverviewTest extends SakaiUiTestBase {
         assertThat(page.locator("#roster-members-content .roster-entry"))
             .hasCount(6, new LocatorAssertions.HasCountOptions().setTimeout(20_000));
         viewEmail = (Boolean) page.evaluate("() => roster.viewEmail === true");
+        viewCandidateDetails = (Boolean) page.evaluate("() => roster.viewCandidateDetails === true");
         showVisits = (Boolean) page.evaluate("() => roster.showVisits === true");
     }
 
     /**
-     * The expected labels. Email is only checked when the server shows it (roster_view_email, true by default), and
-     * the visits with roster.showVisits=true (false by default).
+     * The expected labels. Email is only checked when the server shows it (roster_view_email, true by default), the
+     * student number, special needs and notes with roster_view_candidate_details (true by default), and the visits
+     * with roster.showVisits=true (false by default).
      */
     private String[] shownLabels(String... labels) {
         return Arrays.stream(labels).filter(label -> viewEmail || !"Email".equals(label))
+            .filter(label -> viewCandidateDetails || !CANDIDATE_DETAILS.contains(label))
             .filter(label -> showVisits || !label.endsWith(" Visits") && !"Last Visit".equals(label))
             .toArray(String[]::new);
     }

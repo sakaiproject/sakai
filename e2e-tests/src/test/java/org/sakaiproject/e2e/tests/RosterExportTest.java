@@ -64,7 +64,10 @@ class RosterExportTest extends SakaiUiTestBase {
     private TestUser ada;
     private TestUser bob;
     private TestUser cy;
+    private static final List<String> CANDIDATE_DETAILS = List.of("Student Number", "Special Needs", "Notes");
+
     private boolean viewEmail;
+    private boolean viewCandidateDetails;
 
     @BeforeEach
     void createSite() {
@@ -167,6 +170,7 @@ class RosterExportTest extends SakaiUiTestBase {
         assertThat(page.locator("#roster-members-content .roster-entry"))
             .hasCount(5, new LocatorAssertions.HasCountOptions().setTimeout(20_000));
         viewEmail = (Boolean) page.evaluate("() => roster.viewEmail === true");
+        viewCandidateDetails = (Boolean) page.evaluate("() => roster.viewCandidateDetails === true");
     }
 
     private void addLabSection(String title) {
@@ -195,15 +199,19 @@ class RosterExportTest extends SakaiUiTestBase {
         }
     }
 
-    /** The column names, without Email when the server hides it (roster_view_email, true by default). */
+    /**
+     * The expected column names: Email only when the server shows it (roster_view_email, true by default), and the
+     * student number, special needs and notes with roster_view_candidate_details (true by default).
+     */
     private List<String> columns() {
-        return COLUMNS.stream().filter(column -> viewEmail || !"Email".equals(column)).toList();
+        return COLUMNS.stream().filter(column -> viewEmail || !"Email".equals(column))
+            .filter(column -> viewCandidateDetails || !CANDIDATE_DETAILS.contains(column))
+            .toList();
     }
 
-    /** The column names after the title rows, without Email when the server hides it. */
-    private List<String> header(List<List<String>> rows) {
-        return rows.stream().filter(row -> row.contains("User ID")).findFirst().orElseThrow().stream()
-            .filter(column -> viewEmail || !"Email".equals(column)).toList();
+    /** The exported column names, after the title rows. */
+    private static List<String> header(List<List<String>> rows) {
+        return rows.stream().filter(row -> row.contains("User ID")).findFirst().orElseThrow();
     }
 
     /** The user ids listed under a group's title in the Groups sheet, up to the next group. */
