@@ -19,6 +19,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.google.gson.JsonElement;
@@ -231,11 +232,18 @@ class RosterNameThatFaceTest extends SakaiUiTestBase {
         }
         // the game shows official photos unless cardgame.showOfficialPhoto=false, as in the Playwright CI
         sakai.login(INSTRUCTOR);
-        APIResponse players = page.request().get("/api/sites/" + sakai.siteIdFromUrl(siteUrl) + "/card-game/users");
+        String api = "/api/sites/" + sakai.siteIdFromUrl(siteUrl) + "/card-game/";
+        APIResponse config = page.request().get(api + "config");
+        assertTrue(config.ok(), "Game configuration: HTTP " + config.status());
+        boolean officialPhotos = JsonParser.parseString(config.text()).getAsJsonObject().get("showOfficialPhoto")
+            .getAsBoolean();
+        config.dispose();
+        assumeFalse(officialPhotos, "The game uses official photos, not the uploaded pictures (cardgame.showOfficialPhoto)");
+        APIResponse players = page.request().get(api + "users");
         String body = players.text();
+        assertTrue(players.ok(), "Game students: HTTP " + players.status());
         players.dispose();
-        assumeTrue(names.keySet().stream().allMatch(body::contains),
-            "The game uses official photos, not the uploaded pictures (cardgame.showOfficialPhoto)");
+        assertTrue(names.keySet().stream().allMatch(body::contains), "Both students are in the game: " + body);
     }
 
     /** Checks the chosen name and waits until the game has saved the result. */
