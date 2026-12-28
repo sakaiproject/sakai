@@ -26,6 +26,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Response;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.FormData;
 import com.microsoft.playwright.options.RequestOptions;
@@ -116,7 +117,7 @@ class RosterNameThatFaceTest extends SakaiUiTestBase {
         // the right name
         String first = currentStudent();
         guess(names.get(first));
-        game.locator("[data-check]").click();
+        checkGuess();
         Locator banner = game.locator("#feedback-banner");
         assertThat(banner).hasClass(Pattern.compile("sak-banner-success"));
         assertThat(banner).containsText("Correct! That was " + names.get(first) + "!");
@@ -152,11 +153,12 @@ class RosterNameThatFaceTest extends SakaiUiTestBase {
         // a known student leaves the round and counts as learned
         String known = currentStudent();
         guess(names.get(known));
-        game.locator("[data-check]").click();
+        checkGuess();
         assertThat(banner).hasClass(Pattern.compile("sak-banner-success"));
         if (learned(known)) {
             // a low cardgame.minAttempts already counts the student as learned, so the link is not offered
             assertThat(banner.locator("[data-mark-learned]")).hasCount(0);
+            game.locator("[data-continue]").click();
         } else {
             banner.locator("[data-mark-learned]").click();
         }
@@ -234,6 +236,14 @@ class RosterNameThatFaceTest extends SakaiUiTestBase {
         players.dispose();
         assumeTrue(names.keySet().stream().allMatch(body::contains),
             "The game uses official photos, not the uploaded pictures (cardgame.showOfficialPhoto)");
+    }
+
+    /** Checks the chosen name and waits until the game has saved the result. */
+    private void checkGuess() {
+        Response saved = page.waitForResponse(
+            response -> response.url().contains("/card-game/users/") && response.url().contains("/checkResult"),
+            () -> game.locator("[data-check]").click());
+        assertTrue(saved.ok(), "Saving the guess: HTTP " + saved.status());
     }
 
     /**
