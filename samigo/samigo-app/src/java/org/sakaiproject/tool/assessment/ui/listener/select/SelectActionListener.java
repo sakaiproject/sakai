@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -406,7 +407,7 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
       Map<Long, String> secureDeliveryModuleIdsByAssessment = getSecureDeliveryModuleIdsByAssessment(
         takeablePublishedList, publishedAssessmentService);
       applySecureDeliveryUrls(takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery,
-        AgentFacade.getAgentString());
+        AgentFacade.getAgentString(), new ResourceLoader().getLocale());
     } else {
       // If secure delivery modules are not available, set an empty html fragment string
       select.setSecureDeliveryHTMLFragments( "" );
@@ -881,9 +882,10 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
   void applySecureDeliveryUrls(List<DeliveryBeanie> takeablePublishedList,
                                Map<Long, String> secureDeliveryModuleIdsByAssessment,
                                SecureDeliveryServiceAPI secureDelivery,
-                               String userId) {
+                               String userId,
+                               Locale locale) {
       for (DeliveryBeanie deliveryBeanie : takeablePublishedList) {
-          deliveryBeanie.setSecureDelivery(false);
+          deliveryBeanie.setSecureDeliveryModuleName(null);
           if (!NumberUtils.isCreatable(deliveryBeanie.getAssessmentId())) {
               deliveryBeanie.setAlternativeDeliveryUrl("");
               continue;
@@ -896,7 +898,8 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
               continue;
           }
 
-          deliveryBeanie.setSecureDelivery(true);
+          deliveryBeanie.setSecureDeliveryModuleName(
+                  secureDelivery.getSecureDeliveryServiceNameForModule(moduleId, locale).orElse(null));
           deliveryBeanie.setAlternativeDeliveryUrl(
                   secureDelivery.getAlternativeDeliveryUrl(moduleId, publishedAssessmentId, userId).orElse(""));
       }

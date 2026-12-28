@@ -29,8 +29,9 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 import java.util.TimeZone;
 import java.util.stream.Collectors;
 
@@ -86,8 +87,9 @@ public class AuthorBean extends SpringBeanAutowiringSupport implements Serializa
   private List allAssessments;
   private List inactivePublishedAssessments;
   private Map<String, String> groups;
-  private Set<Long> secureDeliveryAssessmentIds;
-  private Set<Long> secureDeliveryPublishedAssessmentIds;
+  // Name of the secure delivery module (e.g. Safe Exam Browser) of each assessment that uses one, by id
+  private Map<Long, String> secureDeliveryModuleNames;
+  private Map<Long, String> secureDeliveryPublishedModuleNames;
   private SelectItem[] assessmentTemplates;
   private boolean showCompleteAssessment;
   private String totalPoints;
@@ -254,14 +256,16 @@ public class AuthorBean extends SpringBeanAutowiringSupport implements Serializa
   public void setAllAssessments(List allAssessments) {
     this.allAssessments = allAssessments;
 
-    // Ids of the assessments with Safe Exam Browser (or other secure delivery module), shown with a lock in the list.
+    // Assessments with a secure delivery module (e.g. Safe Exam Browser) are shown with a lock and the module name.
     // Skip the queries when no secure delivery module is available.
     if (secureDeliveryService != null && secureDeliveryService.isSecureDeliveryAvaliable()) {
-      this.secureDeliveryAssessmentIds = assessmentService.getSecureDeliveryAssessmentIds();
-      this.secureDeliveryPublishedAssessmentIds = publishedAssessmentService.getSecureDeliveryPublishedAssessmentIds(AgentFacade.getCurrentSiteId());
+      Locale locale = new ResourceLoader().getLocale();
+      this.secureDeliveryModuleNames = moduleNames(assessmentService.getSecureDeliveryModuleIds(), locale);
+      this.secureDeliveryPublishedModuleNames = moduleNames(
+          publishedAssessmentService.getSecureDeliveryModuleIdsForPublishedAssessments(AgentFacade.getCurrentSiteId()), locale);
     } else {
-      this.secureDeliveryAssessmentIds = Collections.emptySet();
-      this.secureDeliveryPublishedAssessmentIds = Collections.emptySet();
+      this.secureDeliveryModuleNames = Collections.emptyMap();
+      this.secureDeliveryPublishedModuleNames = Collections.emptyMap();
     }
 
     if (this.isGroupFilterEnabled()) {
@@ -293,12 +297,22 @@ public class AuthorBean extends SpringBeanAutowiringSupport implements Serializa
     return allAssessments;
   }
 
-  public Set<Long> getSecureDeliveryAssessmentIds() {
-    return secureDeliveryAssessmentIds;
+  public Map<Long, String> getSecureDeliveryModuleNames() {
+    return secureDeliveryModuleNames;
   }
 
-  public Set<Long> getSecureDeliveryPublishedAssessmentIds() {
-    return secureDeliveryPublishedAssessmentIds;
+  public Map<Long, String> getSecureDeliveryPublishedModuleNames() {
+    return secureDeliveryPublishedModuleNames;
+  }
+
+  /** Module names by assessment id, leaving out modules that are no longer installed. */
+  private Map<Long, String> moduleNames(Map<Long, String> moduleIds, Locale locale) {
+    Map<String, Optional<String>> namesByModule = new HashMap<>();
+    Map<Long, String> names = new HashMap<>();
+    moduleIds.forEach((assessmentId, moduleId) -> namesByModule
+        .computeIfAbsent(moduleId, id -> secureDeliveryService.getSecureDeliveryServiceNameForModule(id, locale))
+        .ifPresent(name -> names.put(assessmentId, name)));
+    return names;
   }
 
   public void setInactivePublishedAssessments(List inactivePublishedAssessments){

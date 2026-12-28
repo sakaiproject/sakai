@@ -1714,16 +1714,16 @@ public class PublishedAssessmentFacadeQueries implements PublishedAssessmentFaca
         return authors;
     }
 
-	public Set<Long> getSecureDeliveryPublishedAssessmentIds(final String siteAgentId) {
+	public Map<Long, String> getSecureDeliveryModuleIdsForPublishedAssessments(final String siteAgentId) {
 		Session session = sessionFactory.getCurrentSession();
 		CriteriaBuilder cb = session.getCriteriaBuilder();
-		CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+		CriteriaQuery<Tuple> cq = cb.createTupleQuery();
 
 		Root<PublishedAssessmentData> pRoot = cq.from(PublishedAssessmentData.class);
 		Root<PublishedMetaData> mRoot = cq.from(PublishedMetaData.class);
 		Root<AuthorizationData> zRoot = cq.from(AuthorizationData.class);
 
-		cq.select(pRoot.get("publishedAssessmentId"))
+		cq.multiselect(pRoot.get("publishedAssessmentId"), mRoot.get("entry"))
 			.where(
 				cb.equal(pRoot, mRoot.get("assessment")),
 				cb.equal(mRoot.get("label"), SecureDeliveryServiceAPI.MODULE_KEY),
@@ -1732,7 +1732,8 @@ public class PublishedAssessmentFacadeQueries implements PublishedAssessmentFaca
 				cb.equal(zRoot.get("functionId"), "OWN_PUBLISHED_ASSESSMENT"),
 				cb.equal(zRoot.get("agentIdString"), siteAgentId));
 
-		return new HashSet<>(session.createQuery(cq).getResultList());
+		return session.createQuery(cq).getResultList().stream()
+				.collect(Collectors.toMap(t -> t.get(0, Long.class), t -> t.get(1, String.class), (a, b) -> a));
 	}
 
 	// This is for instructors view (author index page)

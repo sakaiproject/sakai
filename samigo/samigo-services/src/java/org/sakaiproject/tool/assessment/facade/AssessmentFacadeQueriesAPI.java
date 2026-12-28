@@ -134,9 +134,9 @@ public interface AssessmentFacadeQueriesAPI {
 																	 boolean ascending);
 
 	/**
-	 * Ids of the site's draft assessments that use a secure delivery module (e.g. Safe Exam Browser).
+	 * Secure delivery module ids (e.g. Safe Exam Browser) of the site's draft assessments that use one, by assessment id.
 	 */
-	public Set<Long> getSecureDeliveryAssessmentIdsByAgent(String siteAgentId);
+	public Map<Long, String> getSecureDeliveryModuleIdsByAgent(String siteAgentId);
 
 	public List<AssessmentFacade> getBasicInfoOfAllActiveAssessmentsByAgent(String orderBy,
 																			String siteAgentId, boolean ascending);

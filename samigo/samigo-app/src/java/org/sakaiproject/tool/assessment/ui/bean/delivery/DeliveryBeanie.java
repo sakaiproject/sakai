@@ -76,8 +76,8 @@ public class DeliveryBeanie
   private int timeLimit_minute;
   private String finalScore;
   private String alternativeDeliveryUrl;
-  // True when the assessment uses a secure delivery module (e.g. Safe Exam Browser)
-  @Getter @Setter private boolean secureDelivery;
+  // Name of the secure delivery module (e.g. Safe Exam Browser) the assessment uses, if any
+  @Getter @Setter private String secureDeliveryModuleName;
   private boolean isAssessmentBeanie=false;
 
   // display * and notes for multiple submissions 

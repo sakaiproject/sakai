@@ -318,10 +318,13 @@
                         <h:outputText styleClass="spanValue" value="#{assessment.title}" />
                     </strong>
 
-                    <h:panelGroup rendered="#{(assessment['class'].simpleName == 'AssessmentFacade' and author.secureDeliveryAssessmentIds.contains(assessment.assessmentBaseId))
-                                           or (assessment['class'].simpleName == 'PublishedAssessmentFacade' and author.secureDeliveryPublishedAssessmentIds.contains(assessment.publishedAssessmentId))}">
-                        <f:verbatim><span class="fa fa-fw fa-lock ms-1" aria-hidden="true" title="</f:verbatim><h:outputText value="#{authorFrontDoorMessages.assessment_secure_delivery}" /><f:verbatim>"></span></f:verbatim>
-                        <h:outputText styleClass="visually-hidden" value="#{authorFrontDoorMessages.assessment_secure_delivery}" />
+                    <h:panelGroup rendered="#{assessment['class'].simpleName == 'AssessmentFacade' and not empty author.secureDeliveryModuleNames[assessment.assessmentBaseId]}">
+                        <f:verbatim><span class="fa fa-fw fa-lock ms-1" aria-hidden="true" title="</f:verbatim><h:outputFormat value="#{authorFrontDoorMessages.assessment_secure_delivery}"><f:param value="#{author.secureDeliveryModuleNames[assessment.assessmentBaseId]}" /></h:outputFormat><f:verbatim>"></span></f:verbatim>
+                        <h:outputFormat styleClass="visually-hidden" value="#{authorFrontDoorMessages.assessment_secure_delivery}"><f:param value="#{author.secureDeliveryModuleNames[assessment.assessmentBaseId]}" /></h:outputFormat>
+                    </h:panelGroup>
+                    <h:panelGroup rendered="#{assessment['class'].simpleName == 'PublishedAssessmentFacade' and not empty author.secureDeliveryPublishedModuleNames[assessment.publishedAssessmentId]}">
+                        <f:verbatim><span class="fa fa-fw fa-lock ms-1" aria-hidden="true" title="</f:verbatim><h:outputFormat value="#{authorFrontDoorMessages.assessment_secure_delivery}"><f:param value="#{author.secureDeliveryPublishedModuleNames[assessment.publishedAssessmentId]}" /></h:outputFormat><f:verbatim>"></span></f:verbatim>
+                        <h:outputFormat styleClass="visually-hidden" value="#{authorFrontDoorMessages.assessment_secure_delivery}"><f:param value="#{author.secureDeliveryPublishedModuleNames[assessment.publishedAssessmentId]}" /></h:outputFormat>
                     </h:panelGroup>
 
                 </t:column>

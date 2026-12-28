@@ -110,6 +110,7 @@ import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServ
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Join;
@@ -723,15 +724,15 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 		return assessmentList;
 	}
 
-	public Set<Long> getSecureDeliveryAssessmentIdsByAgent(final String siteAgentId) {
+	public Map<Long, String> getSecureDeliveryModuleIdsByAgent(final String siteAgentId) {
 		Session session = sessionFactory.getCurrentSession();
 		CriteriaBuilder cb = session.getCriteriaBuilder();
-		CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+		CriteriaQuery<Tuple> cq = cb.createTupleQuery();
 
 		Root<AssessmentMetaData> mRoot = cq.from(AssessmentMetaData.class);
 		Root<AuthorizationData> zRoot = cq.from(AuthorizationData.class);
 
-		cq.select(mRoot.get("assessment").get("assessmentBaseId"))
+		cq.multiselect(mRoot.get("assessment").get("assessmentBaseId"), mRoot.get("entry"))
 			.where(
 				cb.equal(mRoot.get("label"), SecureDeliveryServiceAPI.MODULE_KEY),
 				cb.notEqual(mRoot.get("entry"), SecureDeliveryServiceAPI.NONE_ID),
@@ -739,7 +740,8 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 				cb.equal(zRoot.get("functionId"), "EDIT_ASSESSMENT"),
 				cb.equal(zRoot.get("agentIdString"), siteAgentId));
 
-		return new HashSet<>(session.createQuery(cq).getResultList());
+		return session.createQuery(cq).getResultList().stream()
+				.collect(Collectors.toMap(t -> t.get(0, Long.class), t -> t.get(1, String.class), (a, b) -> a));
 	}
 
 	public List<AssessmentFacade> getBasicInfoOfAllActiveAssessmentsByAgent(String orderBy, final String siteAgentId, boolean ascending) {

@@ -16,8 +16,7 @@
 package org.sakaiproject.tool.assessment.ui.listener.select;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -28,6 +27,7 @@ import static org.mockito.Mockito.when;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -72,19 +72,22 @@ public class SelectActionListenerTest {
 
         when(secureDelivery.getAlternativeDeliveryUrl("module-c", 103L, "student-1"))
                 .thenReturn(Optional.of("https://example.test/launch"));
+        when(secureDelivery.getSecureDeliveryServiceNameForModule("module-c", Locale.ENGLISH))
+                .thenReturn(Optional.of("Module C"));
 
         listener.applySecureDeliveryUrls(
-                takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery, "student-1");
+                takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery, "student-1", Locale.ENGLISH);
 
         assertEquals("", takeablePublishedList.get(0).getAlternativeDeliveryUrl());
         assertEquals("", takeablePublishedList.get(1).getAlternativeDeliveryUrl());
         assertEquals("https://example.test/launch", takeablePublishedList.get(2).getAlternativeDeliveryUrl());
         assertEquals("", takeablePublishedList.get(3).getAlternativeDeliveryUrl());
-        assertFalse(takeablePublishedList.get(0).isSecureDelivery());
-        assertFalse(takeablePublishedList.get(1).isSecureDelivery());
-        assertTrue(takeablePublishedList.get(2).isSecureDelivery());
-        assertFalse(takeablePublishedList.get(3).isSecureDelivery());
+        assertNull(takeablePublishedList.get(0).getSecureDeliveryModuleName());
+        assertNull(takeablePublishedList.get(1).getSecureDeliveryModuleName());
+        assertEquals("Module C", takeablePublishedList.get(2).getSecureDeliveryModuleName());
+        assertNull(takeablePublishedList.get(3).getSecureDeliveryModuleName());
         verify(secureDelivery).getAlternativeDeliveryUrl("module-c", 103L, "student-1");
+        verify(secureDelivery).getSecureDeliveryServiceNameForModule("module-c", Locale.ENGLISH);
         verifyNoMoreInteractions(secureDelivery);
     }
 

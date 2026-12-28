@@ -206,9 +206,10 @@ public interface PublishedAssessmentFacadeQueriesAPI
   public List<PublishedAssessmentFacade> getBasicInfoOfAllPublishedAssessments2(String orderBy, boolean ascending, String siteId);
 
   /**
-   * Ids of the site's published assessments that use a secure delivery module (e.g. Safe Exam Browser).
+   * Secure delivery module ids (e.g. Safe Exam Browser) of the site's published assessments that use one,
+   * by published assessment id.
    */
-  public Set<Long> getSecureDeliveryPublishedAssessmentIds(String siteId);
+  public Map<Long, String> getSecureDeliveryModuleIdsForPublishedAssessments(String siteId);
   
   /**
    * return an array list of the last AssessmentGradingFacade per assessment that
