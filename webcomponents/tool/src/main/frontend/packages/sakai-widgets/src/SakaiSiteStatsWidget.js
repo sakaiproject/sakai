@@ -12,6 +12,7 @@ export class SakaiSiteStatsWidget extends SakaiDashboardWidget {
     sitestatsWidgetId: { attribute: "sitestats-widget-id", type: String },
     revealOnClick: { attribute: "reveal-on-click", type: Boolean },
     _forbidden: { state: true },
+    _revealStatusMessage: { state: true },
   };
 
   static styles = [
@@ -46,6 +47,16 @@ export class SakaiSiteStatsWidget extends SakaiDashboardWidget {
         flex: 0 0 auto;
         min-width: 0;
       }
+
+      .sitestats-metrics-status {
+        flex: 0 0 auto;
+        padding: 0.25rem 0.75rem;
+        font-size: 0.8125rem;
+        line-height: 1.3;
+        text-align: center;
+        color: var(--sakai-text-color-2, #555);
+        background-color: var(--sakai-dashboard-widget-secondary-bg-color, transparent);
+      }
     `,
   ];
 
@@ -56,6 +67,8 @@ export class SakaiSiteStatsWidget extends SakaiDashboardWidget {
     this.revealOnClick = true;
     this._forbidden = false;
     this.addEventListener("sitestats-unavailable", this._onUnavailable);
+    this.addEventListener("reveal-status-change", this._onRevealStatusChange);
+    this._revealStatusMessage = null;
   }
 
   set sitestatsWidgetId(value) {
@@ -102,6 +115,10 @@ export class SakaiSiteStatsWidget extends SakaiDashboardWidget {
     }
   };
 
+  _onRevealStatusChange = e => {
+    this._revealStatusMessage = e.detail?.message ?? null;
+  };
+
   shouldUpdate() {
     return this._baseI18n && this.title && !this._forbidden;
   }
@@ -117,8 +134,12 @@ export class SakaiSiteStatsWidget extends SakaiDashboardWidget {
         <sakai-sitestats-widget-metrics
             dashboard
             ?reveal-on-click=${this.revealOnClick && [ "grades", "student-grades" ].includes(this.sitestatsWidgetId)}
-            endpoint="${ifDefined(this._endpoint("metrics"))}">
+            endpoint="${ifDefined(this._endpoint("metrics"))}"
+            @reveal-status-change=${this._onRevealStatusChange}>
         </sakai-sitestats-widget-metrics>
+        ${this._revealStatusMessage ? html`
+          <div class="sitestats-metrics-status" aria-live="polite">${this._revealStatusMessage}</div>
+        ` : nothing}
         <sakai-sitestats-highlights
             dashboard
             class="sitestats-highlights"

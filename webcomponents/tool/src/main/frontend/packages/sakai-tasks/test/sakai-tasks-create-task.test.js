@@ -2,7 +2,7 @@ import "../sakai-tasks-create-task.js";
 import * as data from "./data.js";
 import * as dialogContentData from "../../sakai-dialog-content/test/data.js";
 import * as groupPickerData from "../../sakai-group-picker/test/data.js";
-import { SITE } from "../src/assignation-types.js";
+import { GROUP, SITE } from "../src/assignation-types.js";
 import { elementUpdated, expect, fixture, html } from "@open-wc/testing";
 import fetchMock from "fetch-mock";
 describe("sakai-tasks-create-task tests", () => {
@@ -42,7 +42,7 @@ describe("sakai-tasks-create-task tests", () => {
       <sakai-tasks-create-task user-id="${data.userId}"></sakai-tasks-create-task>
     `);
 
-    el.assignationType = SITE;
+    el._assignationType = SITE;
 
     const description = "Go to space";
     const notes = "This task is about going to space";
@@ -119,6 +119,26 @@ describe("sakai-tasks-create-task tests", () => {
     await expect(el).to.be.accessible();
 
     expect(el.shadowRoot.getElementById("task-groups")).to.exist;
+    expect(el.shadowRoot.querySelector("sakai-group-picker")).to.not.exist;
+
+    el.shadowRoot.getElementById("task-groups").click();
+    await elementUpdated(el);
+    expect(el._assignationType).to.equal(GROUP);
     expect(el.shadowRoot.querySelector("sakai-group-picker")).to.exist;
+
+    const selected = [ groupPickerData.groups[0].reference ];
+    el._handleGroupsSelected({ detail: { value: selected } });
+    await elementUpdated(el);
+    expect(el._selectedGroups).to.deep.equal(selected);
+
+    el.shadowRoot.getElementById("task-students").click();
+    await elementUpdated(el);
+    expect(el.shadowRoot.querySelector("sakai-group-picker")).to.not.exist;
+    expect(el._selectedGroups).to.deep.equal(selected);
+
+    el.shadowRoot.getElementById("task-groups").click();
+    await elementUpdated(el);
+    expect(el.shadowRoot.querySelector("sakai-group-picker")).to.exist;
+    expect(el._selectedGroups).to.deep.equal(selected);
   });
 });

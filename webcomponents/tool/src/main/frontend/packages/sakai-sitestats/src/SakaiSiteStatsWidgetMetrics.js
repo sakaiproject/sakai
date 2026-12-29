@@ -54,6 +54,11 @@ export class SakaiSiteStatsWidgetMetrics extends SakaiShadowElement {
       this._revealedMetrics = new Set();
       this._load();
     }
+    if (changedProperties.has("endpoint") || changedProperties.has("_metrics")
+        || changedProperties.has("revealOnClick") || changedProperties.has("_i18n")
+        || changedProperties.has("_loading") || changedProperties.has("_error")) {
+      this._emitRevealStatus();
+    }
   }
 
   disconnectedCallback() {
@@ -95,6 +100,22 @@ export class SakaiSiteStatsWidgetMetrics extends SakaiShadowElement {
         ${this._metrics.map(metric => this._renderMetric(metric))}
       </dl>
     `;
+  }
+
+  _revealStatusMessage() {
+    if (!this.revealOnClick || this._loading || this._error || !this._metrics?.length) {
+      return null;
+    }
+    const hasHiddenMetrics = this._metrics.some(m => !this._revealedMetrics.has(m.id));
+    return hasHiddenMetrics ? this._i18n?.score_reveal_msg : this._i18n?.score_hide_msg;
+  }
+
+  _emitRevealStatus() {
+    this.dispatchEvent(new CustomEvent("reveal-status-change", {
+      detail: { message: this._revealStatusMessage() },
+      bubbles: true,
+      composed: true,
+    }));
   }
 
   _renderMetric(metric) {
@@ -186,6 +207,7 @@ export class SakaiSiteStatsWidgetMetrics extends SakaiShadowElement {
       revealed.add(id);
     }
     this._revealedMetrics = revealed;
+    this._emitRevealStatus();
   }
 
   _dashboardValue(snapshot) {

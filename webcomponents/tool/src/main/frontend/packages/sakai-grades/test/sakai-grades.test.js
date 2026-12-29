@@ -101,7 +101,7 @@ describe("sakai-grades tests", () => {
       }
       const label = button.getAttribute("aria-label");
       expect(button.hasAttribute("aria-describedby")).to.be.false;
-      expect(el.renderRoot.querySelector("#score-reveal-instruction").textContent).to.equal("Reveal scores by clicking on them");
+      expect(el.renderRoot.querySelector("#widget-status").textContent).to.equal("Reveal scores by clicking on them");
       expect(button.getAttribute("aria-pressed")).to.equal("false");
       expect(score.getAttribute("aria-hidden")).to.equal("true");
       expect(getComputedStyle(score).filter).to.equal("blur(3px)");
@@ -128,7 +128,16 @@ describe("sakai-grades tests", () => {
         expect(secondButton.getAttribute("aria-pressed")).to.equal("false");
         expect(secondScore.getAttribute("aria-hidden")).to.equal("true");
         expect(getComputedStyle(secondScore).filter).to.equal("blur(3px)");
+        expect(el.renderRoot.querySelector("#widget-status").textContent).to.equal("Reveal scores by clicking on them");
       }
+
+      for (const toggle of el.renderRoot.querySelectorAll(".score-toggle")) {
+        if (toggle.getAttribute("aria-pressed") === "false") {
+          toggle.click();
+        }
+      }
+      await elementUpdated(el);
+      expect(el.renderRoot.querySelector("#widget-status").textContent).to.equal("Click a score to hide it again");
       expect(el.secret).to.be.true;
 
       el.filtersOpen = true;
