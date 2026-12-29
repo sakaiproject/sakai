@@ -106,7 +106,6 @@ import org.sakaiproject.tool.assessment.facade.util.PagingUtilQueriesAPI;
 import org.sakaiproject.tool.assessment.osid.shared.impl.IdImpl;
 import org.sakaiproject.tool.assessment.services.QuestionPoolService;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
-import org.sakaiproject.tool.assessment.services.assessment.SecureDeliverySeb;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.annotation.Transactional;
@@ -735,13 +734,13 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 		Root<AuthorizationData> zRoot = cq.from(AuthorizationData.class);
 		Root<AssessmentAccessControl> acRoot = cq.from(AssessmentAccessControl.class);
 
-		// The lock icon marks assessments delivered through Safe Exam Browser
-		Subquery<Long> seb = cq.subquery(Long.class);
-		Root<AssessmentMetaData> mRoot = seb.from(AssessmentMetaData.class);
-		seb.select(mRoot.get("id")).where(
+		// The lock icon marks assessments that require a secure delivery module
+		Subquery<Long> secureDelivery = cq.subquery(Long.class);
+		Root<AssessmentMetaData> mRoot = secureDelivery.from(AssessmentMetaData.class);
+		secureDelivery.select(mRoot.get("id")).where(
 			cb.equal(mRoot.get("assessment"), aRoot),
 			cb.equal(mRoot.get("label"), SecureDeliveryServiceAPI.MODULE_KEY),
-			cb.equal(mRoot.get("entry"), SecureDeliverySeb.MODULE_NAME));
+			cb.notEqual(mRoot.get("entry"), SecureDeliveryServiceAPI.NONE_ID));
 
 		cq.select(cb.construct(AssessmentData.class,
 			aRoot.get("assessmentBaseId"),
@@ -751,7 +750,7 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 			acRoot.get("startDate"),
 			acRoot.get("dueDate"),
 			acRoot.get("releaseTo"),
-			cb.<Boolean>selectCase().when(cb.exists(seb), true).otherwise(false)));
+			cb.<Boolean>selectCase().when(cb.exists(secureDelivery), true).otherwise(false)));
 
 		cq.where(
 			cb.equal(aRoot.get("status"), 1),
@@ -833,12 +832,12 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 
 				if (!commonKeys.isEmpty() || (releaseToGroups.isEmpty() && service.isUserAbleToGradeAll(site.getId(), userId))) {
 					AssessmentFacade f = new AssessmentFacade(a.getAssessmentBaseId(), a.getTitle(), a.getLastModifiedDate(), a.getStartDate(), a.getDueDate(), a.getReleaseTo(), releaseToGroups, lastModifiedBy, questionSize);
-					f.setSebRequired(a.isSebRequired());
+					f.setSecureDeliveryRequired(a.isSecureDeliveryRequired());
 					assessmentList.add(f);
 				}
 			} else {
 				AssessmentFacade f = new AssessmentFacade(a.getAssessmentBaseId(), a.getTitle(), a.getLastModifiedDate(), a.getStartDate(), a.getDueDate(), a.getReleaseTo(), releaseToGroups, lastModifiedBy, questionSize);
-				f.setSebRequired(a.isSebRequired());
+				f.setSecureDeliveryRequired(a.isSecureDeliveryRequired());
 				assessmentList.add(f);
 			}
 		}

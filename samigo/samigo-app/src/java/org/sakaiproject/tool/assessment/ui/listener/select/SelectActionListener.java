@@ -50,7 +50,6 @@ import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacadeQueries;
 import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacadeQueriesAPI;
 import org.sakaiproject.tool.assessment.services.GradingService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
-import org.sakaiproject.tool.assessment.services.assessment.SecureDeliverySeb;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.tool.assessment.ui.bean.authz.AuthorizationBean;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
@@ -891,11 +890,12 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
 
           Long publishedAssessmentId = Long.valueOf(deliveryBeanie.getAssessmentId());
           String moduleId = StringUtils.trimToNull(secureDeliveryModuleIdsByAssessment.get(publishedAssessmentId));
-          deliveryBeanie.setSebRequired(SecureDeliverySeb.MODULE_NAME.equals(moduleId));
           if (moduleId == null || SecureDeliveryServiceAPI.NONE_ID.equals(moduleId)) {
               deliveryBeanie.setAlternativeDeliveryUrl("");
               continue;
           }
+
+          deliveryBeanie.setSecureDeliveryRequired(true);
 
           deliveryBeanie.setAlternativeDeliveryUrl(
                   secureDelivery.getAlternativeDeliveryUrl(moduleId, publishedAssessmentId, userId).orElse(""));

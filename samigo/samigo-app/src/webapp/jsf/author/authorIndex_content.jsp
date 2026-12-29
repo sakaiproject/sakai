@@ -317,9 +317,9 @@
 
                         <h:outputText styleClass="spanValue" value="#{assessment.title}" />
                     </strong>
-                    <h:panelGroup rendered="#{assessment.sebRequired}">
-                        <f:verbatim><span class="fa fa-fw fa-lock ms-1" aria-hidden="true" title="</f:verbatim><h:outputText value="#{authorFrontDoorMessages.assessment_seb_required}" /><f:verbatim>"></span></f:verbatim>
-                        <h:outputText styleClass="visually-hidden" value="#{authorFrontDoorMessages.assessment_seb_required}" />
+                    <h:panelGroup rendered="#{assessment.secureDeliveryRequired}">
+                        <f:verbatim><span class="fa fa-fw fa-lock ms-1" aria-hidden="true" title="</f:verbatim><h:outputText value="#{authorFrontDoorMessages.assessment_secure_delivery_required}" /><f:verbatim>"></span></f:verbatim>
+                        <h:outputText styleClass="visually-hidden" value="#{authorFrontDoorMessages.assessment_secure_delivery_required}" />
                     </h:panelGroup>
 
                 </t:column>

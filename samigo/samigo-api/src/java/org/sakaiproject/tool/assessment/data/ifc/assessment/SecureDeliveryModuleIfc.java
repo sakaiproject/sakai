@@ -51,13 +51,6 @@ public interface SecureDeliveryModuleIfc {
 	public String getModuleName( Locale locale );
 	
 	/**
-	 * @param locale
-	 * @return the string for the given locale to be appended to the assessment title
-	 * when the asssessment is configured to require the use of this module 
-	 */
-	public String getTitleDecoration( Locale locale );
-	
-	/**
 	 * Validates the phase. 
 	 * 
 	 * @param phase

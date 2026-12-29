@@ -31,7 +31,7 @@ class SamigoSecureDeliveryTest extends SamigoDatesTestBase {
 
     /** Set this property to true on servers with Safe Exam Browser, so a missing option fails instead of skipping. */
     private static final String SECURE_DELIVERY_EXPECTED = "sakai.test.samigoSecureDelivery";
-    private static final String LOCK_TEXT = "Requires Safe Exam Browser";
+    private static final String LOCK_TEXT = "Requires a locked browser";
     private static final String OLD_DECORATION = "(Safe Exam Browser)";
 
     @Test

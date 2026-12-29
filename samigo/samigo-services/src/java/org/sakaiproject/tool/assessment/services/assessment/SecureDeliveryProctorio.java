@@ -151,11 +151,6 @@ public class SecureDeliveryProctorio implements SecureDeliveryModuleIfc {
 	}
 
 	@Override
-	public String getTitleDecoration(Locale locale) {
-		return " (Proctorio required)	";
-	}
-
-	@Override
 	public PhaseStatus validatePhase(Phase phase, PublishedAssessmentIfc assessment, HttpServletRequest request) {
 		log.debug("validatePhase: {}", phase);
 		switch (phase) {

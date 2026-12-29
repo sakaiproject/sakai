@@ -76,7 +76,7 @@ public class DeliveryBeanie
   private int timeLimit_minute;
   private String finalScore;
   private String alternativeDeliveryUrl;
-  @Getter @Setter private boolean sebRequired;
+  @Getter @Setter private boolean secureDeliveryRequired;
   private boolean isAssessmentBeanie=false;
 
   // display * and notes for multiple submissions 

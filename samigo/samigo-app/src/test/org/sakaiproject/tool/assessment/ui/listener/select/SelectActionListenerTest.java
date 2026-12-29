@@ -33,7 +33,6 @@ import java.util.Optional;
 
 import org.junit.Test;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
-import org.sakaiproject.tool.assessment.services.assessment.SecureDeliverySeb;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBeanie;
 
@@ -86,23 +85,26 @@ public class SelectActionListenerTest {
     }
 
     @Test
-    public void applySecureDeliveryUrlsMarksOnlySafeExamBrowserAssessments() {
+    public void applySecureDeliveryUrlsMarksAssessmentsWithAModule() {
         SelectActionListener listener = new SelectActionListener();
         SecureDeliveryServiceAPI secureDelivery = mock(SecureDeliveryServiceAPI.class);
         List<DeliveryBeanie> takeablePublishedList = Arrays.asList(
                 deliveryBeanie("101"),
                 deliveryBeanie("102"),
-                deliveryBeanie("103"));
+                deliveryBeanie("103"),
+                deliveryBeanie("104"));
         Map<Long, String> secureDeliveryModuleIdsByAssessment = new HashMap<>();
-        secureDeliveryModuleIdsByAssessment.put(101L, SecureDeliverySeb.MODULE_NAME);
+        secureDeliveryModuleIdsByAssessment.put(101L, "module-a");
         secureDeliveryModuleIdsByAssessment.put(102L, "module-b");
+        secureDeliveryModuleIdsByAssessment.put(103L, SecureDeliveryServiceAPI.NONE_ID);
 
         listener.applySecureDeliveryUrls(
                 takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery, "student-1");
 
-        assertTrue(takeablePublishedList.get(0).isSebRequired());
-        assertFalse(takeablePublishedList.get(1).isSebRequired());
-        assertFalse(takeablePublishedList.get(2).isSebRequired());
+        assertTrue(takeablePublishedList.get(0).isSecureDeliveryRequired());
+        assertTrue(takeablePublishedList.get(1).isSecureDeliveryRequired());
+        assertFalse(takeablePublishedList.get(2).isSecureDeliveryRequired());
+        assertFalse(takeablePublishedList.get(3).isSecureDeliveryRequired());
     }
 
     private DeliveryBeanie deliveryBeanie(String assessmentId) {

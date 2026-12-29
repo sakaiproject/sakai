@@ -62,7 +62,6 @@ import org.sakaiproject.tool.assessment.ui.bean.author.ItemAuthorBean;
 import org.sakaiproject.tool.assessment.ui.bean.author.AssessmentSettingsBean;
 import org.sakaiproject.tool.cover.ToolManager;
 import org.sakaiproject.tool.assessment.util.TextFormat;
-import org.sakaiproject.util.ResourceLoader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.context.support.SpringBeanAutowiringSupport;
@@ -418,18 +417,12 @@ public class SaveAssessmentSettings extends SpringBeanAutowiringSupport
       }
     }
     
-    // kkk. remove the existing title decoration (if any) and then add the new one (if any)    
+    // Remove the decoration older versions appended to the title: the lists now show a lock instead
     String titleDecoration = assessment.getAssessmentMetaDataByLabel( SecureDeliveryServiceAPI.TITLE_DECORATION );
-    String newTitle = StringUtils.isNotEmpty(titleDecoration) && !"NONE".equals(titleDecoration)
-            ? StringUtils.replace(assessment.getTitle(), " " + titleDecoration, "")
-            : assessment.getTitle();
-    titleDecoration = secureDeliveryService.getTitleDecoration( assessmentSettings.getSecureDeliveryModule(), new ResourceLoader().getLocale() );
-    if (titleDecoration != null && !titleDecoration.trim().equals("")) {
-    	newTitle = newTitle + " " + titleDecoration;
+    if (StringUtils.isNotEmpty(titleDecoration) && !"NONE".equals(titleDecoration)) {
+        assessment.setTitle(StringUtils.replace(assessment.getTitle(), " " + titleDecoration, ""));
+        assessment.updateAssessmentMetaData(SecureDeliveryServiceAPI.TITLE_DECORATION, "");
     }
-    
-    assessment.setTitle( newTitle );
-    assessment.updateAssessmentMetaData(SecureDeliveryServiceAPI.TITLE_DECORATION, titleDecoration );
 
     try
     {
