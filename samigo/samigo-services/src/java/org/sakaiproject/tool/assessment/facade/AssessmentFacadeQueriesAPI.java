@@ -133,11 +133,6 @@ public interface AssessmentFacadeQueriesAPI {
 	public List<AssessmentFacade> getBasicInfoOfAllActiveAssessments(String orderBy,
 																	 boolean ascending);
 
-	/**
-	 * Secure delivery module ids (e.g. Safe Exam Browser) of the site's draft assessments that use one, by assessment id.
-	 */
-	public Map<Long, String> getSecureDeliveryModuleIdsByAgent(String siteAgentId);
-
 	public List<AssessmentFacade> getBasicInfoOfAllActiveAssessmentsByAgent(String orderBy,
 																			String siteAgentId, boolean ascending);
 

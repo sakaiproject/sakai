@@ -114,6 +114,7 @@ import org.sakaiproject.tool.assessment.facade.util.PagingUtilQueriesAPI;
 import org.sakaiproject.tool.assessment.integration.helper.ifc.GradebookServiceHelper;
 import org.sakaiproject.tool.assessment.osid.shared.impl.IdImpl;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.SecureDeliverySeb;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.user.api.UserDirectoryService;
 import org.springframework.dao.DataAccessException;
@@ -1714,28 +1715,6 @@ public class PublishedAssessmentFacadeQueries implements PublishedAssessmentFaca
         return authors;
     }
 
-	public Map<Long, String> getSecureDeliveryModuleIdsForPublishedAssessments(final String siteAgentId) {
-		Session session = sessionFactory.getCurrentSession();
-		CriteriaBuilder cb = session.getCriteriaBuilder();
-		CriteriaQuery<Tuple> cq = cb.createTupleQuery();
-
-		Root<PublishedAssessmentData> pRoot = cq.from(PublishedAssessmentData.class);
-		Root<PublishedMetaData> mRoot = cq.from(PublishedMetaData.class);
-		Root<AuthorizationData> zRoot = cq.from(AuthorizationData.class);
-
-		cq.multiselect(pRoot.get("publishedAssessmentId"), mRoot.get("entry"))
-			.where(
-				cb.equal(pRoot, mRoot.get("assessment")),
-				cb.equal(mRoot.get("label"), SecureDeliveryServiceAPI.MODULE_KEY),
-				cb.notEqual(mRoot.get("entry"), SecureDeliveryServiceAPI.NONE_ID),
-				cb.equal(pRoot.get("publishedAssessmentId").as(String.class), zRoot.get("qualifierId")),
-				cb.equal(zRoot.get("functionId"), "OWN_PUBLISHED_ASSESSMENT"),
-				cb.equal(zRoot.get("agentIdString"), siteAgentId));
-
-		return session.createQuery(cq).getResultList().stream()
-				.collect(Collectors.toMap(t -> t.get(0, Long.class), t -> t.get(1, String.class), (a, b) -> a));
-	}
-
 	// This is for instructors view (author index page)
 	public List<PublishedAssessmentFacade> getBasicInfoOfAllPublishedAssessments2(String sortString, boolean ascending, final String siteAgentId) {
 		String orderBy = getOrderBy(sortString);
@@ -1847,6 +1826,12 @@ public class PublishedAssessmentFacadeQueries implements PublishedAssessmentFaca
 					pubList.add(f);
 				}
 			}
+			// One query for the whole list: the lock icon marks assessments delivered through Safe Exam Browser
+			Map<Long, String> secureDeliveryModules = getAssessmentMetaDataEntriesByLabel(
+				pubList.stream().map(PublishedAssessmentFacade::getPublishedAssessmentId).collect(Collectors.toList()),
+				SecureDeliveryServiceAPI.MODULE_KEY);
+			pubList.forEach(f -> f.setSebRequired(
+				SecureDeliverySeb.MODULE_NAME.equals(secureDeliveryModules.get(f.getPublishedAssessmentId()))));
 			return pubList;
 		} catch (Exception e) {
 			log.warn("Error getting basic info for instructor view (author index page) for site {}: {}", siteAgentId, e.toString());

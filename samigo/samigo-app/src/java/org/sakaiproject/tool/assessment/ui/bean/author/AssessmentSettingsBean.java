@@ -368,9 +368,7 @@ public class AssessmentSettingsBean extends SpringBeanAutowiringSupport implemen
       // set the valueMap
       setValueMap(assessment.getAssessmentMetaDataMap());
       this.assessmentId = assessment.getAssessmentId();
-      // Older versions appended a secure delivery decoration to the title: show and save the title without it
-      this.title = SecureDeliveryServiceAPI.removeTitleDecoration(assessment.getTitle(),
-          assessment.getAssessmentMetaDataByLabel(SecureDeliveryServiceAPI.TITLE_DECORATION));
+      this.title = assessment.getTitle();
       this.creator = AgentFacade.getDisplayName(assessment.getCreatedBy());
       this.description = assessment.getDescription();
       // assessment meta data

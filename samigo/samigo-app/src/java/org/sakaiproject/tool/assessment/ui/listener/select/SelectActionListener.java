@@ -21,7 +21,6 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -51,6 +50,7 @@ import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacadeQueries;
 import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacadeQueriesAPI;
 import org.sakaiproject.tool.assessment.services.GradingService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.SecureDeliverySeb;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.tool.assessment.ui.bean.authz.AuthorizationBean;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
@@ -407,7 +407,7 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
       Map<Long, String> secureDeliveryModuleIdsByAssessment = getSecureDeliveryModuleIdsByAssessment(
         takeablePublishedList, publishedAssessmentService);
       applySecureDeliveryUrls(takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery,
-        AgentFacade.getAgentString(), new ResourceLoader().getLocale());
+        AgentFacade.getAgentString());
     } else {
       // If secure delivery modules are not available, set an empty html fragment string
       select.setSecureDeliveryHTMLFragments( "" );
@@ -882,10 +882,8 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
   void applySecureDeliveryUrls(List<DeliveryBeanie> takeablePublishedList,
                                Map<Long, String> secureDeliveryModuleIdsByAssessment,
                                SecureDeliveryServiceAPI secureDelivery,
-                               String userId,
-                               Locale locale) {
+                               String userId) {
       for (DeliveryBeanie deliveryBeanie : takeablePublishedList) {
-          deliveryBeanie.setSecureDeliveryModuleName(null);
           if (!NumberUtils.isCreatable(deliveryBeanie.getAssessmentId())) {
               deliveryBeanie.setAlternativeDeliveryUrl("");
               continue;
@@ -893,13 +891,12 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
 
           Long publishedAssessmentId = Long.valueOf(deliveryBeanie.getAssessmentId());
           String moduleId = StringUtils.trimToNull(secureDeliveryModuleIdsByAssessment.get(publishedAssessmentId));
+          deliveryBeanie.setSebRequired(SecureDeliverySeb.MODULE_NAME.equals(moduleId));
           if (moduleId == null || SecureDeliveryServiceAPI.NONE_ID.equals(moduleId)) {
               deliveryBeanie.setAlternativeDeliveryUrl("");
               continue;
           }
 
-          deliveryBeanie.setSecureDeliveryModuleName(
-                  secureDelivery.getSecureDeliveryServiceNameForModule(moduleId, locale).orElse(null));
           deliveryBeanie.setAlternativeDeliveryUrl(
                   secureDelivery.getAlternativeDeliveryUrl(moduleId, publishedAssessmentId, userId).orElse(""));
       }

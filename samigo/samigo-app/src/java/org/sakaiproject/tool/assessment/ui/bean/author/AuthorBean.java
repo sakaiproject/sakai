@@ -24,14 +24,11 @@ package org.sakaiproject.tool.assessment.ui.bean.author;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TimeZone;
 import java.util.stream.Collectors;
 
@@ -55,21 +52,17 @@ import org.sakaiproject.tool.assessment.facade.AssessmentTemplateFacade;
 import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
-import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.tool.assessment.ui.bean.authz.AuthorizationBean;
 import org.sakaiproject.tool.assessment.ui.listener.util.ContextUtil;
 import org.sakaiproject.util.ResourceLoader;
 import org.sakaiproject.component.cover.ComponentManager;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.context.support.SpringBeanAutowiringSupport;
 
 /* For author: Assessment Authoring backing bean. */
 @Slf4j
 @ManagedBean(name="author")
 @SessionScoped
-public class AuthorBean extends SpringBeanAutowiringSupport implements Serializable {
+public class AuthorBean implements Serializable {
 
   /** Use serialVersionUID for interoperability. */
   private final static long serialVersionUID = 4216587136245498157L;
@@ -87,9 +80,6 @@ public class AuthorBean extends SpringBeanAutowiringSupport implements Serializa
   private List allAssessments;
   private List inactivePublishedAssessments;
   private Map<String, String> groups;
-  // Name of the secure delivery module (e.g. Safe Exam Browser) of each assessment that uses one, by id
-  private Map<Long, String> secureDeliveryModuleNames;
-  private Map<Long, String> secureDeliveryPublishedModuleNames;
   private SelectItem[] assessmentTemplates;
   private boolean showCompleteAssessment;
   private String totalPoints;
@@ -149,10 +139,6 @@ public class AuthorBean extends SpringBeanAutowiringSupport implements Serializa
   private PublishedAssessmentService publishedAssessmentService = new PublishedAssessmentService();
   private RubricsService rubricsService = ComponentManager.get(RubricsService.class);
   private UserTimeService userTimeService = ComponentManager.get(UserTimeService.class);
-
-  @Autowired
-  @Qualifier("SecureDeliveryServiceAPI")
-  private SecureDeliveryServiceAPI secureDeliveryService;
 
   /* ------------------------------------ /*
   
@@ -256,18 +242,6 @@ public class AuthorBean extends SpringBeanAutowiringSupport implements Serializa
   public void setAllAssessments(List allAssessments) {
     this.allAssessments = allAssessments;
 
-    // Assessments with a secure delivery module (e.g. Safe Exam Browser) are shown with a lock and the module name.
-    // Skip the queries when no secure delivery module is available.
-    if (secureDeliveryService != null && secureDeliveryService.isSecureDeliveryAvaliable()) {
-      Locale locale = new ResourceLoader().getLocale();
-      this.secureDeliveryModuleNames = moduleNames(assessmentService.getSecureDeliveryModuleIds(), locale);
-      this.secureDeliveryPublishedModuleNames = moduleNames(
-          publishedAssessmentService.getSecureDeliveryModuleIdsForPublishedAssessments(AgentFacade.getCurrentSiteId()), locale);
-    } else {
-      this.secureDeliveryModuleNames = Collections.emptyMap();
-      this.secureDeliveryPublishedModuleNames = Collections.emptyMap();
-    }
-
     if (this.isGroupFilterEnabled()) {
       Map<String, String> groups = new HashMap<>();
       for (Object assessment : allAssessments) {
@@ -295,24 +269,6 @@ public class AuthorBean extends SpringBeanAutowiringSupport implements Serializa
 
   public List getAllAssessments(){
     return allAssessments;
-  }
-
-  public Map<Long, String> getSecureDeliveryModuleNames() {
-    return secureDeliveryModuleNames;
-  }
-
-  public Map<Long, String> getSecureDeliveryPublishedModuleNames() {
-    return secureDeliveryPublishedModuleNames;
-  }
-
-  /** Module names by assessment id, leaving out modules that are no longer installed. */
-  private Map<Long, String> moduleNames(Map<Long, String> moduleIds, Locale locale) {
-    Map<String, Optional<String>> namesByModule = new HashMap<>();
-    Map<Long, String> names = new HashMap<>();
-    moduleIds.forEach((assessmentId, moduleId) -> namesByModule
-        .computeIfAbsent(moduleId, id -> secureDeliveryService.getSecureDeliveryServiceNameForModule(id, locale))
-        .ifPresent(name -> names.put(assessmentId, name)));
-    return names;
   }
 
   public void setInactivePublishedAssessments(List inactivePublishedAssessments){

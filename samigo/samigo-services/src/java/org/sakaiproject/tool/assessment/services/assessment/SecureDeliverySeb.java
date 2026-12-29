@@ -140,7 +140,8 @@ public class SecureDeliverySeb implements SecureDeliveryModuleIfc {
     }
 
     public String getTitleDecoration(Locale locale) {
-        return "(" + getModuleName(locale) + ")";
+        // The assessment lists show a lock icon instead of decorating the title
+        return "";
     }
 
     public PhaseStatus validatePhase(Phase phase, PublishedAssessmentIfc assessment, HttpServletRequest request) {

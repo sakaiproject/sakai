@@ -269,11 +269,6 @@ public class AssessmentService {
 													// paging
 	}
 
-	public Map<Long, String> getSecureDeliveryModuleIds() {
-		return PersistenceService.getInstance().getAssessmentFacadeQueries()
-				.getSecureDeliveryModuleIdsByAgent(AgentFacade.getCurrentSiteId());
-	}
-
 	public List<AssessmentFacade> getBasicInfoOfAllActiveAssessments(String orderBy) {
 		String siteAgentId = AgentFacade.getCurrentSiteId();
 		return PersistenceService

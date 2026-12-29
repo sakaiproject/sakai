@@ -154,9 +154,9 @@
                                type="org.sakaiproject.tool.assessment.ui.listener.delivery.BeginDeliveryActionListener" />
                             <h:outputText value="#{takeable.assessmentTitle}" escape="false" styleClass="spanValue" />
                         </h:commandLink>
-                        <h:panelGroup rendered="#{not empty takeable.secureDeliveryModuleName}">
-                            <f:verbatim><span class="fa fa-fw fa-lock ms-1" aria-hidden="true" title="</f:verbatim><h:outputFormat value="#{selectIndexMessages.assessment_secure_delivery}"><f:param value="#{takeable.secureDeliveryModuleName}" /></h:outputFormat><f:verbatim>"></span></f:verbatim>
-                            <h:outputFormat styleClass="visually-hidden" value="#{selectIndexMessages.assessment_secure_delivery}"><f:param value="#{takeable.secureDeliveryModuleName}" /></h:outputFormat>
+                        <h:panelGroup rendered="#{takeable.sebRequired}">
+                            <f:verbatim><span class="fa fa-fw fa-lock ms-1" aria-hidden="true" title="</f:verbatim><h:outputText value="#{selectIndexMessages.assessment_seb_required}" /><f:verbatim>"></span></f:verbatim>
+                            <h:outputText styleClass="visually-hidden" value="#{selectIndexMessages.assessment_seb_required}" />
                         </h:panelGroup>
                         <h:outputText value="#{selectIndexMessages.assessment_updated_need_resubmit}" rendered="#{takeable.assessmentUpdatedNeedResubmit}" styleClass="validate" />
                         <h:outputText value="#{selectIndexMessages.assessment_updated}" rendered="#{takeable.assessmentUpdated}" styleClass="validate" />

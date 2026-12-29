@@ -124,6 +124,8 @@ public class PublishedAssessmentFacade
   private boolean selected;
   private Long categoryId;
   private boolean pastDue = false;
+  // Set by the author list query for assessments delivered through Safe Exam Browser
+  @Getter @Setter private boolean sebRequired;
   private Integer multipleTimers;
 
   public PublishedAssessmentFacade() {

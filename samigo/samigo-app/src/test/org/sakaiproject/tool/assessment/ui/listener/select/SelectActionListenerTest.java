@@ -16,7 +16,8 @@
 package org.sakaiproject.tool.assessment.ui.listener.select;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -27,12 +28,12 @@ import static org.mockito.Mockito.when;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 import org.junit.Test;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.SecureDeliverySeb;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBeanie;
 
@@ -72,23 +73,36 @@ public class SelectActionListenerTest {
 
         when(secureDelivery.getAlternativeDeliveryUrl("module-c", 103L, "student-1"))
                 .thenReturn(Optional.of("https://example.test/launch"));
-        when(secureDelivery.getSecureDeliveryServiceNameForModule("module-c", Locale.ENGLISH))
-                .thenReturn(Optional.of("Module C"));
 
         listener.applySecureDeliveryUrls(
-                takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery, "student-1", Locale.ENGLISH);
+                takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery, "student-1");
 
         assertEquals("", takeablePublishedList.get(0).getAlternativeDeliveryUrl());
         assertEquals("", takeablePublishedList.get(1).getAlternativeDeliveryUrl());
         assertEquals("https://example.test/launch", takeablePublishedList.get(2).getAlternativeDeliveryUrl());
         assertEquals("", takeablePublishedList.get(3).getAlternativeDeliveryUrl());
-        assertNull(takeablePublishedList.get(0).getSecureDeliveryModuleName());
-        assertNull(takeablePublishedList.get(1).getSecureDeliveryModuleName());
-        assertEquals("Module C", takeablePublishedList.get(2).getSecureDeliveryModuleName());
-        assertNull(takeablePublishedList.get(3).getSecureDeliveryModuleName());
         verify(secureDelivery).getAlternativeDeliveryUrl("module-c", 103L, "student-1");
-        verify(secureDelivery).getSecureDeliveryServiceNameForModule("module-c", Locale.ENGLISH);
         verifyNoMoreInteractions(secureDelivery);
+    }
+
+    @Test
+    public void applySecureDeliveryUrlsMarksOnlySafeExamBrowserAssessments() {
+        SelectActionListener listener = new SelectActionListener();
+        SecureDeliveryServiceAPI secureDelivery = mock(SecureDeliveryServiceAPI.class);
+        List<DeliveryBeanie> takeablePublishedList = Arrays.asList(
+                deliveryBeanie("101"),
+                deliveryBeanie("102"),
+                deliveryBeanie("103"));
+        Map<Long, String> secureDeliveryModuleIdsByAssessment = new HashMap<>();
+        secureDeliveryModuleIdsByAssessment.put(101L, SecureDeliverySeb.MODULE_NAME);
+        secureDeliveryModuleIdsByAssessment.put(102L, "module-b");
+
+        listener.applySecureDeliveryUrls(
+                takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery, "student-1");
+
+        assertTrue(takeablePublishedList.get(0).isSebRequired());
+        assertFalse(takeablePublishedList.get(1).isSebRequired());
+        assertFalse(takeablePublishedList.get(2).isSebRequired());
     }
 
     private DeliveryBeanie deliveryBeanie(String assessmentId) {

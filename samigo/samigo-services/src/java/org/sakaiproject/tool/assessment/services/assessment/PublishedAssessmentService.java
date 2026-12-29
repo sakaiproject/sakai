@@ -143,12 +143,6 @@ public class PublishedAssessmentService extends AssessmentService{
 	  getBasicInfoOfAllPublishedAssessments2(orderBy, ascending, siteId);
   }
 
-  public Map<Long, String> getSecureDeliveryModuleIdsForPublishedAssessments(String siteId) {
-	  return PersistenceService.getInstance().
-	  getPublishedAssessmentFacadeQueries().
-	  getSecureDeliveryModuleIdsForPublishedAssessments(siteId);
-  }
-
   public List getAllActivePublishedAssessments(String orderBy) {
       return getAllPublishedAssessments(orderBy, PublishedAssessmentFacade.ACTIVE_STATUS);
   }

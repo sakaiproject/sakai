@@ -106,16 +106,17 @@ import org.sakaiproject.tool.assessment.facade.util.PagingUtilQueriesAPI;
 import org.sakaiproject.tool.assessment.osid.shared.impl.IdImpl;
 import org.sakaiproject.tool.assessment.services.QuestionPoolService;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.SecureDeliverySeb;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -724,26 +725,6 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 		return assessmentList;
 	}
 
-	public Map<Long, String> getSecureDeliveryModuleIdsByAgent(final String siteAgentId) {
-		Session session = sessionFactory.getCurrentSession();
-		CriteriaBuilder cb = session.getCriteriaBuilder();
-		CriteriaQuery<Tuple> cq = cb.createTupleQuery();
-
-		Root<AssessmentMetaData> mRoot = cq.from(AssessmentMetaData.class);
-		Root<AuthorizationData> zRoot = cq.from(AuthorizationData.class);
-
-		cq.multiselect(mRoot.get("assessment").get("assessmentBaseId"), mRoot.get("entry"))
-			.where(
-				cb.equal(mRoot.get("label"), SecureDeliveryServiceAPI.MODULE_KEY),
-				cb.notEqual(mRoot.get("entry"), SecureDeliveryServiceAPI.NONE_ID),
-				cb.equal(mRoot.get("assessment").get("assessmentBaseId").as(String.class), zRoot.get("qualifierId")),
-				cb.equal(zRoot.get("functionId"), "EDIT_ASSESSMENT"),
-				cb.equal(zRoot.get("agentIdString"), siteAgentId));
-
-		return session.createQuery(cq).getResultList().stream()
-				.collect(Collectors.toMap(t -> t.get(0, Long.class), t -> t.get(1, String.class), (a, b) -> a));
-	}
-
 	public List<AssessmentFacade> getBasicInfoOfAllActiveAssessmentsByAgent(String orderBy, final String siteAgentId, boolean ascending) {
 		// Get the list of assessment
 		Session session = sessionFactory.getCurrentSession();
@@ -754,6 +735,14 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 		Root<AuthorizationData> zRoot = cq.from(AuthorizationData.class);
 		Root<AssessmentAccessControl> acRoot = cq.from(AssessmentAccessControl.class);
 
+		// The lock icon marks assessments delivered through Safe Exam Browser
+		Subquery<Long> seb = cq.subquery(Long.class);
+		Root<AssessmentMetaData> mRoot = seb.from(AssessmentMetaData.class);
+		seb.select(mRoot.get("id")).where(
+			cb.equal(mRoot.get("assessment"), aRoot),
+			cb.equal(mRoot.get("label"), SecureDeliveryServiceAPI.MODULE_KEY),
+			cb.equal(mRoot.get("entry"), SecureDeliverySeb.MODULE_NAME));
+
 		cq.select(cb.construct(AssessmentData.class,
 			aRoot.get("assessmentBaseId"),
 			aRoot.get("title"),
@@ -761,7 +750,8 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 			aRoot.get("lastModifiedBy"),
 			acRoot.get("startDate"),
 			acRoot.get("dueDate"),
-			acRoot.get("releaseTo")));
+			acRoot.get("releaseTo"),
+			cb.<Boolean>selectCase().when(cb.exists(seb), true).otherwise(false)));
 
 		cq.where(
 			cb.equal(aRoot.get("status"), 1),
@@ -843,10 +833,12 @@ public class AssessmentFacadeQueries implements AssessmentFacadeQueriesAPI {
 
 				if (!commonKeys.isEmpty() || (releaseToGroups.isEmpty() && service.isUserAbleToGradeAll(site.getId(), userId))) {
 					AssessmentFacade f = new AssessmentFacade(a.getAssessmentBaseId(), a.getTitle(), a.getLastModifiedDate(), a.getStartDate(), a.getDueDate(), a.getReleaseTo(), releaseToGroups, lastModifiedBy, questionSize);
+					f.setSebRequired(a.isSebRequired());
 					assessmentList.add(f);
 				}
 			} else {
 				AssessmentFacade f = new AssessmentFacade(a.getAssessmentBaseId(), a.getTitle(), a.getLastModifiedDate(), a.getStartDate(), a.getDueDate(), a.getReleaseTo(), releaseToGroups, lastModifiedBy, questionSize);
+				f.setSebRequired(a.isSebRequired());
 				assessmentList.add(f);
 			}
 		}

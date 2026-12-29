@@ -46,6 +46,8 @@ public class AssessmentData extends org.sakaiproject.tool.assessment.data.dao.as
   private Long assessmentTemplateId;
   private Set sectionSet;
   private Set assessmentAttachmentSet;
+  // Not mapped: only filled by the author list query
+  private transient boolean sebRequired;
 
   /* Assessment has AssessmentAccessControl and EvaluationModel
    * as well as a set of Sections
@@ -65,6 +67,12 @@ public class AssessmentData extends org.sakaiproject.tool.assessment.data.dao.as
   public AssessmentData(Long assessmentTemplateId, String title, Date lastModifiedDate, String lastModifiedBy, Date startDate, Date dueDate, String releaseTo){
 	    // in the case of template assessmentBaseId is the assessmentTemplateId
 	    super(assessmentTemplateId,title,lastModifiedDate,lastModifiedBy,startDate,dueDate,releaseTo);
+  }
+
+  /** For the author list, which marks assessments delivered through Safe Exam Browser. */
+  public AssessmentData(Long assessmentTemplateId, String title, Date lastModifiedDate, String lastModifiedBy, Date startDate, Date dueDate, String releaseTo, Boolean sebRequired){
+    this(assessmentTemplateId,title,lastModifiedDate,lastModifiedBy,startDate,dueDate,releaseTo);
+    this.sebRequired = Boolean.TRUE.equals(sebRequired);
   }
   
   public AssessmentData(Long assessmentTemplateId, String title, Date lastModifiedDate, String lastModifiedBy, Integer questionSize){
@@ -162,5 +170,9 @@ public class AssessmentData extends org.sakaiproject.tool.assessment.data.dao.as
   // implement AssessmentIfc
   public String getHasMetaDataForQuestions() {
 	return "false";
+  }
+
+  public boolean isSebRequired() {
+    return sebRequired;
   }
 }

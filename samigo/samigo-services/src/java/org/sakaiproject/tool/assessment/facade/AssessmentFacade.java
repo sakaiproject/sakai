@@ -93,6 +93,8 @@ public class AssessmentFacade extends AssessmentBaseFacade
   private int groupCount;
   private boolean selected;
   private Integer multipleTimers;
+  // Set by the author list query for assessments delivered through Safe Exam Browser
+  private boolean sebRequired;
 
   public AssessmentFacade() {
     //super();
