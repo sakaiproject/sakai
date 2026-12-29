@@ -976,7 +976,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		}
 
 		// track it
-		eventTrackingService.post(eventTrackingService.newEvent(SECURE_UPDATE_SITE_MEMBERSHIP, site.getReference(), true));
+		eventTrackingService.post(eventTrackingService.newEvent(SECURE_UPDATE_SITE_MEMBERSHIP, site.getReference(), site.getId(), true, NotificationService.NOTI_OPTIONAL));
 	}
 
 	/**

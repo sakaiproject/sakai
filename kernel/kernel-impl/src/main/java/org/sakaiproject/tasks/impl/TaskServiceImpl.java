@@ -103,12 +103,12 @@ public class TaskServiceImpl implements TaskService, Observer {
             Event event = (Event) arg;
             if (event.getEvent().equals(SiteService.SECURE_UPDATE_SITE_MEMBERSHIP)) {
                 try {
-                    Set<String> siteUsers = siteService.getSite(event.getContext()).getUsers();
+                    Site site = siteService.getSite(event.getContext());
                     transactionTemplate.executeWithoutResult(status -> {
 
                         userTaskRepository.findByTask_SiteId(event.getContext()).forEach(userTask -> {
 
-                            if (!siteUsers.contains(userTask.getUserId())) {
+                            if (site.getMember(userTask.getUserId()) == null) {
                                 // This user task's user has been removed from the site
                                 userTaskRepository.deleteById(userTask.getId());
                             }
