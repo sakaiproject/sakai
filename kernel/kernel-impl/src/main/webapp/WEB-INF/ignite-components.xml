@@ -7,7 +7,7 @@
 
     <cache:annotation-driven cache-manager="org.sakaiproject.ignite.SakaiCacheManager"/>
 
-    <bean id="org.sakaiproject.ignite.SakaiCacheManager"
+    <bean id="org.sakaiproject.ignite.IgniteSpringCacheManager"
           class="org.sakaiproject.ignite.IgniteSpringCacheManager"
           init-method="init">
         <property name="dynamicCacheConfiguration">
@@ -27,6 +27,36 @@
         <property name="igniteConfiguration" ref="org.sakaiproject.ignite.SakaiIgniteConfiguration"/>
     </bean>
 
+    <bean id="org.sakaiproject.ignite.IgniteCacheInvalidator"
+          class="org.sakaiproject.ignite.IgniteCacheInvalidator"
+          init-method="init"
+          destroy-method="destroy">
+        <property name="sakaiIgnite" ref="org.sakaiproject.ignite.SakaiIgnite"/>
+    </bean>
+
+    <bean id="org.sakaiproject.ignite.SakaiCacheManager"
+          class="org.sakaiproject.ignite.SakaiCacheManager" primary="true">
+        <property name="igniteCacheManager" ref="org.sakaiproject.ignite.IgniteSpringCacheManager"/>
+        <property name="cacheInvalidator" ref="org.sakaiproject.ignite.IgniteCacheInvalidator"/>
+        <property name="serverConfigurationService" ref="org.sakaiproject.component.api.ServerConfigurationService"/>
+        <!-- Unlisted Spring caches stay on Ignite. -->
+        <property name="localCacheNames">
+            <set>
+                <value>org.sakaiproject.site.impl.SiteCacheImpl.cache</value>
+                <value>org.sakaiproject.site.impl.SiteCacheImpl.cacheTools</value>
+                <value>org.sakaiproject.site.impl.SiteCacheImpl.cachePages</value>
+                <value>org.sakaiproject.site.impl.SiteCacheImpl.cacheGroups</value>
+                <value>org.sakaiproject.site.api.SiteService.userSiteCache</value>
+                <value>org.sakaiproject.site.api.SiteService.userSiteCache.accessibleIds</value>
+                <value>org.sakaiproject.user.api.UserDirectoryService</value>
+                <value>org.sakaiproject.user.api.UserDirectoryService.callCache</value>
+                <value>org.sakaiproject.time.impl.BasicTimeService.userLocaleCache</value>
+                <value>org.sakaiproject.time.impl.BasicTimeService.userTimezoneCache</value>
+                <value>org.sakaiproject.messagebundle.cache.bundles</value>
+            </set>
+        </property>
+    </bean>
+
     <bean id="org.sakaiproject.ignite.SakaiIgnite"
           class="org.sakaiproject.ignite.EagerIgniteSpringBean"
           destroy-method="destroy">
@@ -36,6 +66,7 @@
     <bean id="org.sakaiproject.ignite.api.CacheAdminService"
           class="org.sakaiproject.ignite.CacheAdminServiceImpl">
         <property name="sakaiIgnite" ref="org.sakaiproject.ignite.SakaiIgnite"/>
+        <property name="sakaiCacheManager" ref="org.sakaiproject.ignite.SakaiCacheManager"/>
     </bean>
 
     <!--

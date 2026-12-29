@@ -475,14 +475,8 @@ public abstract class BaseSiteService implements SiteService, Observer
 			{
 				m_userSiteCache = cacheManager.getCache(USER_SITE_CACHE);
 				// Local-only is sufficient for update()'s cache-clearing branches, since
-				// m_userSiteCache (and m_siteCache) are Ignite-shared - the synchronous local
-				// notification on whichever node handles the mutation already evicts the shared
-				// cache entry cluster-wide. This also fixes a latent duplicate-notification bug
-				// in update()'s gradebook-notification branch: on the old cross-cluster tier, a
-				// single membership change fired notifySiteParticipant() once locally and then
-				// again on every other node when each independently replayed the same event
-				// from the DB poll; local-only fires it exactly once, on the node that actually
-				// handled the mutation.
+				// the cache manager forwards explicit evictions. This also prevents
+				// the gradebook notification from running on every node.
 				eventTrackingService.addLocalObserver(this);
 			}
 
@@ -633,7 +627,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 	 * @param site the Site to cache
 	 * @return true when the site was cached, false when the site is null or caching is disabled
 	 */
-	protected boolean cacheSite(Site site)
+	protected boolean cacheLoadedSite(Site site)
 	{
 		if (site != null && m_siteCache != null)
 		{
@@ -643,6 +637,12 @@ public abstract class BaseSiteService implements SiteService, Observer
 			return true;
 		}
 		return false;
+	}
+
+	private void cacheUpdatedSite(Site site)
+	{
+		invalidateCachedSite(site.getId());
+		cacheLoadedSite(site);
 	}
 
 	/**
@@ -698,7 +698,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 		// EventTrackingService.post(EventTrackingService.newEvent(SECURE_ACCESS_SITE, site.getReference()));
 
 		// cache a copy
-		cacheSite(rv);
+		cacheLoadedSite(rv);
 
 		return rv;
 	}
@@ -958,12 +958,8 @@ public abstract class BaseSiteService implements SiteService, Observer
 			throw new IdUnusedException(site.getId());
 		}
 		
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
-		cacheSite(site);
+		clearUserCacheForSite(site);
+		cacheUpdatedSite(site);
 
 		try
 		{
@@ -995,12 +991,8 @@ public abstract class BaseSiteService implements SiteService, Observer
 			throw new IdUnusedException(site.getId());
 		}
 		
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
-		cacheSite(site);
+		clearUserCacheForSite(site);
+		cacheUpdatedSite(site);
 
 		try
 		{
@@ -1054,12 +1046,8 @@ public abstract class BaseSiteService implements SiteService, Observer
 		// complete the edit
 		m_storage.save(site);
 		
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
-		cacheSite(site);
+		clearUserCacheForSite(site);
+		cacheUpdatedSite(site);
 
 		// save any modified azgs
 		try
@@ -1527,12 +1515,6 @@ public abstract class BaseSiteService implements SiteService, Observer
 			advisor.removed(site);
 		}
 
-		// Invalidate the user-site cache.
-		Site cached = getCachedSite(site.getId());
-		if (cached != null ) {
-			clearUserCacheForSite(site);
-		}
-		
 		// complete the edit
 		m_storage.remove(site);
 
@@ -1541,6 +1523,9 @@ public abstract class BaseSiteService implements SiteService, Observer
 		{
 			m_siteCache.remove(site.getReference());
 		}
+
+		// Evict member lists after removal, while the site realm still exists.
+		clearUserCacheForSite(site);
 
 		// track it
 		eventTrackingService.post(eventTrackingService.newEvent(SECURE_REMOVE_SITE, site.getReference(), true));
@@ -2224,7 +2209,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			}
 			else
 			{
-				m_userSiteCache.put(userId, sites);
+				m_userSiteCache.put(userId, copyUserSites(sites));
 			}
 		}
 	}
@@ -2279,15 +2264,20 @@ public abstract class BaseSiteService implements SiteService, Observer
 			List<Site> cached = m_userSiteCache.get(userId, List.class);
 			if (cached != null)
 			{
-				// return fresh copies with live services re-attached, same as getCachedSite()
-				userSites = new ArrayList<>(cached.size());
-				for (Site site : cached)
-				{
-					userSites.add(new BaseSite(this, site, true));
-				}
+				userSites = copyUserSites(cached);
 			}
 		}
 		return userSites;
+	}
+
+	private List<Site> copyUserSites(List<Site> sites)
+	{
+		List<Site> copies = new ArrayList<>(sites.size());
+		for (Site site : sites)
+		{
+			copies.add(new BaseSite(this, site, true));
+		}
+		return copies;
 	}
 
 	/**
@@ -2428,6 +2418,7 @@ public abstract class BaseSiteService implements SiteService, Observer
 			visitSites.remove(id);		}
 		
 		m_storage.setUserSecurity(userId, updateSites, visitUnpSites, visitSites);
+		clearUserCacheForUser(userId);
 	}
 
 	/**********************************************************************************************************************************************************************************************************************************************************
@@ -3961,23 +3952,6 @@ public abstract class BaseSiteService implements SiteService, Observer
 
 		// TODO: Update this dispatching once ETS can register listeners for specific events
 		Event event = (Event) eventObj;
-
-		// When membership updates come in, we purge the user-site cache for all members.
-		// This could be optimized by integrating the site and user-site caches more closely, but
-		// it is a reasonable cost since the user-site cache will be regenerated for each user on
-		// on their first portal hit. Membership updates are much more rare than visits, so this
-		// allows the cache to have a reasonably high TTL across the cluster. The site will be
-		// cached on every server, so it will not force each user to retrieve it, just recalculate
-		// based on the cache and any other uncached sites on the next portal hit.
-		//
-		// We are catching adds and role updates with the invalidate event. The denied visit event
-		// captures the case where someone visits a site from which they were removed. Drops are
-		// harder to catch (because EVENT_USER_SITE_MEMBERSHIP_REMOVE is not fired consistently),
-		// but this approach is generally acceptable. A user may need to be added to a site and
-		// may communicate with someone who can do so and is logged in on a different server. This
-		// will invalidate immediately. Drops are not typically communicated. The user will not
-		// retain the privilege to view the site and the denied visit will remove the inaccessible
-		// site from the user cache, so having his/her cache persist for the TTL is not problematic.
 
 		String eventType = event.getEvent();
 

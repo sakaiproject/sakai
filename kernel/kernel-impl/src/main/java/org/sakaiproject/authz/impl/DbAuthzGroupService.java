@@ -37,13 +37,12 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Observable;
-import java.util.Observer;
 import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.lang3.StringUtils;
+import org.sakaiproject.ignite.AuthorizationCache;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
 import org.sakaiproject.authz.api.GroupFullException;
@@ -56,7 +55,6 @@ import org.sakaiproject.db.api.SqlReader;
 import org.sakaiproject.entity.api.Entity;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.Reference;
-import org.sakaiproject.event.api.Event;
 import org.sakaiproject.event.api.NotificationService;
 import org.sakaiproject.javax.PagingPosition;
 import org.sakaiproject.site.api.SiteService;
@@ -79,7 +77,7 @@ import lombok.extern.slf4j.Slf4j;
  * </p>
  */
 @Slf4j
-public class DbAuthzGroupService extends BaseAuthzGroupService implements Observer, SmartInitializingSingleton {
+public class DbAuthzGroupService extends BaseAuthzGroupService implements SmartInitializingSingleton {
 	/** To avoide the dreaded ORA-01795 and the like, we need to limit to <1000 the items in each in(?, ?, ...) clause, connecting them with ORs. */
 	protected final static int MAX_IN_CLAUSE = 999;
 	/** All the event functions we know exist on the db. */
@@ -128,8 +126,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 	private Cache m_realmRoleGRCache;
 	
 	private Cache authzUserGroupIdsCache;
-
-    private Cache maintainRolesCache;
 
     private Cache realmLocksCache;
 
@@ -238,9 +234,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 
 		try
 		{
-			// Clear realm caches before the role-group watcher reads membership.
-			eventTrackingService.addPriorityObserver(this);
-
 			// if we are auto-creating our schema, check and create
 			if (m_autoDdl)
 			{
@@ -254,13 +247,9 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			cacheRoleNames();
 			cacheFunctionNames();
 
-			m_realmRoleGRCache = cacheManager.getCache("org.sakaiproject.authz.impl.DbAuthzGroupService.realmRoleGroupCache");
-			authzUserGroupIdsCache = cacheManager.getCache("org.sakaiproject.authz.impl.DbAuthzGroupService.authzUserGroupIdsCache");
-			maintainRolesCache = cacheManager.getCache("org.sakaiproject.authz.impl.DbAuthzGroupService.maintainRolesCache");
-			realmLocksCache = cacheManager.getCache("org.sakaiproject.authz.impl.DbAuthzGroupService.realmLocksCache");
-
-            //get the set of maintain roles and cache them on startup
-            getMaintainRoles();
+			m_realmRoleGRCache = AuthorizationCache.GRANTS.get(cacheManager);
+			authzUserGroupIdsCache = AuthorizationCache.GROUPS.get(cacheManager);
+			realmLocksCache = AuthorizationCache.LOCKS.get(cacheManager);
 
             refreshTaskInterval = initConfig(REFRESH_INTERVAL_PROPKEY, serverConfigurationService.getString(REFRESH_INTERVAL_PROPKEY), refreshTaskInterval);
             refreshMaxTime = initConfig(REFRESH_MAX_TIME_PROPKEY, serverConfigurationService.getString(REFRESH_MAX_TIME_PROPKEY), refreshMaxTime);
@@ -306,9 +295,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 	*/
 	public void destroy()
 	{
-		// done with event watching
-		eventTrackingService.deleteObserver(this);
-
 		log.info(this +".destroy()");
 	}
 
@@ -601,41 +587,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			}
 		}
 		return null;
-	}
-	
-	public void update(Observable arg0, Object arg) {
-        if (arg == null || !(arg instanceof Event))
-			return;
-		Event event = (Event) arg;
-
-		// check the event function against the functions we have notifications watching for
-		String function = event.getEvent();
-		if (SECURE_UPDATE_AUTHZ_GROUP.equals(function)
-				|| SECURE_UPDATE_OWN_AUTHZ_GROUP.equals(function)
-				|| SECURE_REMOVE_AUTHZ_GROUP.equals(function)
-				|| SECURE_JOIN_AUTHZ_GROUP.equals(function)
-				|| SECURE_UNJOIN_AUTHZ_GROUP.equals(function)
-				|| SECURE_ADD_AUTHZ_GROUP.equals(function)) {
-			// Get the resource ID
-			String realmId = extractEntityId(event.getResource());
-
-			if (realmId != null) {
-				if (log.isDebugEnabled()) {
-					log.debug("clear authzUserGroupIdsCache/realmRoleGRCache/realmLocksCache for {}", realmId);
-				}
-
-				for (String user : getAuthzUsersInGroups(new HashSet<String>(Arrays.asList(realmId)))) {
-					authzUserGroupIdsCache.evict(user);
-				}
-
-				m_realmRoleGRCache.evict(realmId);
-				realmLocksCache.evict(realmId);
-			} else {
-				// This should never happen as the events we generate should always have
-				// a /realm/ prefix on the resource.
-				log.warn("DBAuthzGroupService update(): failed to extract realm ID from "+ event.getResource());
-			}
-		}
 	}
 	
 	/**
@@ -1009,7 +960,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			}
 
 			if (cachedRealmLock != null) {
-				realm.m_realmLocks = cachedRealmLock;
+				realm.m_realmLocks = copyLocks(cachedRealmLock);
 			} else {
 				String realmLocksSql = dbAuthzGroupSql.getSelectRealmLocksSql();
 				m_sql.dbRead(conn, realmLocksSql, new String[] {realm.getId()}, (SqlReader) result -> {
@@ -1025,7 +976,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 					}
 					return null;
 				});
-				realmLocksCache.put(realm.getId(), realm.m_realmLocks);
+				realmLocksCache.put(realm.getId(), copyLocks(realm.m_realmLocks));
 			}
 		}
 
@@ -1085,16 +1036,11 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			if (authzGroupIds == null || userid == null || authzGroupIds.size() < 1)
 				return new ArrayList(); // empty list
 
-			// first consult the cache
-			UserAndGroups uag = authzUserGroupIdsCache.get(userid, UserAndGroups.class);
-			if (uag != null) {
-				List<String> result = uag.getRealmQuery(new HashSet<String>(authzGroupIds));
-				log.debug(uag.toString());
-				if (result != null) {
-					// hit
-					return result;
-				}
-				// miss
+			// Match exact realm sets while retaining per-user eviction.
+			Set<String> query = Set.copyOf(authzGroupIds);
+			Map<Set<String>, List<String>> cached = authzUserGroupIdsCache.get(userid, Map.class);
+			if (cached != null && cached.containsKey(query)) {
+				return new ArrayList<>(cached.get(query));
 			}
 
 			// not in the cache
@@ -1109,13 +1055,9 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 
 			List dbResult = sqlService.dbRead(statement, fields, null );
 
-			// no cache for user so create
-			if (uag == null) {
-				uag =  new UserAndGroups(userid);
-			}
-			// add to the users cache
-			uag.addRealmQuery(new HashSet<String>(authzGroupIds), dbResult);
-			authzUserGroupIdsCache.put(userid, uag);
+			Map<Set<String>, List<String>> updated = cached == null ? new HashMap<>() : new HashMap<>(cached);
+			updated.put(query, List.copyOf(dbResult));
+			authzUserGroupIdsCache.put(userid, updated);
 
 			return dbResult;
 		}
@@ -1439,7 +1381,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 					removeUserTx(azGroup, userId);
 				}
 			}, "azg:" + azGroup.getId());
-
 		}
 
 		/**
@@ -1486,13 +1427,7 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 
 			// run our save code in a transaction that will restart on deadlock
 			// if deadlock retry fails, or any other error occurs, a runtime error will be thrown
-			m_sql.transact(new Runnable()
-			{
-				public void run()
-				{
-					saveTx(edit);
-				}
-			}, "azg:" + edit.getId());
+			m_sql.transact(() -> saveTx(edit), "azg:" + edit.getId());
 
 			// update with the provider
 			refreshAuthzGroup((BaseAuthzGroup) edit);
@@ -1599,16 +1534,6 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 				fields[2] = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleFunction3Sql(), raf.function);
 				m_sql.dbWrite(sql, fields);
 			}
-
-            // KNL-1230 need to be able to tell when changes occur in the AZG
-            HashSet<RoleAndFunction> lastChanged = new HashSet<RoleAndFunction>();
-            if (!toAdd.isEmpty()) {
-                lastChanged.addAll(toAdd);
-            }
-            if (!toDelete.isEmpty()) {
-                lastChanged.addAll(toDelete);
-            }
-            ((BaseAuthzGroup) azg).m_lastChangedRlFn = lastChanged;
 		}
 
 		protected void save_REALM_RL_GR(AuthzGroup azg)
@@ -2613,12 +2538,14 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 				}
 			}
 
-			// if any, do it
-			if ((toDelete.size() > 0) || (toInsert.size() > 0))
+			if (toDelete.isEmpty() && toInsert.isEmpty())
 			{
-				// do these each in their own transaction, to avoid possible deadlock
-				// caused by transactions modifying more than one row at a time.
+				return;
+			}
 
+			// Write rows separately to avoid deadlocks between multi-row transactions.
+			try
+			{
 				// delete
 				sql = dbAuthzGroupSql.getDeleteRealmRoleGroup3Sql();
 				fields = new Object[2];
@@ -2640,6 +2567,11 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 
 					m_sql.dbWrite(sql, fields);
 				}
+			}
+			finally
+			{
+				// Earlier writes may have committed even if a later write failed.
+				AuthorizationCache.invalidateAll(cacheManager);
 			}
 		}
 
@@ -2921,33 +2853,42 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 					}
 				}
 
-				// Revoke departing members before adding or updating grants.
-				String deleteSql = dbAuthzGroupSql.getDeleteRealmRoleGroup4Sql();
-				for (String userId : toDelete)
+				int updateAttempts = 0;
+				try
 				{
-					m_sql.dbWrite(deleteSql, new Object[] {realmId, userId});
+					// Revoke departing members before adding or updating grants.
+					String deleteSql = dbAuthzGroupSql.getDeleteRealmRoleGroup4Sql();
+					for (String userId : toDelete)
+					{
+						m_sql.dbWrite(deleteSql, new Object[] {realmId, userId});
+					}
+
+					String insertSql = dbAuthzGroupSql.getInsertRealmRoleGroup3Sql();
+					String updateSql = dbAuthzGroupSql.getUpdateRealmRoleGroupSql();
+					Object insertRealm = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_1Sql(), realmId);
+					for (UserAndRole grant : grantsToWrite)
+					{
+						String active = grant.active ? "1" : "0";
+						String provided = grant.provided ? "1" : "0";
+						if (toUpdate.remove(grant.userId))
+						{
+							// Replace an existing grant in place so permission checks always see a grant.
+							m_sql.dbWrite(updateSql, new Object[] {grant.role, active, provided, realmId, grant.userId});
+							updateAttempts++;
+						}
+						else
+						{
+							Object insertRole = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_2Sql(), grant.role);
+							m_sql.dbWrite(insertSql, new Object[] {insertRealm, grant.userId, insertRole, active, provided});
+						}
+					}
+				}
+				finally
+				{
+					// A revocation can commit before a later grant fails.
+					AuthorizationCache.invalidateRealm(cacheManager, realm.getId());
 				}
 
-				String insertSql = dbAuthzGroupSql.getInsertRealmRoleGroup3Sql();
-				String updateSql = dbAuthzGroupSql.getUpdateRealmRoleGroupSql();
-				Object insertRealm = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_1Sql(), realmId);
-				int updateAttempts = 0;
-				for (UserAndRole grant : grantsToWrite)
-				{
-					String active = grant.active ? "1" : "0";
-					String provided = grant.provided ? "1" : "0";
-					if (toUpdate.remove(grant.userId))
-					{
-						// Replace an existing grant in place so permission checks always see a grant.
-						m_sql.dbWrite(updateSql, new Object[] {grant.role, active, provided, realmId, grant.userId});
-						updateAttempts++;
-					}
-					else
-					{
-						Object insertRole = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_2Sql(), grant.role);
-						m_sql.dbWrite(insertSql, new Object[] {insertRealm, grant.userId, insertRole, active, provided});
-					}
-				}
 				if (log.isDebugEnabled()) {
 					log.debug("Realm {} refresh attempted {} deletes, {} inserts, and {} updates; previously provided {}, previously non-provider {}",
 							realmId, toDelete.size(), grantsToWrite.size() - updateAttempts, updateAttempts, existing.size(), nonProvider.size());
@@ -3126,104 +3067,19 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			return rv;
 		}
 
-        public Set<String> getMaintainRoles(){
-
-            Set<String> maintainRoles = null;
-
-            if (maintainRolesCache != null) {
-                maintainRoles = maintainRolesCache.get("maintainRoles", Set.class);
-            }
-            if(maintainRoles == null) {
-                String sql = dbAuthzGroupSql.getMaintainRolesSql();
-                maintainRoles = new HashSet<String>(m_sql.dbRead(sql));
-                maintainRolesCache.put("maintainRoles", maintainRoles);
-            }
-
-            return maintainRoles;
+        @Override
+        public Set<String> getMaintainRoles() {
+            return new HashSet<String>(m_sql.dbRead(dbAuthzGroupSql.getMaintainRolesSql()));
         }
 
         public RealmLock newRealmLock(Integer key, String reference, RealmLockMode lockMode) {
             return new RealmLock(key, reference, lockMode);
         }
 
-		private static class UserAndGroups implements Serializable
-		{
-			String user;
-			long total;
-			long hit;
-			Map<Long, List<String>> realmsQuery;
-
-			public UserAndGroups(String userid) {
-				this.user = userid;
-				this.total = 0;
-				this.hit = 0;
-				this.realmsQuery = new HashMap<Long, List<String>>();
-			}
-
-			void addRealmQuery(Set<String> query, List<String> result) {
-				if (query == null || query.size() < 1) return;
-				total++;
-				Long queryHash = computeRealmQueryHash(query);
-
-				if (queryHash != null) {
-					if (result == null) result = Collections.emptyList();
-					realmsQuery.put(queryHash, result);
-				}
-			}
-
-			List<String> getRealmQuery(Set<String> query) {
-				if (query == null || query.size() < 1) return null;
-				List<String> result = null;
-
-				total++;
-				Long queryHash = computeRealmQueryHash(query);
-
-				if (queryHash != null) {
-					if (realmsQuery.containsKey(queryHash)) {
-						result = realmsQuery.get(queryHash);
-						hit++;
-					}
-				}
-				return result;
-			}
-
-			Long computeRealmQueryHash(Set<String> query) {
-
-				if (query == null || query.size() == 0) return null;
-
-				long hash = 0;
-				for (String q : query) {
-					hash += q.hashCode();
-				}
-
-				return Long.valueOf(hash);
-			}
-
-			@Override
-			public int hashCode() {
-				return user.hashCode();
-			}
-
-			@Override
-			public boolean equals(Object obj) {
-				if (obj == null) return false;
-				if (this == obj) return true;
-				if (getClass() != obj.getClass())
-					return false;
-				UserAndGroups other = (UserAndGroups) obj;
-				if (user == null) {
-					if (other.user != null)
-						return false;
-				} else if (!user.equals(other.user))
-					return false;
-				return true;
-			}
-
-			@Override
-			public String toString() {
-				return "UserAndGroups [" + (user != null ? "user=" + user : "") + "]" +
-					" size=" + realmsQuery.size() + ", total=" + total + ", hits=" + hit + ", hit ratio=" + (hit * 100) / (float) total;
-			}
+		private Set<RealmLock> copyLocks(Set<RealmLock> locks) {
+			Set<RealmLock> copy = new HashSet<>();
+			locks.forEach(lock -> copy.add(new RealmLock(lock)));
+			return copy;
 		}
 
 		public class RealmAndProvider

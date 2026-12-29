@@ -32,7 +32,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Vector;
-import java.util.stream.Collectors;
 
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroup.RealmLockMode;
@@ -57,6 +56,7 @@ import org.sakaiproject.entity.api.Entity;
 import org.sakaiproject.entity.api.EntityManager;
 import org.sakaiproject.entity.api.Reference;
 import org.sakaiproject.event.api.EventTrackingService;
+import org.sakaiproject.ignite.AuthorizationCache;
 import org.sakaiproject.javax.PagingPosition;
 import org.sakaiproject.messaging.api.MicrosoftMessagingService;
 import org.sakaiproject.scheduling.api.SchedulingService;
@@ -583,29 +583,15 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 			{
 				throw new GroupNotDefinedException(azGroup.getId());
 			}
-			// complete the save
-			completeSave(azGroup);
-		} else {
-			// complete the save
-			completeExistingGroupSave(azGroup, m_storage.get(azGroup.getId()));
 		}
+		completeSave(azGroup);
 	}
 
-	private void completeExistingGroupSave(AuthzGroup updatedAuthzGroup, AuthzGroup existingAuthzGroup) {
-
-		Set<String> existingUsers = existingAuthzGroup.getUsers();
-		Set<String> updatedUsers = updatedAuthzGroup.getUsers();
-
-		Set<String> removedUsers
-			= existingUsers.stream().filter(eu -> !updatedUsers.contains(eu)).collect(Collectors.toSet());
-		try {
-			((SakaiSecurity) securityService).notifyMembersRemovedFromRealm(removedUsers, existingAuthzGroup.getReference());
-		} catch (Exception e) {
-			log.warn("Failure while trying to notify SS about realm removal for AZG("
-						+ existingAuthzGroup.getId() + "): " + e, e);
-		}
-
-		completeSave(updatedAuthzGroup);
+	protected void postRealmChange(String event, AuthzGroup realm)
+	{
+		// Observers can read membership as soon as the event is posted.
+		AuthorizationCache.invalidateRealm(cacheManager, realm.getId());
+		eventTrackingService.post(eventTrackingService.newEvent(event, realm.getReference(), true));
 	}
 
 	/**
@@ -632,34 +618,10 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		// track it
 		String event = ((BaseAuthzGroup) azGroup).getEvent();
 		if (event == null) event = SECURE_UPDATE_AUTHZ_GROUP;
-        // KNL-1230 handle changes to authzgroups by processing caching changes
-        if (SECURE_UPDATE_AUTHZ_GROUP.equals(event)) {
-            // we only care about update events here
-            try {
-                HashSet<String> roles = null;
-                HashSet<String> permissions = null;
-                Set<DbAuthzGroupService.DbStorage.RoleAndFunction> lastChangedPerms = ((BaseAuthzGroup) azGroup).m_lastChangedRlFn;
-                if (lastChangedPerms != null && !lastChangedPerms.isEmpty()) {
-                    roles = new HashSet<String>();
-                    permissions = new HashSet<String>(lastChangedPerms.size());
-                    for (DbAuthzGroupService.DbStorage.RoleAndFunction rf : lastChangedPerms) {
-                        permissions.add(rf.function);
-                        roles.add(rf.role);
-                    }
-                    if (log.isDebugEnabled()) {
-                        log.debug("Changed permissions for roles (" + roles + ") in " + azGroup.getId() + ": " + permissions);
-                    }
-                }
-                ((SakaiSecurity) securityService).notifyRealmChanged(azGroup.getId(), roles, permissions);
-            } catch (Exception e) {
-                log.warn("Failure while trying to notify SS about realm changes for AZG(" + azGroup.getId() + "): " + e, e);
-            }
-        } // End KNL-1230
-		eventTrackingService.post(eventTrackingService.newEvent(event, azGroup.getReference(), true));
+		postRealmChange(event, azGroup);
 
 		// close the azGroup object
 		((BaseAuthzGroup) azGroup).closeEdit();
-        ((BaseAuthzGroup) azGroup).m_lastChangedRlFn = null; // cleanup
 
 		// update the db with latest provider, and site security with the latest changes, using the updated azGroup
 		BaseAuthzGroup updatedRealm = (BaseAuthzGroup) m_storage.get(azGroup.getId());
@@ -697,11 +659,7 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		// add user to the azGroup
 		m_storage.addNewUser(azGroup, userId, roleId, maxSize);
 
-		// track it
-		// KNL-523 set the event
-		//String event = ((BaseAuthzGroup) azGroup).getEvent();
-		//if (event == null) event = SECURE_JOIN_AUTHZ_GROUP;
-		eventTrackingService.post(eventTrackingService.newEvent(SECURE_JOIN_AUTHZ_GROUP, azGroup.getReference(), true));
+		postRealmChange(SECURE_JOIN_AUTHZ_GROUP, azGroup);
 
 		// close the azGroup object
 		((BaseAuthzGroup) azGroup).closeEdit();
@@ -742,11 +700,7 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 		// remove user from the azGroup
 		m_storage.removeUser(azGroup, userId);
 
-		// track it
-		// KNL-523 set the event
-		//String event = ((BaseAuthzGroup) azGroup).getEvent();
-		//if (event == null) event = SECURE_UNJOIN_AUTHZ_GROUP;
-		eventTrackingService.post(eventTrackingService.newEvent(SECURE_UNJOIN_AUTHZ_GROUP, azGroup.getReference(), true));
+		postRealmChange(SECURE_UNJOIN_AUTHZ_GROUP, azGroup);
 
 		// close the azGroup object
 		((BaseAuthzGroup) azGroup).closeEdit();
@@ -893,17 +847,9 @@ public abstract class BaseAuthzGroupService implements AuthzGroupService
 				log.error("Advisor error during removeAuthzGroup()", e);
 			}
 		}
-        // KNL-1230 handle removal of authzgroups by processing caching changes
-        try {
-            ((SakaiSecurity) securityService).notifyRealmRemoved(azGroup.getId());
-        } catch (Exception e) {
-            log.warn("Failure while trying to notify SS about realm removal for AZG(" + azGroup.getId() + "): " + e, e);
-        } // End KNL-1230
-		// complete the azGroup
 		m_storage.remove(azGroup);
-
 		// track it
-		eventTrackingService.post(eventTrackingService.newEvent(SECURE_REMOVE_AUTHZ_GROUP, azGroup.getReference(), true));
+		postRealmChange(SECURE_REMOVE_AUTHZ_GROUP, azGroup);
 
 		// close the azGroup object
 		((BaseAuthzGroup) azGroup).closeEdit();

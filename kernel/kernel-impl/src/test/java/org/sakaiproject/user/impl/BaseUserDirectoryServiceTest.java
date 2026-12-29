@@ -39,6 +39,7 @@ import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.user.api.User;
 import org.sakaiproject.user.api.UserDirectoryService;
 import org.sakaiproject.user.api.UserIdInvalidException;
+import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserNotDefinedException;
 import org.sakaiproject.util.BaseResourceProperties;
 import org.sakaiproject.util.api.FormattedText;
@@ -142,6 +143,29 @@ public class BaseUserDirectoryServiceTest extends SakaiKernelTestBase  {
     }
 
     // TESTS BELOW HERE
+
+    @Test
+    public void renamingUserInvalidatesBothDirectionsOfTheMapping() throws Exception {
+        UserDirectoryService users = getService(UserDirectoryService.class);
+        SessionManager sessions = getService(SessionManager.class);
+        sessions.getCurrentSession().setUserId("admin");
+        try {
+            String id = "rename-user";
+            users.commitEdit(users.addUser(id, "former-eid"));
+            Assert.assertEquals(id, users.getUserId("former-eid"));
+            Assert.assertEquals("former-eid", users.getUserEid(id));
+
+            UserEdit edit = users.editUser(id);
+            edit.setEid("current-eid");
+            users.commitEdit(edit);
+
+            Assert.assertThrows(UserNotDefinedException.class, () -> users.getUserId("former-eid"));
+            Assert.assertEquals(id, users.getUserId("current-eid"));
+            Assert.assertEquals("current-eid", users.getUserEid(id));
+        } finally {
+            sessions.getCurrentSession().setUserId(null);
+        }
+    }
 
     @Test
     public void rejectsSlashInNewUserIdBeforeReservingAccount() {

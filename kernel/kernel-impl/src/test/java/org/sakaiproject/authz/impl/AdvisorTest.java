@@ -24,11 +24,9 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 import org.sakaiproject.authz.api.AuthzGroupService;
-import org.sakaiproject.authz.api.FunctionManager;
 import org.sakaiproject.authz.api.SecurityAdvisor;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.entity.api.EntityManager;
-import org.sakaiproject.event.api.EventTrackingService;
 import org.sakaiproject.exception.IllegalSecurityAdvisorException;
 import org.sakaiproject.thread_local.api.ThreadLocalManager;
 
@@ -44,11 +42,9 @@ public class AdvisorTest {
 	@Rule
 	public MockitoRule mockito = MockitoJUnit.rule();
 
-	@Mock private FunctionManager functionManager;
 	@Mock private AuthzGroupService authzGroupService;
 	@Mock private EntityManager entityManager;
 	@Mock private ServerConfigurationService serverConfigurationService;
-	@Mock private EventTrackingService eventTrackingService;
 	@Mock private ThreadLocalManager threadLocalManager;
 
 	private SakaiSecurity securityService;
@@ -60,11 +56,9 @@ public class AdvisorTest {
 		when(threadLocalManager.get(anyString())).thenReturn(advisorStack);
 
 		securityService = new SakaiSecurity();
-		securityService.setFunctionManager(functionManager);
 		securityService.setAuthzGroupService(authzGroupService);
 		securityService.setEntityManager(entityManager);
 		securityService.setServerConfigurationService(serverConfigurationService);
-		securityService.setEventTrackingService(eventTrackingService);
 		securityService.setThreadLocalManager(threadLocalManager);
 	}
 

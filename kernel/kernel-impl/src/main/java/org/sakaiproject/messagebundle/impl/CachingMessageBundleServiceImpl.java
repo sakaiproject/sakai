@@ -68,7 +68,7 @@ public class CachingMessageBundleServiceImpl implements MessageBundleService {
         Map<String, String> bundle = cache.get(key, Map.class);
         if (bundle == null) {
             // bundle not in cache or expired, never returns null
-            bundle = dbMessageBundleService.getBundle(baseName, moduleName, locale);
+            bundle = Collections.unmodifiableMap(dbMessageBundleService.getBundle(baseName, moduleName, locale));
             log.debug("Add bundle to cache with key = {}", key);
             cache.put(key, bundle);
         }

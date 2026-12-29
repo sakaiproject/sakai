@@ -65,7 +65,7 @@ import lombok.extern.slf4j.Slf4j;
  * BaseAuthzGroup is an implementation of the AuthGroup API AuthzGroup.
  * </p>
  */
-@ToString(exclude = {"m_properties", "m_userGrants", "m_roles", "m_lastChangedRlFn", "baseAuthzGroupService", "userDirectoryService"})
+@ToString(exclude = {"m_properties", "m_userGrants", "m_roles", "baseAuthzGroupService", "userDirectoryService"})
 @Slf4j
 public class BaseAuthzGroup implements AuthzGroup
 {
@@ -123,9 +123,6 @@ public class BaseAuthzGroup implements AuthzGroup
 	private MicrosoftMessagingService microsoftMessagingService;
 	private UserDirectoryService userDirectoryService;
 	private TimeService timeService;
-
-	/** The most recently changed set of role/functions - ONLY valid during the save event processing on the same server */
-	public Set<DbAuthzGroupService.DbStorage.RoleAndFunction> m_lastChangedRlFn;
 
 	public BaseAuthzGroup(BaseAuthzGroupService baseAuthzGroupService) {
 		this.baseAuthzGroupService = baseAuthzGroupService;

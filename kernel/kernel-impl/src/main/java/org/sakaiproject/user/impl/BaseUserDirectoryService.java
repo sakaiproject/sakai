@@ -1261,7 +1261,7 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 		// close the edit object
 		((BaseUserEdit) user).closeEdit();
 
-		// Update the caches to match any changed data.
+		removeCachedUser(ref, user.getEid());
 		putCachedUser(ref, user);
 
 	}
@@ -1532,6 +1532,7 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 			throw new UserAlreadyDefinedException(edit.getEid());
 		}
 
+		removeCachedUser(edit.getReference(), edit.getEid());
 		// track it
 		eventTrackingService.post(eventTrackingService.newEvent(((BaseUserEdit) edit).getEvent(), edit.getReference(), true));
 
@@ -1649,12 +1650,6 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 		loginId = cleanEid(loginId);
 		if (loginId == null) return null;
 
-		// never authenticate user type roleview
-		if (isRoleViewType(loginId)) {
-			log.warn("SECURITY: attempted to authenticate a user with type roleview [{}]", loginId);
-			return null;
-		}
-
 		UserEdit user = null;
 		boolean authenticateWithProviderFirst = (m_provider != null) && m_provider.authenticateWithProviderFirst(loginId);
 
@@ -1677,19 +1672,21 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 
 	protected UserEdit getInternallyAuthenticatedUser(String eid, String password)
 	{
-		try
-		{
-			UserEdit user = (UserEdit)getUserByEid(eid);
-			return user.checkPassword(password) ? user : null;
-		} catch (UserNotDefinedException e)
-		{
-			// Give up and possibly pass along to another authentication service.
-			return null;
-		}
+		// A missed directory eviction must not keep an old login or password valid.
+		UserEdit user = m_storage.getForAuthentication(eid);
+		if (user == null || ROLEVIEW_USER_TYPE.equals(user.getType())) return null;
+
+		return user.checkPassword(password) ? user : null;
 	}
 
 	protected UserEdit getProviderAuthenticatedUser(String loginId, String password)
 	{
+		// never authenticate user type roleview
+		if (isRoleViewType(loginId)) {
+			log.warn("SECURITY: attempted to authenticate a user with type roleview [{}]", loginId);
+			return null;
+		}
+
 		UserEdit user = null;
 		if (m_provider instanceof AuthenticatedUserProvider)
 		{
@@ -1858,7 +1855,12 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 		user.m_lastModifiedUserId = snapshot.lastModifiedUserId;
 		user.m_createdInstant = snapshot.createdInstant;
 		user.m_lastModifiedInstant = snapshot.lastModifiedInstant;
-		user.m_properties = snapshot.properties;
+		// Reuse the user's own properties so edits cannot change the cached snapshot.
+		((BaseResourcePropertiesEdit) user.m_properties).setLazy(false);
+		if (!snapshot.properties.isEmpty())
+		{
+			user.m_properties.addAll(snapshot.properties);
+		}
 		return user;
 	}
 
@@ -1898,7 +1900,8 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 			this.lastModifiedUserId = lastModifiedUserId;
 			this.createdInstant = createdInstant;
 			this.lastModifiedInstant = lastModifiedInstant;
-			this.properties = properties;
+			this.properties = new BaseResourcePropertiesEdit();
+			this.properties.addAll(properties);
 		}
 	}
 
@@ -3062,6 +3065,9 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 		 * @return The user with this id, or null if not found.
 		 */
 		public UserEdit getById(String id);
+
+		/** Resolve the current account without consulting the directory caches. */
+		public UserEdit getForAuthentication(String eid);
 
 		/**
 		 * Get the users with this email, or return empty if none found.
