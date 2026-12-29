@@ -55,6 +55,8 @@ import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserIdInvalidException;
 import org.sakaiproject.user.api.UserPermissionException;
 import org.sakaiproject.util.Xml;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -382,5 +384,40 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		Site reloadedSite = siteService.getSite("toolConfigSaveSite");
 		ToolConfiguration fromSite = reloadedSite.getTool(toolId);
 		Assert.assertEquals("https://example.com/updated", fromSite.getPlacementConfig().getProperty("source"));
+	}
+
+	@Test
+	public void accessibleIdsMatchOrderedSitesForCurrentAndExplicitUsers() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = "site-id-reader";
+		users.commitEdit(users.addUser(member, member));
+		for (String title : List.of("Zulu", "Hidden", "Alpha")) {
+			Site site = sites.addSite("ids-" + (title.equals("Zulu") ? "1" : title), "test");
+			site.setTitle(title);
+			site.setPublished(!"Hidden".equals(title));
+			site.addMember(member, "access", true, false);
+			sites.save(site);
+		}
+
+		List<String> expected = List.of("ids-Alpha", "ids-1");
+		List<String> initial = sites.getAccessibleSiteIds(member);
+		Assert.assertEquals(expected, initial);
+		Assert.assertThrows(UnsupportedOperationException.class, initial::clear);
+		workAsUser(member, member);
+		List<String> cached = sites.getAccessibleSiteIds(null);
+		Assert.assertEquals(expected, cached);
+		Assert.assertThrows(UnsupportedOperationException.class, cached::clear);
+		Assert.assertEquals(expected, sites.getUserSites(false).stream().map(Site::getId).toList());
+
+		workAsAdmin();
+		Site hidden = sites.getSite("ids-Hidden");
+		CacheManager manager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
+		Cache cache = manager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
+		cache.evict(hidden.getReference());
+		hidden.setPublished(true);
+		sites.save(hidden);
+		Assert.assertEquals(List.of("ids-Alpha", "ids-Hidden", "ids-1"), sites.getAccessibleSiteIds(member));
 	}
 }

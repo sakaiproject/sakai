@@ -68,7 +68,6 @@ import org.sakaiproject.entity.api.ResourcePropertiesEdit;
 import org.sakaiproject.event.api.SessionState;
 import org.sakaiproject.event.api.UsageSessionService;
 import org.sakaiproject.portal.util.PortalUtils;
-import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.thread_local.api.ThreadLocalManager;
 import org.sakaiproject.time.api.UserTimeService;
@@ -718,11 +717,12 @@ public class UsersAction extends PagedResourceActionII
 		if (unenrollFirst)
 		{
 			SiteService siteService = (SiteService)ComponentManager.get(SiteService.class);
-			List<Site> sites = siteService.getUserSites(false, user.getId(), true);
-			if (sites != null && !sites.isEmpty())
+			List<String> siteIds = siteService.getSiteIds(SiteService.SelectionType.MEMBER, null, null, null,
+					null, SiteService.SortType.NONE, null, user.getId());
+			if (!siteIds.isEmpty())
 			{
 				// there are sites to unenroll from, present this to the user
-				int siteLen = sites.size();
+				int siteLen = siteIds.size();
 				String siteMsg = siteLen == 1 ? rb.getString("useconrem.site") : rb.getFormattedMessage("useconrem.sites", Integer.toString(siteLen));
 				permDelWarning = rb.getFormattedMessage("useconrem.unenrol", user.getEid(), siteMsg);
 			}
