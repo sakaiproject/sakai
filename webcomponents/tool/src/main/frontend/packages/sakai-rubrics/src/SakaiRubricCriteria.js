@@ -111,6 +111,7 @@ export class SakaiRubricCriteria extends RubricsElement {
     e.stopPropagation();
 
     const { criterionId, rating } = e.detail;
+    const { title, description, points } = rating;
     const draft = this._newRating;
     this.enqueueMutation(async () => {
       const criterion = this.criteriaMap.get(Number(criterionId));
@@ -125,7 +126,7 @@ export class SakaiRubricCriteria extends RubricsElement {
         credentials: "include",
         headers: { "Content-Type": "application/json", "If-Match": `"${this.closest("sakai-rubric").rubric.version}"` },
         method: "POST",
-        body: JSON.stringify(rating),
+        body: JSON.stringify({ ...rating, title, description, points }),
       });
       const saved = await this.readSaveResponse(response);
       if (position != null) {
