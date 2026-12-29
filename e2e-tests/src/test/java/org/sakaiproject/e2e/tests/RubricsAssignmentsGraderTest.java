@@ -323,6 +323,7 @@ class RubricsAssignmentsGraderTest extends SakaiUiTestBase {
             // 3.30 - 3.32
             sakai.login(INSTRUCTOR);
             grader.open(feedback, student4);
+            RubricGraderUi.awaitEvaluation(page.locator("sakai-grader sakai-rubric-grading"));
             assignments.graderSaveAndRelease();
             sakai.login(student4.username());
             graded = ui.feedbackOf(feedback, "fourth", "feedback4.txt", 3, 4, 2);

@@ -169,9 +169,9 @@ final class RubricsAssignmentsUi {
     void typeComment(Locator grading, int criterion, Runnable typing, boolean done) {
         Locator comment = grading.locator("sakai-rubric-grading-comment").nth(criterion);
         comment.locator("button[data-bs-toggle='dropdown']").click();
-        Locator body = comment.frameLocator("iframe").locator("body");
-        assertThat(body).isVisible();
+        Locator body = comment.frameLocator("iframe").locator("body[contenteditable=true]");
         body.click();
+        assertThat(body).isFocused();
         page.keyboard().press("ControlOrMeta+End");
         typing.run();
         if (done) {

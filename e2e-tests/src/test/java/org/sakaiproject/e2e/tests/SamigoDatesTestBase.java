@@ -122,8 +122,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     }
 
     protected void publishedSettings(String title) {
-        sakai.login(instructor.username());
-        samigo.openTool(toolUrl);
+        openInstructorTool();
         samigo.openPublishedSettings(title);
     }
 
@@ -196,8 +195,7 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
     // ---- Scores ------------------------------------------------------------------------------
 
     protected void openScores(String title) {
-        sakai.login(instructor.username());
-        samigo.openTool(toolUrl);
+        openInstructorTool();
         samigo.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
         assertThat(page.locator("[id='editTotalResults:totalScoreTable']")).isVisible();
     }
@@ -219,11 +217,17 @@ abstract class SamigoDatesTestBase extends SakaiUiTestBase {
 
     /** The numbers of students that have submitted and that are taking the quiz, on the assessment list. */
     protected void assertCounts(String title, int submitted, int inProgress) {
-        sakai.login(instructor.username());
-        samigo.openTool(toolUrl);
+        openInstructorTool();
         Locator row = samigo.assessmentRow(title);
         assertThat(row.locator("td.submitted")).hasText(Integer.toString(submitted));
         assertThat(row.locator("td.inProgress")).hasText(Integer.toString(inProgress));
+    }
+
+    private void openInstructorTool() {
+        if (!instructor.username().equals(page.evaluate("() => window.portal?.user?.eid"))) {
+            sakai.login(instructor.username());
+        }
+        samigo.openTool(toolUrl);
     }
 
     protected void assertEventLog(TestUser student, String title, String message) {

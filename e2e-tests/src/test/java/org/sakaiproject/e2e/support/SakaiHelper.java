@@ -442,6 +442,15 @@ public class SakaiHelper {
         return groupId;
     }
 
+    /** Adds a site member to an existing group or section of a site. */
+    public void addMemberToGroup(String siteUrl, String groupId, String username) {
+        String result = sakaiScript("addMemberToGroup", Map.of("siteid", siteIdFromUrl(siteUrl), "groupid", groupId,
+            "userid", getUserId(username)));
+        if (!"true".equals(result)) {
+            throw new IllegalStateException("Site fixture addMemberToGroup failed for " + username);
+        }
+    }
+
     public String getUserId(String username) {
         String userId = sakaiScript("getUserId", Map.of("eid", resolveUser(username)));
         if (userId.isEmpty()) {

@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Response;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.BoundingBox;
 import java.io.IOException;
@@ -293,8 +294,18 @@ final class RubricsToolUi {
 
     private void drag(Locator handle, Locator target, double fraction) {
         BoundingBox box = target.boundingBox();
-        saved(() -> handle.dragTo(target, new Locator.DragToOptions().setTargetPosition(
-                box.width * fraction, box.height * fraction)));
+        Locator.HoverOptions drop = new Locator.HoverOptions().setPosition(box.width * fraction, box.height * fraction);
+        saved(() -> {
+            handle.hover();
+            page.mouse().down();
+            try {
+                // The reorderer accepts the drop after dragover, which can require a second move.
+                target.hover(drop);
+                target.hover(drop);
+            } finally {
+                page.mouse().up();
+            }
+        });
     }
 
     /** Exports a rubric and checks that the download is a PDF with the expected name. */
@@ -371,8 +382,9 @@ final class RubricsToolUi {
 
     /** Runs the action and waits for the change it saves in the Rubrics API. */
     void saved(Runnable action) {
-        page.waitForResponse(response -> response.url().contains("/rubrics")
-                && !response.request().method().equals("GET") && response.ok(), action);
+        Response response = page.waitForResponse(result -> result.url().contains("/rubrics")
+                && !result.request().method().equals("GET"), action);
+        assertTrue(response.ok(), () -> response.request().method() + " " + response.url() + " returned " + response.status());
     }
 
     /** A pattern matching the whole text, for Playwright filters (JavaScript regular expressions have no \Q...\E quoting). */

@@ -15,6 +15,15 @@
  */
 package org.sakaiproject.datemanager;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.sakaiproject.site.api.SiteService;
+import org.sakaiproject.tool.api.Placement;
+import org.sakaiproject.tool.api.ToolManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -31,6 +40,27 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @ComponentScan("org.sakaiproject.datemanager")
 public class MvcConfig implements WebMvcConfigurer
 {
+    @Autowired
+    private SiteService siteService;
+
+    @Autowired
+    private ToolManager toolManager;
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+                Placement placement = toolManager.getCurrentPlacement();
+                if (placement == null || !siteService.allowUpdateSite(placement.getContext())) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return false;
+                }
+                return true;
+            }
+        }).addPathPatterns("/**");
+    }
+
 	@Override
 	public void addResourceHandlers(ResourceHandlerRegistry registry)
 	{

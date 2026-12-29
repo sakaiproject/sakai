@@ -18,6 +18,7 @@ package org.sakaiproject.e2e.tests;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -33,6 +34,8 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.sakaiproject.e2e.support.SakaiEnvironment;
+import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -50,19 +53,26 @@ class AssignmentUploadAllTest extends SakaiUiTestBase {
         AssignmentsUi assignments = new AssignmentsUi(page, sakai);
         try (TestUser grader = assignments.newMember(siteUrl, "upload-all-grader", "Instructor");
              TestUser graded = assignments.newMember(siteUrl, "upload-graded", "Student", "Graded");
-             TestUser ungraded = assignments.newMember(siteUrl, "upload-ungraded", "Student", "Ungraded")) {
-            createAssignment(assignments, siteUrl, title);
-            for (String student : List.of(graded.username(), ungraded.username())) {
-                sakai.login(student);
-                openAssignment(siteUrl, title);
-                sakai.typeCkEditor("Assignment.view_submission_text", "<p>Original answer by " + student + ".</p>");
-                page.locator("#confirm").click();
-                page.locator("#post").click();
-                assertThat(page.locator("body")).containsText("Submission Confirmation");
-            }
-
+             TestUser ungraded = assignments.newMember(siteUrl, "upload-ungraded", "Student", "Ungraded");
+             BrowserContext studentContext = newBrowserContext()) {
             sakai.login(grader.username());
             sakai.setAssignmentGrader(false);
+            createAssignment(assignments, siteUrl, title);
+
+            Page studentPage = studentContext.newPage();
+            SakaiHelper studentSakai = new SakaiHelper(studentPage, SakaiEnvironment.baseUrl(), studentContext.request());
+            AssignmentsUi studentAssignments = new AssignmentsUi(studentPage, studentSakai);
+            // Keep the ungraded student's session for the before-and-after release checks.
+            for (String student : List.of(graded.username(), ungraded.username())) {
+                studentSakai.login(student);
+                studentAssignments.open(siteUrl);
+                studentAssignments.openAssignment(title);
+                studentSakai.typeCkEditor("Assignment.view_submission_text", "<p>Original answer by " + student + ".</p>");
+                studentPage.locator("#confirm").click();
+                studentPage.locator("#post").click();
+                assertThat(studentPage.locator("body")).containsText("Submission Confirmation");
+            }
+
             openSubmissionList(siteUrl, title);
             studentRow(graded.username()).getByRole(AriaRole.LINK).first().click();
             page.locator("#grade").fill("86");
@@ -97,17 +107,16 @@ class AssignmentUploadAllTest extends SakaiUiTestBase {
             assertThat(page.frameLocator("iframe[title='Editor, grade_submission_feedback_text']").locator("body"))
                 .containsText("Original answer by " + graded.username());
 
-            sakai.login(ungraded.username());
-            openAssignment(siteUrl, title);
-            assertThat(page.locator("body")).not().containsText(feedback);
-            sakai.login(grader.username());
+            studentAssignments.open(siteUrl);
+            studentAssignments.openAssignment(title);
+            assertThat(studentPage.locator("body")).not().containsText(feedback);
+
             openSubmissionList(siteUrl, title);
             assignments.releaseGrades();
             assertThat(studentRow(graded.username())).containsText("Returned");
             assertThat(studentRow(ungraded.username())).containsText("Returned");
-            sakai.login(ungraded.username());
-            openAssignment(siteUrl, title);
-            assertThat(page.locator("body")).containsText(feedback);
+            studentPage.reload();
+            assertThat(studentPage.locator("body")).containsText(feedback);
         }
     }
 
@@ -151,12 +160,6 @@ class AssignmentUploadAllTest extends SakaiUiTestBase {
             output.write(feedback.getBytes(StandardCharsets.UTF_8));
             output.closeEntry();
         }
-    }
-
-    private void openAssignment(String siteUrl, String title) {
-        sakai.gotoPath(siteUrl);
-        sakai.toolClick("Assignments");
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(title).setExact(true)).click();
     }
 
     private void openSubmissionList(String siteUrl, String title) {

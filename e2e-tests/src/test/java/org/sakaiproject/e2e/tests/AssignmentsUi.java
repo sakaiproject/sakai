@@ -16,9 +16,11 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Response;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.SelectOption;
@@ -448,7 +450,10 @@ final class AssignmentsUi {
      * when it no longer counts the saved changes as unsaved.
      */
     private void whileSavingGrade(Runnable action) {
-        page.waitForResponse(response -> response.url().contains("/direct/assignment/setGrade.json"), action);
+        Response saved = page.waitForResponse(response -> response.url().contains("/direct/assignment/setGrade.json")
+                || (!response.ok() && response.url().contains("/rubric-evaluations")
+                        && !response.request().method().equals("GET")), action);
+        assertTrue(saved.ok(), () -> saved.request().method() + " " + saved.url() + " returned " + saved.status());
         page.waitForFunction("() => { const grader = document.querySelector('sakai-grader');"
             + " return grader && !grader._saving && !grader.inert; }");
     }

@@ -11,8 +11,8 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
     criterionRemoved: { type: Boolean },
     removable: { attribute: "removable", type: Boolean },
     isLocked: { attribute: "is-locked", type: Boolean },
-    minpoints: Number,
-    maxpoints:  Number,
+    minpoints: { type: Number },
+    maxpoints: { type: Number },
     _creating: { state: true },
   };
 

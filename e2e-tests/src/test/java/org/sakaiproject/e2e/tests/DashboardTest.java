@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Response;
+import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.FormData;
 import com.microsoft.playwright.options.RequestOptions;
@@ -232,10 +233,16 @@ class DashboardTest extends SakaiUiTestBase {
         Locator header = page.locator(".course-dashboard-header-image");
         assertThat(header).hasAttribute("src", upload.text());
         page.locator("#course-dashboard-edit").click();
+        Locator editor = page.locator("#image-editor-modal");
+        // Bootstrap ignores hide() during the opening transition.
+        editor.evaluate("""
+            modal => modal.addEventListener("shown.bs.modal", () => modal.setAttribute("data-e2e-shown", "true"),
+                { once: true })
+            """);
         page.locator("button[data-bs-target='#image-editor-modal']").click();
-        page.locator("#image-editor-modal button").filter(
-            new Locator.FilterOptions().setHasText("Reset to default image")).click();
-        assertThat(page.locator("#image-editor-modal")).isHidden();
+        assertThat(editor).hasAttribute("data-e2e-shown", "true");
+        editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Reset to default image")).click();
+        assertThat(editor).isHidden();
         assertThat(header).hasAttribute("src", defaultImage);
         Response saved = page.waitForResponse(response -> response.request().method().equals("PUT")
             && response.url().endsWith("/sites/" + siteId + "/dashboard"),

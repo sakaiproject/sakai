@@ -480,9 +480,9 @@ class RubricsAssignmentsAdjustClassicTest extends SakaiUiTestBase {
             RubricsAssignmentsUi.adjustAll(grading, "21", "22", "23", "24", "25");
             assertThat(classic.grade()).hasValue("115");
             sakai.submitForm(() -> page.locator("input[name='cancelgradesubmission1']").click());
-            // The warning shows the quotes of its message doubled: ''115'' and ''100.00''.
-            assertThat(page.locator("main#content")).containsText("is larger than the maximum grade allowed");
-            assertThat(page.locator("main#content")).containsText("115");
+            assertThat(page.locator(".sak-banner-error").filter(new Locator.FilterOptions().setHasText(
+                    Pattern.compile("Grade entered '+115'+ is larger than the maximum grade allowed '+100\\.00'+"))))
+                    .isVisible();
             classic.returnToList();
 
             // 7.12 - 7.13

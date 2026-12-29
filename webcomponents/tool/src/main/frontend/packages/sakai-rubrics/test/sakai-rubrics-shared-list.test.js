@@ -8,6 +8,25 @@ describe("sakai-rubrics-shared-list", () => {
   beforeEach(() => fetchMock.mockGlobal());
   afterEach(() => fetchMock.hardReset());
 
+  it("keeps descending name order when the shared list refreshes", async () => {
+    const rubrics = [ data.rubric1, data.rubric2 ];
+    fetchMock.get(data.i18nUrl, data.i18n)
+      .get(data.sharedRubricsUrl, () => rubrics);
+    const el = await fixture(html`
+      <sakai-rubrics-shared-list site-id="current-site"></sakai-rubrics-shared-list>
+    `);
+    const titles = () => Array.from(el.renderRoot.querySelectorAll(".rubric-name"), node => node.textContent.trim());
+    await waitUntil(() => titles().length === 2);
+    el.sortRubrics("name", false);
+    await el.updateComplete;
+    expect(titles()).to.deep.equal([ "Rubric 2", "Rubric 1" ]);
+
+    rubrics.push({ ...data.rubric1, id: "3", title: "Rubric 3" });
+    el.refresh();
+    await waitUntil(() => titles().length === 3);
+    expect(titles()).to.deep.equal([ "Rubric 3", "Rubric 2", "Rubric 1" ]);
+  });
+
   it("deletes a shared rubric using its owning site", async () => {
     const rubric = { ...data.rubric1, ownerId: "source-site", shared: true, locked: false, version: 1 };
     const url = `/api/sites/${rubric.ownerId}/rubrics/${rubric.id}`;

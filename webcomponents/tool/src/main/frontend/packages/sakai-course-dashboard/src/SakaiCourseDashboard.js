@@ -14,7 +14,7 @@ export class SakaiCourseDashboard extends SakaiElement {
 
   static properties = {
 
-    state: String,
+    state: { type: String },
     userId: { attribute: "user-id", type: String },
     siteId: { attribute: "site-id", type: String },
     editing: { type: Boolean },

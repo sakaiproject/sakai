@@ -33,6 +33,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.ListUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.LocaleResolver;
@@ -282,6 +284,10 @@ public class MainController {
 
     @RequestMapping(value = {"/compose"}, method = RequestMethod.POST)
     public String submitCompose(@ModelAttribute EmailEntry emailEntry, @RequestParam(name = "attachment",required = false) MultipartFile [] files, Model model, HttpServletRequest request, HttpServletResponse response) throws AttachmentException, MailsenderException  {
+        if (!externalLogic.isUserAllowedInLocation(externalLogic.getCurrentUserId(),
+                ExternalLogic.PERM_SEND, externalLogic.getCurrentLocationId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         Locale loc = localeResolver(request,response);
         // get the user then name & email
         User curUser = externalLogic.getCurrentUser(); 

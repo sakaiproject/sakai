@@ -24,9 +24,10 @@ background-color: #ffffdd;
 <p>
 [<a id="return" href="general_fr.html"> Retour à la fenêtre principale</a>]
 <script>
-   var a = document.getElementById('return');
-   if (window.location.search != '')
-      a.href=window.location.search.substring(1);
+   const target = window.location.search.slice(1);
+   if (['student.html', 'student_es.html', 'student_fr.html'].includes(target)) {
+      document.getElementById('return').href = target;
+   }
 </script>
 
 

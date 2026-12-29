@@ -21,49 +21,44 @@
 
 package org.sakaiproject.tool.assessment.ui.servlet.delivery;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.PrintWriter;
+import java.io.OutputStream;
 import java.io.Serial;
 import java.nio.file.Files;
-import java.util.ArrayList;
+import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
 
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.component.cover.ComponentManager;
 import org.sakaiproject.serialization.MapperFactory;
+import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedItemData;
 import org.sakaiproject.tool.assessment.data.dao.assessment.PublishedItemText;
 import org.sakaiproject.tool.assessment.data.dao.grading.AssessmentGradingData;
 import org.sakaiproject.tool.assessment.data.dao.grading.ItemGradingData;
 import org.sakaiproject.tool.assessment.data.dao.grading.MediaData;
+import org.sakaiproject.tool.assessment.data.ifc.assessment.PublishedAssessmentIfc;
+import org.sakaiproject.tool.assessment.data.ifc.shared.TypeIfc;
 import org.sakaiproject.tool.assessment.services.GradingService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
+import org.sakaiproject.tool.assessment.ui.bean.shared.PersonBean;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * <p>Title: Samigo</p>
- * <p>Description: Sakai Assessment Manager.
- * Upload audio media to delivery bean.
- * This gets a posted input stream (from AudioRecorder.java in the client JVM)
- * and writes out to a file.</p>
+ * Saves an audio response for the signed-in student's open assessment attempt.
  * @author Ed Smiley
  * @version $Id$
  */
@@ -88,326 +83,115 @@ public class UploadAudioMediaServlet extends HttpServlet {
   public void doPost(HttpServletRequest req, HttpServletResponse res)
       throws ServletException, IOException
   {
-    boolean mediaIsValid = true;
-    ServletContext context = super.getServletContext();
-    ServerConfigurationService serverConfigurationService = ComponentManager.get(ServerConfigurationService.class);
-    SessionManager sessionManager = ComponentManager.get(SessionManager.class);
-    String mediaParameter = req.getParameter("media");
-    String agentId  = req.getParameter("agent");
-
-    // A media parameter has this format jsf/upload_tmp/assessmentXX/questionYY/USEREID/audio_ZZ_WW, the 4th part is the userEid.
-    String mediaUser = null;
-    String[] mediaParts = mediaParameter.split("/");
-    if (mediaParts.length == 6) {
-        mediaUser = mediaParts[4];
-    } else {
-        res.sendError(HttpServletResponse.SC_FORBIDDEN, "You do not have permissions on the requested folder.");
+    Session session = ComponentManager.get(SessionManager.class).getCurrentSession();
+    String agentId = session == null ? null : session.getUserId();
+    if (agentId == null || agentId.isBlank()) {
+      res.sendError(HttpServletResponse.SC_FORBIDDEN);
+      return;
     }
 
-    // Check that there is a session, check the session user and agent matches, check the session userEid and media folder matches.
-    if (sessionManager.getCurrentSessionUserId() == null ||
-        !sessionManager.getCurrentSessionUserId().equals(agentId) ||
-        !sessionManager.getCurrentSession().getUserEid().equals(mediaUser) ) {
-        res.sendError(HttpServletResponse.SC_FORBIDDEN, "The assessment agent and the session user does not match.");
+    String questionId = req.getParameter("questionId");
+    if (questionId == null || !questionId.matches("[0-9]+")) {
+      res.sendError(HttpServletResponse.SC_BAD_REQUEST);
+      return;
     }
 
-    String repositoryPath = serverConfigurationService.getString("samigo.answerUploadRepositoryPath", "${sakai.home}/samigo/answerUploadRepositoryPath/");
-
-    log.debug("req content length ="+req.getContentLength());
-    log.debug("req content type ="+req.getContentType());
-
-    // we get media location in assessmentXXX/questionXXX/agentId/audio_assessmentGradingIdXXX.au form
-    String suffix = req.getParameter("suffix");
-    if (suffix == null || ("").equals(suffix))
-      suffix = "au";
-    String mediaLocation = mediaParameter + "." + suffix;
-    log.debug("****media location="+mediaLocation);
-    ObjectNode json = null;
-
-    // test for nonemptiness first
-    if (mediaLocation != null && !(mediaLocation.trim()).equals(""))
-    {
-      File repositoryPathDir = new File(repositoryPath);
-      // Fix Windows paths
-      if("\\".equals(File.separator)){
-          mediaLocation = mediaLocation.replace("/","\\");
-      }
-      mediaLocation = repositoryPathDir.getCanonicalPath() + File.separator + mediaLocation;
-      File mediaFile = new File(mediaLocation);
-
-      if (mediaFile.getCanonicalPath().equals (mediaLocation)){
-    	  File mediaDir = mediaFile.getParentFile();
-          if (!mediaDir.exists())
-            mediaDir.mkdirs();
-
-          mediaIsValid=writeToFile(req, mediaLocation);
-      }else{
-    	  log.error ("****Error in file paths " + mediaFile.getCanonicalPath() + " is not equal to " + mediaLocation);
-    	  mediaIsValid=false;
-      }
-
-      //this is progess for SAK-5792, comment is out for now
-      //zip_mediaLocation = createZipFile(mediaDir.getPath(), mediaLocation);
+    GradingService gradingService = new GradingService();
+    PublishedAssessmentIfc assessment = gradingService.getPublishedAssessmentByPublishedItemId(questionId);
+    if (assessment == null) {
+      res.sendError(HttpServletResponse.SC_FORBIDDEN);
+      return;
     }
 
-    //#2 - record media as question submission
-    if (mediaIsValid){
-      // note that this delivery bean is empty. this is not the same one created for the
-      // user during take assessment.
-      try{
-        json = submitMediaAsAnswer(req, mediaLocation);
-        log.info("Audio has been saved and submitted as answer to the question. Any old recordings have been removed from the system.");
-      }
-      catch (Exception ex){
-        log.info(ex.getMessage());
-      }
+    // A standalone anonymous delivery can remain in the session when a site quiz is opened.
+    String assessmentId = assessment.getPublishedAssessmentId().toString();
+    HttpSession toolSession = req.getSession(false);
+    if (toolSession != null && toolSession.getAttribute("delivery") instanceof DeliveryBean delivery
+        && delivery.isAnonymousLogin() && assessmentId.equals(delivery.getAssessmentId())) {
+      agentId = toolSession.getAttribute("person") instanceof PersonBean person ? person.getAnonymousId() : null;
     }
-    String response;
+    if (agentId == null || agentId.isBlank() || !agentId.equals(req.getParameter("agent"))) {
+      res.sendError(HttpServletResponse.SC_FORBIDDEN, "The assessment agent and the session user does not match.");
+      return;
+    }
+
+    AssessmentGradingData attempt = gradingService.getLastSavedAssessmentGradingByAgentId(assessmentId, agentId);
+    if (attempt == null) {
+      res.sendError(HttpServletResponse.SC_FORBIDDEN);
+      return;
+    }
+
+    PublishedItemData item = new PublishedAssessmentService().loadPublishedItem(questionId);
+    if (item == null || !TypeIfc.AUDIO_RECORDING.equals(item.getTypeId())) {
+      res.sendError(HttpServletResponse.SC_FORBIDDEN);
+      return;
+    }
+
+    int attemptsRemaining;
     try {
-      response = jsonMapper.writeValueAsString(json);
-    } catch (JsonProcessingException e) {
-      log.warn("Could not serialize audio upload response to json", e);
-      response = "null";
+      attemptsRemaining = Integer.parseInt(req.getParameter("attempts"));
+    } catch (NumberFormatException e) {
+      res.sendError(HttpServletResponse.SC_BAD_REQUEST);
+      return;
+    }
+
+    byte[] recording = readRecording(req);
+    if (recording.length == 0) {
+      res.sendError(HttpServletResponse.SC_BAD_REQUEST);
+      return;
+    }
+
+    ObjectNode json;
+    try {
+      json = submitMediaAsAnswer(gradingService, attempt, item, recording, req.getContentType(),
+          req.getParameter("lastDuration"), attemptsRemaining);
+    } catch (RuntimeException e) {
+      log.warn("Could not save audio for assessment grading {} and question {}", attempt.getAssessmentGradingId(), questionId, e);
+      res.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+      return;
     }
     res.setContentType("application/json");
     res.setCharacterEncoding("UTF-8");
-    try (PrintWriter out = res.getWriter()) {
-      out.println(response);
-      out.close();
+    jsonMapper.writeValue(res.getWriter(), json);
+  }
+
+  private byte[] readRecording(HttpServletRequest req) throws IOException {
+    ServerConfigurationService config = ComponentManager.get(ServerConfigurationService.class);
+    Path repository = Path.of(config.getString("samigo.answerUploadRepositoryPath", "${sakai.home}/samigo/answerUploadRepositoryPath/"));
+    Files.createDirectories(repository);
+    Path tempFile = Files.createTempFile(repository, "audio_", ".au");
+    try {
+      try (ServletInputStream input = req.getInputStream(); OutputStream output = Files.newOutputStream(tempFile)) {
+        input.transferTo(output);
+      }
+      return Files.readAllBytes(tempFile);
+    } finally {
+      Files.deleteIfExists(tempFile);
     }
   }
 
-  private boolean writeToFile(HttpServletRequest req, String mediaLocation){
-    // default status message, if things go wrong
-    boolean mediaIsValid = false;
-    String status = "Upload failure: empty media location.";
-    ServletInputStream inputStream = null;
-    FileOutputStream fileOutputStream = null;
-    BufferedInputStream bufInputStream = null;
-    BufferedOutputStream bufOutputStream = null;
-    int count = 0;
+  private ObjectNode submitMediaAsAnswer(GradingService gradingService, AssessmentGradingData attempt,
+      PublishedItemData item, byte[] recording, String mimeType, String duration, int attemptsRemaining) {
+    String agentId = attempt.getAgentId();
+    ItemGradingData itemGrading = gradingService.getItemGradingData(
+        attempt.getAssessmentGradingId().toString(), item.getItemId().toString());
+    if (item.getTriesAllowed() >= 9999) {
+      attemptsRemaining = 9999;
+    } else if (itemGrading != null && itemGrading.getAttemptsRemaining() != null && itemGrading.getAttemptsRemaining() <= 0) {
+      throw new IllegalStateException("No recording attempts remaining");
+    }
 
-    try{
-      inputStream = req.getInputStream();
-      fileOutputStream = getFileOutputStream(mediaLocation);
-
-      // buffered input for servlet
-      bufInputStream = new BufferedInputStream(inputStream);
-      // buffered output to file
-      bufOutputStream = new BufferedOutputStream(fileOutputStream);
-
-      // write the binary data
-      int i = 0;
-      count = 0;
-      if (bufInputStream != null){
-        while ( (i = bufInputStream.read()) != -1){
-          bufOutputStream.write(i);
-          count++;
+    if (itemGrading != null) {
+      if (itemGrading.getItemGradingId() != null) {
+        List<MediaData> mediaList = gradingService.getMediaArray(itemGrading.getItemGradingId().toString());
+        if (!mediaList.isEmpty()) {
+          gradingService.deleteAll(mediaList);
         }
       }
-      bufOutputStream.flush();
-
-      /* Move following clean up code to finally block
-      // clean up
-      bufOutputStream.close();
-      bufInputStream.close();
-      if (inputStream != null){
-        inputStream.close();
-      }
-      fileOutputStream.close();
-      */
-      status = "Acknowleged: " +mediaLocation+"-> "+count+" bytes.";
-      if (count > 0)
-        mediaIsValid = true;
-    }
-    catch (Exception ex){
-      log.info(ex.getMessage());
-      status = "Upload failure: "+ mediaLocation;
-    }
-    finally {
-    	if (bufOutputStream != null) {
-    		try {
-    			bufOutputStream.close();
-    		}
-    		catch(IOException e) {
-    			log.error(e.getMessage());
-    		}
-    	}
-    	if (bufInputStream != null) {
-    		try {
-    			bufInputStream.close();
-    		}
-    		catch(IOException e) {
-    			log.error(e.getMessage());
-    		}
-    	}
-    	if (inputStream != null) {
-    		try {
-    			inputStream.close();
-    		}
-    		catch(IOException e) {
-    			log.error(e.getMessage());
-    		}
-    	}
-    	if (fileOutputStream != null) {
-    		try {
-    			fileOutputStream.close();
-    		}
-    		catch(IOException e) {
-    			log.error(e.getMessage());
-    		}
-    	}
-    }
-    log.info(status);
-    return mediaIsValid;
-  }
-
-  /*
-  private String createZipFile(String mediaDirString, String mediaLocation){
-    // Create a buffer for reading the files
-    File file = new File(mediaLocation);
-    String fileName=file.getName();
-    byte[] buf = new byte[1024];
-    String zip_mediaLocation = mediaDirString+"/"+fileName+".zip";
-    ZipOutputStream zip = null;
-    FileInputStream in = null;
-    FileOutputStream out = null;
-    try {
-      // Create the ZIP file
-      log.debug("*** zip file="+zip_mediaLocation);
-      out = new FileOutputStream(zip_mediaLocation);
-      zip = new ZipOutputStream(out);
-    
-      // Add ZIP entry to output stream.
-      zip.putNextEntry(new ZipEntry(fileName));
-    
-      // Transfer bytes from the file to the ZIP file
-      in = new FileInputStream(mediaLocation);
-      int len;
-      while ((len = in.read(buf)) > 0) {
-        zip.write(buf, 0, len);
-      }
-    } 
-    catch (IOException e) {
-      zip_mediaLocation=null;
-      log.error("problem zipping file at "+mediaLocation);
-    }
-    finally {
-    	if (zip != null) {
-    		try {
-    			zip.closeEntry();
-    			zip.close();
-    		}
-    		catch (IOException e) {
-    			log.error(e.getMessage());
-    		}
-    	}
-    	if (in != null) {
-    		try {
-    			in.close();
-    		}
-    		catch (IOException e) {
-    			log.error(e.getMessage());
-    		}
-    	}
-    	if (out != null) {
-    		try {
-    			out.close();
-    		}
-    		catch (IOException e) {
-    			log.error(e.getMessage());
-    		}
-    	}
-    }
-    return zip_mediaLocation;
-  }
-  */
-
-  private FileOutputStream getFileOutputStream(String mediaLocation){
-    FileOutputStream outputStream=null;
-    try{
-      File media = new File(mediaLocation);
-      outputStream = new FileOutputStream(media);
-    }
-    catch (FileNotFoundException ex) {
-      log.warn("file not found="+ex.getMessage());
-    }
-    return outputStream;
-  }
-
-  private ObjectNode submitMediaAsAnswer(HttpServletRequest req, String mediaLocation)
-    throws Exception{
-    // read parameters passed in
-    String mimeType = req.getContentType();
-    String duration  = req.getParameter("lastDuration");
-    String agentId  = req.getParameter("agent");
-
-    int attemptsRemaining = Integer.parseInt(req.getParameter("attempts"));
-    GradingService gradingService = new GradingService();
-    PublishedAssessmentService pubService = new PublishedAssessmentService();
-    int assessmentIndex = mediaLocation.indexOf("assessment");
-    int questionIndex = mediaLocation.indexOf("question");
-    int agentIndex = mediaLocation.indexOf(File.separator, questionIndex + 8);
-    //int myfileIndex = mediaLocation.lastIndexOf("/");
-    String pubAssessmentId = mediaLocation.substring(assessmentIndex + 10,
-						     questionIndex - 1);
-    String questionId = mediaLocation.substring(questionIndex + 8, agentIndex);
-    //String agentEid = mediaLocation.substring(agentIndex+1, myfileIndex);
-
-    PublishedItemData item = pubService.loadPublishedItem(questionId);
-    PublishedItemText itemText = (PublishedItemText)(item.getItemTextSet()).iterator().next();
-
-    log.debug("****agentId="+agentId);
-    log.debug("****pubAssId="+pubAssessmentId);
-    // 1. get assessmentGrading form DB
-    AssessmentGradingData adata = gradingService.getLastSavedAssessmentGradingByAgentId(
-                                  pubAssessmentId, agentId);
-
-    if (adata == null){
-      // adata should already be created by BeginAssessment
-      // lets throws exception
-      throw new Exception("This page must have been reached by mistake.");
-    }
-
-    // 2. get itemGrading from DB, remove any attached media
-    //    also work out no. of attempts remaining
-    ItemGradingData itemGrading = gradingService.getItemGradingData(
-                                  adata.getAssessmentGradingId().toString(), questionId);
-    List<MediaData> mediaList = new ArrayList<>();
-    if (itemGrading != null){
-      // just need update itemGrading, and media.media
-      GradingService service = new GradingService();
-      if (itemGrading.getItemGradingId() != null)
-	  mediaList = service.getMediaArray(itemGrading.getItemGradingId().toString());
-
-      if (mediaList.size()>0){
-        log.debug("*** delete old audio");
-        gradingService.deleteAll(mediaList);
-      }
-      if (itemGrading.getAttemptsRemaining() == null){
-        // this is not possible unless the question is submitted without the
-        // attempt set correctly
-        if ((item.getTriesAllowed()).intValue() >= 9999)
-          attemptsRemaining = 9999;
-      }
-      else{
-        if ((item.getTriesAllowed()).intValue() >= 9999 )
-          attemptsRemaining = 9999;
-        else if (itemGrading.getAttemptsRemaining().intValue() > 0);
-        // We're now getting the applet to tell us how many attempts remain
-//          attemptsRemaining = itemGrading.getAttemptsRemaining().intValue() - 1;
-        else
-          throw new Exception("This page must have been reached by mistake. Our record shows that no more attempt for this question is allowed.");
-      }
-    }
-    else{
-      // create an itemGrading
-      if ((item.getTriesAllowed()).intValue() >= 9999 )
-        attemptsRemaining = 9999;
-      else;
-//        attemptsRemaining = (item.getTriesAllowed()).intValue() -1;
+    } else {
+      PublishedItemText itemText = (PublishedItemText) item.getItemTextSet().iterator().next();
       itemGrading = new ItemGradingData();
-      itemGrading.setAssessmentGradingId(adata.getAssessmentGradingId());
+      itemGrading.setAssessmentGradingId(attempt.getAssessmentGradingId());
       itemGrading.setPublishedItemId(item.getItemId());
       itemGrading.setPublishedItemTextId(itemText.getId());
       itemGrading.setAgentId(agentId);
@@ -417,49 +201,19 @@ public class UploadAudioMediaServlet extends HttpServlet {
       itemGrading.setLastDuration(duration);
       gradingService.saveItemGrading(itemGrading);
     }
-    log.debug("****1. assessmentGradingId="+adata.getAssessmentGradingId());
-    log.debug("****2. attemptsRemaining="+attemptsRemaining);
-    log.debug("****3. itemGradingDataId="+itemGrading.getItemGradingId());
-    // 3. save Media and fix up itemGrading
-    return saveMedia(attemptsRemaining, mimeType, agentId, mediaLocation, itemGrading, duration);
-  }
 
-  private ObjectNode saveMedia(int attemptsRemaining, String mimeType, String agent, String mediaLocation, ItemGradingData itemGrading, String duration) {
-
-    log.debug("****5. saveMedia, mediaLocation: {}", mediaLocation);
-
-    GradingService gradingService = new GradingService();
-    // 1. create a media record
-    File media = new File(mediaLocation);
-    MediaData mediaData = null;
-
-    // put the byte[] in
-    byte[] mediaByte = getMediaStream(mediaLocation);
-    mediaData = new MediaData(itemGrading, mediaByte,
-                                Long.valueOf(mediaByte.length + ""),
-                                mimeType, "description", null,
-                                media.getName(), false, Integer.valueOf(1),
-                                agent, new Date(),
-                                agent, new Date(), duration);
+    String filename = "audio_" + attempt.getAssessmentGradingId() + "_" + item.getItemId() + ".au";
+    MediaData mediaData = new MediaData(itemGrading, recording, (long) recording.length,
+        mimeType, "description", null, filename, false, 1, agentId, new Date(), agentId, new Date(), duration);
     Long mediaId = gradingService.saveMedia(mediaData);
     mediaData.setMediaId(mediaId);
-    log.debug("mediaId=" + mediaId);
 
-    // 2. store mediaId in itemGradingRecord.answerText
     itemGrading.setAttemptsRemaining(Integer.valueOf(attemptsRemaining));
     itemGrading.setSubmittedDate(new Date());
-    itemGrading.setAnswerText(mediaId + "");
+    itemGrading.setAnswerText(mediaId.toString());
     itemGrading.setAutoScore(Double.valueOf(0));
     gradingService.saveItemGrading(itemGrading);
 
-    // 3. if saveToDB, remove file from file system
-    try{
-      boolean success = media.delete();
-      if (!success) log.error ("Delete Failed for media. mediaid = {}", mediaId);
-    }
-    catch(Exception e){
-      log.warn(e.getMessage());
-    }
     ObjectNode json = jsonMapper.createObjectNode();
     json.put("mediaId", mediaId);
     json.put("duration", mediaData.getDuration());
@@ -467,25 +221,4 @@ public class UploadAudioMediaServlet extends HttpServlet {
     json.put("attemptsRemaining", attemptsRemaining);
     return json;
   }
-
-  private byte[] getMediaStream(String mediaLocation)
-  {
-    byte[] mediaByte = new byte[0];
-
-    try
-    {
-      mediaByte = Files.readAllBytes(new File(mediaLocation).toPath());
-    }
-    catch (FileNotFoundException ex)
-    {
-      log.error("File not found in UploadAudioMediaServlet.getMediaStream(): " + ex.getMessage());
-    }
-    catch (IOException ex)
-    {
-      log.error("IO Exception in UploadAudioMediaServlet.getMediaStream(): " + ex.getMessage());
-    }
-
-    return mediaByte;
-  }
-
 }
