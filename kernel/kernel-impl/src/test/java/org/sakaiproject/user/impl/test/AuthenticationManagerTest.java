@@ -64,6 +64,18 @@ public class AuthenticationManagerTest extends SakaiKernelTestBase {
     }
 
     @Test
+    public void blocklistAlsoAppliesWithStrengthPolicyEnabled() {
+        assertNotNull(userDirectoryService.getPasswordPolicy());
+        assertEquals(UserDirectoryService.PasswordRating.FAILED, userDirectoryService.validatePassword("password", user));
+    }
+
+    @Test
+    public void blocksAnExistingCommonLocalPasswordWhenConfigured() throws Exception {
+        assertThrows(AuthenticationException.class, () ->
+                authenticationManager.authenticate(new IdPwEvidence("admin", "admin", ADDRESS)));
+    }
+
+    @Test
     public void ordinaryAuthenticationDoesNotPopulateCache() throws Exception {
         Authentication result = authenticationManager.authenticate(new IdPwEvidence(user.getEid(), PASSWORD, ADDRESS));
         assertEquals(user.getId(), result.getUid());

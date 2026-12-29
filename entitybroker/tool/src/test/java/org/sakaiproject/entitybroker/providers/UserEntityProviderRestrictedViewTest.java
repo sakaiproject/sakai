@@ -151,6 +151,19 @@ public class UserEntityProviderRestrictedViewTest {
     }
 
     @Test
+    public void rejectsCommonPasswordBeforeReservingAccount() throws Exception {
+        when(sessionManager.getCurrentSessionUserId()).thenReturn(null);
+        when(serverConfigurationService.getString("user.registrationTypes", "registered")).thenReturn("registered");
+        EntityUser user = new EntityUser();
+        user.setType("registered");
+        user.setEid("registration");
+        user.setPassword("password");
+
+        assertThrows(IllegalArgumentException.class, () -> provider.createEntity(DIRECTORY_REF, user, Map.of()));
+        verify(userDirectoryService, never()).addUser(nullable(String.class), anyString());
+    }
+
+    @Test
     public void treatsInaccessibleUserLookupsLikeMissingUsers() {
         for (String method : List.of("GET", "HEAD")) {
             assertUserNotFound(method, "/direct/user/admin.json");

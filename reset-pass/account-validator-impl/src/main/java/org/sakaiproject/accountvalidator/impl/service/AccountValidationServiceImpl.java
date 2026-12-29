@@ -515,8 +515,7 @@ public class AccountValidationServiceImpl implements AccountValidationService {
         securityService.pushAdvisor(advisor);
         try {
             edit = userDirectoryService.editUser(userId);
-            if (userDirectoryService.getPasswordPolicy() != null
-                    && UserDirectoryService.PasswordRating.FAILED.equals(userDirectoryService.validatePassword(request.password(), edit))) {
+            if (UserDirectoryService.PasswordRating.FAILED.equals(userDirectoryService.validatePassword(request.password(), edit))) {
                 return PasswordResetResult.PASSWORD_REJECTED;
             }
             // Kernel user commits use a separate store. Consume durably first so crashes cannot enable replay.

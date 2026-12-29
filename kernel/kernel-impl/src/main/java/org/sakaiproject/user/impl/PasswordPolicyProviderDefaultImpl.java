@@ -147,9 +147,6 @@ public class PasswordPolicyProviderDefaultImpl implements PasswordPolicyProvider
     }
 
     public PasswordRating validatePassword(String password, User user) {
-        if (log.isDebugEnabled())
-            log.debug("PasswordPolicyProviderDefaultImpl.validatePassword( " + password + " )");
-
         // If the password is null, it's invalid
         if (password == null) {
             return PasswordRating.FAILED; // SHORT CIRCUIT

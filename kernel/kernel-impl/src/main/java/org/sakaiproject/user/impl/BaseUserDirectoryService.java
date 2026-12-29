@@ -64,6 +64,7 @@ import org.sakaiproject.tool.api.SessionManager;
 import org.sakaiproject.user.api.AuthenticatedUserProvider;
 import org.sakaiproject.user.api.AuthenticationIdUDP;
 import org.sakaiproject.user.api.AuthenticationManager;
+import org.sakaiproject.user.api.CommonPasswords;
 import org.sakaiproject.user.api.ContextualUserDisplayService;
 import org.sakaiproject.user.api.DisplayAdvisorUDP;
 import org.sakaiproject.user.api.DisplaySortAdvisorUPD;
@@ -158,7 +159,9 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 	 * @see org.sakaiproject.user.api.UserDirectoryService#validatePassword(java.lang.String, org.sakaiproject.user.api.User)
 	 */
 	public PasswordRating validatePassword(String password, User user) {
-	    // NOTE: all passwords are valid by default
+	    if (CommonPasswords.isBlocked(password)) {
+	        return PasswordRating.FAILED;
+	    }
 	    PasswordRating rating = PasswordRating.PASSED_DEFAULT;
 	    PasswordPolicyProvider ppp = getPasswordPolicy();
 	    if (ppp != null) {
@@ -1506,7 +1509,8 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 	public User addUser(String id, String eid, String firstName, String lastName, String email, String pw, String type,
 			ResourceProperties properties) throws UserIdInvalidException, UserAlreadyDefinedException, UserPermissionException
 	{
-		// get it added
+		// Reject before reserving the account.
+		CommonPasswords.requireAllowed(pw);
 		UserEdit edit = addUser(id, eid);
 
 		// fill in the fields
@@ -1680,6 +1684,9 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 		try
 		{
 			UserEdit user = (UserEdit)getUserByEid(eid);
+			if (serverConfigurationService.getBoolean("user.password.blocklist.login", false) && CommonPasswords.isBlocked(password)) {
+				return null;
+			}
 			return user.checkPassword(password) ? user : null;
 		} catch (UserNotDefinedException e)
 		{
@@ -2850,7 +2857,7 @@ public abstract class BaseUserDirectoryService implements UserDirectoryService, 
 				// else encode the new one
 				else
 				{
-					// encode this password
+					CommonPasswords.requireAllowed(pw);
 					String encoded = m_pwdService.encrypt(pw);
 					m_pw = encoded;
 				}

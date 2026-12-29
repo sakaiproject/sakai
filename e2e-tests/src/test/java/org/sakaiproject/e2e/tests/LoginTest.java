@@ -56,7 +56,7 @@ class LoginTest extends SakaiUiTestBase {
         page.locator("input[name=\"pw\"]").fill(sakai.passwordFor("badusername"));
         page.locator("input[name=\"pw\"]").press("Enter");
 
-        assertThat(page.locator("div.alert")).containsText("Invalid login");
+        assertThat(page.locator("div.alert")).containsText("Invalid login. Try again or reset your password");
         assertThat(page).hasURL(Pattern.compile("/portal/xlogin"));
     }
 

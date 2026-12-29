@@ -799,14 +799,10 @@ public class MainController {
                     return jsonResponse;
                 }
 
-                // SAK-22427
-                if (userDirectoryService.getPasswordPolicy() != null) {
-                        UserDirectoryService.PasswordRating rating = userDirectoryService.validatePassword(formPw1, u);
-                        if (UserDirectoryService.PasswordRating.FAILED.equals(rating)) {
-                            userDirectoryService.cancelEdit(u);
-                            jsonResponse.put("error", messageSource.getMessage("validate.password.fail", null, userLocale));
-                            return jsonResponse;
-                        }
+                if (UserDirectoryService.PasswordRating.FAILED.equals(userDirectoryService.validatePassword(formPw1, u))) {
+                    userDirectoryService.cancelEdit(u);
+                    jsonResponse.put("error", messageSource.getMessage("validate.password.fail", null, userLocale));
+                    return jsonResponse;
                 }
 
                 u.setPassword(formPw1);
