@@ -50,6 +50,15 @@ import java.util.regex.Pattern;
 
 public class SakaiHelper {
 
+    /**
+     * The longest wait for a page to reach a state before an action or a check, in milliseconds. It is well above the
+     * usual timeouts so that a slow server or CI runner is waited for, while a page that never gets there still fails.
+     */
+    public static final double SLOW_STATE_TIMEOUT_MS = 60_000;
+
+    /** How long each attempt of {@link #retryUntil} waits for its check, in milliseconds. */
+    public static final double RETRY_CHECK_TIMEOUT_MS = 3_000;
+
     private static final Pattern MM_DD_YYYY_12H = Pattern.compile(
         "^(\\d{1,2})/(\\d{1,2})/(\\d{4})\\s+(\\d{1,2}):(\\d{2})\\s*(am|pm)$",
         Pattern.CASE_INSENSITIVE
@@ -803,6 +812,27 @@ public class SakaiHelper {
             + "localStorage.setItem('tutorialFlagSet','true');"
             + "} catch (e) { }"
             + "}");
+    }
+
+    /**
+     * Repeats an action until a check passes, for actions the page can lose while it is still settling (a click or a
+     * key press before the page has finished updating). The check should wait at most
+     * {@link #RETRY_CHECK_TIMEOUT_MS}; the attempts stop after {@link #SLOW_STATE_TIMEOUT_MS}, and the last failure is
+     * thrown.
+     */
+    public void retryUntil(Runnable action, Runnable check) {
+        long deadline = System.nanoTime() + (long) (SLOW_STATE_TIMEOUT_MS * 1_000_000);
+        while (true) {
+            action.run();
+            try {
+                check.run();
+                return;
+            } catch (AssertionError | PlaywrightException e) {
+                if (System.nanoTime() > deadline) {
+                    throw e;
+                }
+            }
+        }
     }
 
     private void withTransientRetry(Runnable runnable) {
