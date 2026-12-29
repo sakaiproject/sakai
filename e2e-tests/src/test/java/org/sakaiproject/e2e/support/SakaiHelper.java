@@ -56,6 +56,9 @@ public class SakaiHelper {
      */
     public static final double SLOW_STATE_TIMEOUT_MS = 60_000;
 
+    /** The longest wait for the roster students of a new course, two refreshes of the authz group queue. */
+    private static final double PROVIDED_STUDENTS_TIMEOUT_MS = 150_000;
+
     /** How long each attempt of {@link #retryUntil} waits for its check, in milliseconds. */
     public static final double RETRY_CHECK_TIMEOUT_MS = 3_000;
 
@@ -291,6 +294,9 @@ public class SakaiHelper {
         if (!pin.ok()) {
             throw new IllegalStateException("Unable to pin site fixture: HTTP " + pin.status());
         }
+        if ("course".equals(siteType)) {
+            waitForProvidedStudents(siteId);
+        }
         String siteUrl = "/portal/site/" + siteId;
         COURSE_URL_CACHE.put(courseCacheKey, siteUrl);
         return siteUrl;
@@ -469,6 +475,26 @@ public class SakaiHelper {
             fixtureSessionId = login.text().trim();
         }
         return fixtureSessionId;
+    }
+
+    /**
+     * Waits until the students of a copied course's roster are members. Sakai does not add them at once: the site goes
+     * into a queue of authz groups that is refreshed every authzgroup.refresh.interval seconds (60 by default), and a
+     * slow refresh is postponed. Tests that open the course before that see no students.
+     */
+    private void waitForProvidedStudents(String siteId) {
+        long deadline = System.nanoTime() + (long) (PROVIDED_STUDENTS_TIMEOUT_MS * 1_000_000);
+        while (true) {
+            String students = sakaiScript("getUsersInAuthzGroupWithRole", Map.of(
+                "authzgroupid", "/site/" + siteId, "authzgrouproles", "Student"));
+            if (students.contains("<user>")) {
+                return;
+            }
+            if (System.nanoTime() > deadline) {
+                throw new IllegalStateException("The roster students never joined course " + siteId);
+            }
+            page.waitForTimeout(2_000);
+        }
     }
 
     private String sakaiScript(String action, Map<String, String> parameters) {
