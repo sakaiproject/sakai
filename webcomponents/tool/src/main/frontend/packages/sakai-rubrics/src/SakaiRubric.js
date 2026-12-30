@@ -444,6 +444,7 @@ export class SakaiRubric extends RubricsElement {
       ...this.criterionWeightPatch(),
     ]).then(() => {
       this.handleWeightBtn();
+      this.dispatchEvent(new SharingChangeEvent());
       this.requestUpdate();
     }).catch(error => {
       this.rubric.weighted = previousWeighted;
@@ -497,8 +498,6 @@ export class SakaiRubric extends RubricsElement {
       this._weightedIcon = "fa-hashtag";
       this.weightLabel = this.tr("standard_label");
     }
-
-    this.dispatchEvent(new SharingChangeEvent());
   }
 
   handleShareBtn() {

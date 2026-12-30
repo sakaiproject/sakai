@@ -37,6 +37,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.sakaiproject.db.api.SqlReader;
 import org.sakaiproject.db.api.SqlReaderFinishedException;
@@ -1092,12 +1093,27 @@ public class DbSiteService extends BaseSiteService {
 		@Override
 		public List<String> getSiteIds(SelectionType type, Object ofType, String criteria, Map<String, String> propertyCriteria, Map<String, String> propertyRestrictions, List<String> excludedSites, SortType sort, PagingPosition page, String userId)
 		{
+			return getSiteIds(type, ofType, criteria, propertyCriteria, propertyRestrictions, excludedSites, sort, page, userId, null);
+		}
+
+		private List<String> getSiteIds(SelectionType type, Object ofType, String criteria, Map<String, String> propertyCriteria,
+				Map<String, String> propertyRestrictions, List<String> excludedSites, SortType sort, PagingPosition page,
+				String userId, Set<String> includedIds)
+		{
 			userId = getCurrentUserIdIfNull(userId);
 
 			String join = getSitesJoin( type, sort );
 			String order = getSitesOrder( sort );
 			Object[] values = getSitesFields( type, ofType, criteria, propertyCriteria, propertyRestrictions, userId, null);
 			String where = getSitesWhere(type, ofType, criteria, propertyCriteria, propertyRestrictions, sort, null);
+
+			// Limit the ACCESS query itself when all requested IDs fit in one IN clause.
+			if (includedIds != null && includedIds.size() <= getBucketSize(includedIds.size()))
+			{
+				Object[] ids = getFilledBucket(new ArrayList<>(includedIds));
+				where += " and " + getWhereSiteIdIn(ids);
+				values = ArrayUtils.addAll(values, ids);
+			}
 
 			String sql;
 			if (page != null)
@@ -1201,6 +1217,21 @@ public class DbSiteService extends BaseSiteService {
 		{
 			userId = getCurrentUserIdIfNull(userId);
 			List<String> siteIds = getSiteIds(type, ofType, criteria, propertyCriteria, excludedSites, sort, page, userId);
+			return loadSites(siteIds, sort, requireDescription);
+		}
+
+		@Override
+		public List<Site> getUserSitesByIds(Set<String> requested)
+		{
+			List<String> ids = getSiteIds(SelectionType.ACCESS, null, null, null, null, null, SortType.TITLE_ASC, null, null, requested);
+			// Preserve exact ID matches and title order even for requests larger than the SQL parameter limit.
+			ids.retainAll(requested);
+			return loadSites(ids, SortType.TITLE_ASC, true);
+		}
+
+		@SuppressWarnings("unchecked")
+		private List<Site> loadSites(List<String> siteIds, SortType sort, boolean requireDescription)
+		{
 			LinkedHashMap<String, Site> siteMap = getOrderedSiteMap(siteIds, requireDescription);
 
 			SqlReader reader = requireDescription ? fullSiteReader : lightSiteReader;

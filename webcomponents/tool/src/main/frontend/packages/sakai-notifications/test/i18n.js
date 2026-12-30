@@ -33,6 +33,7 @@ notifications_denied=Permission has been denied at some point and you will need 
 browser settings to reset it.
 profile=Social
 push_not_enabled=Push is not enabled
+push_subscription_failed=Could not enable push notifications. Try again.
 push_setup_failure_info=Unable to setup push notifications. This could be for a number of reasons:
 push_setup_failure_info_1={0} may not have been configured using https
 push_setup_failure_info_2=You may be browsing in a private window. Push notifications will not work in private windows

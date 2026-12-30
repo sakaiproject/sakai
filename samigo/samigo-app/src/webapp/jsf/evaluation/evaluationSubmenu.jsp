@@ -53,22 +53,20 @@
         </h:commandLink>
       </h:panelGroup>
     </li>
-    </h:panelGroup>
     <li role='menuitem'>
       <h:panelGroup id="histogramScoresMenuLink">
         <h:commandLink title="#{evaluationMessages.t_histogram}" action="histogramScores" immediate="true">
           <h:outputText value="#{evaluationMessages.stat_view}" />
-          <f:param name="hasNav" value="true"/>
           <f:actionListener type="org.sakaiproject.tool.assessment.ui.listener.evaluation.HistogramListener" />
         </h:commandLink>
       </h:panelGroup>
     </li>
+    </h:panelGroup>
     <h:panelGroup rendered="#{histogramScores.hasNav==null || histogramScores.hasNav=='true'}">
     <li role='menuitem'>
       <h:panelGroup id="detailedStatisticsMenuLink">
         <h:commandLink title="#{evaluationMessages.t_itemAnalysis}" action="detailedStatistics" immediate="true">
           <h:outputText value="#{evaluationMessages.item_analysis}" />
-          <f:param name="hasNav" value="true"/>
           <f:actionListener type="org.sakaiproject.tool.assessment.ui.listener.evaluation.HistogramListener" />
         </h:commandLink>
       </h:panelGroup>

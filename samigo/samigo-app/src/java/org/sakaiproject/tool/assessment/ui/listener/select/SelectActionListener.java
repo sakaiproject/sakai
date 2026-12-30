@@ -689,15 +689,11 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
             }
             if("show".equals(hasFeedback) && p.getFeedbackScoreThreshold() != null){
                 try{
-                    //We need the total score of the assessment
                     PublishedAssessmentData assessmentData = publishedAssessmentFacadeQueries.loadPublishedAssessment(p.getPublishedAssessmentId());
-                    double maxScore = assessmentData.getTotalScore() != null ? assessmentData.getTotalScore().doubleValue() : 0.0;
-                    Double earnedScorePercentage = maxScore != 0.0 ? Double.valueOf(finalScore.doubleValue() * 100.0 / maxScore) : Double.valueOf(0.0);
-                    Double scoreThresholdDouble = p.getFeedbackScoreThreshold();
-                    //Display when the earned score percentage is lower than the score threshold
-                    hasFeedback = earnedScorePercentage.compareTo(scoreThresholdDouble) < 0 ? "show" : "blank";
+                    hasFeedback = PublishedAssessmentService.isBelowFeedbackThreshold(assessmentData, finalScore) ? "show" : "blank";
                 } catch(Exception ex){
-                    log.error("Error comparing the feedback score threshold {}. ", ex);
+                    hasFeedback = "blank";
+                    log.error("Unable to check feedback threshold for assessment {}", p.getPublishedAssessmentId(), ex);
                 }
             }
             break;

@@ -6,6 +6,7 @@ worksite_setup=Worksite Setup
 worksite_setup_tooltip=Go to the worksite setup screen
 motd=Message of the Day
 save=Save
+reset_image_error=Could not reset the course image.
 edit=Edit Dashboard
 cancel=Cancel Editing
 edit_tooltip=Edit the dashboard layout. When you're happy, click 'Save'

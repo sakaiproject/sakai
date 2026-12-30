@@ -7,6 +7,16 @@
     <script th:src="@{~/library/js/headscripts.js}"></script>
 </head>
 
+<th:block th:fragment="richTextEditor(fieldId)"
+          th:with="placement=${#vars['sakai.tool.placement.id']}">
+    <script th:src="@{~/sakai-editor/editor-bootstrap.js(placement=${placement})}"></script>
+    <script th:src="@{~/sakai-editor/editor.js(placement=${placement})}"></script>
+    <script th:src="@{~/sakai-editor/editor-launch.js(placement=${placement})}"></script>
+    <script th:inline="javascript">
+        sakai.editor.launch([[${fieldId}]], { language: [[${#locale.toLanguageTag()}]].toLowerCase() });
+    </script>
+</th:block>
+
 <div th:fragment="menu (current)">
     <ul class="navIntraTool">
         <li>

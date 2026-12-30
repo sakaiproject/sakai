@@ -221,6 +221,8 @@ GradebookGradeSummary.prototype.bindModalClose = function() {
     dialog.removeEventListener("keydown", dialog._gradeSummaryCloseHandler, true);
   }
   dialog._gradeSummaryCloseHandler = event => {
+    // Dialogs opened from the summary, such as statistics, are nested inside it and close themselves.
+    if (event.target.closest(".gb-modal-dialog") !== dialog) return;
     const closeClick = event.type === "click"
       && event.target.closest(".gb-modal-close, .gb-summary-fake-close");
     const escape = event.type === "keydown" && event.key === "Escape";

@@ -32,6 +32,7 @@
   <f:view>
     <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
       <head><%= request.getAttribute("html.head") %>
+      <link rel="stylesheet" type="text/css" href="/samigo-app/css/deliveryBgColor.css">
       <title> <h:outputText value="#{delivery.assessmentTitle}"/> </title>
           <script>var portal = portal || { siteId: '<h:outputText value="#{delivery.siteId}" />' };</script>
           <%@ include file="/jsf/delivery/deliveryjQuery.jsp" %>
@@ -270,7 +271,7 @@ document.links[newindex].onclick();
 </h:panelGroup>
 
 <div id="delivPageWrapper">
-<h:outputText value="<div id='delivAssessmentWrapper' style='#{delivery.settings.divBgcolor};#{delivery.settings.divBackground}'>" escape="false"/>
+<h:outputText value="<div id='delivAssessmentWrapper' class='#{delivery.settings.divBgcolorClass}' style='#{delivery.settings.divBgcolor};#{delivery.settings.divBackground}'>" escape="false"/>
 
     <!-- IF A SECURE DELIVERY MODULE HAS BEEN SELECTED, INJECT ITS HTML FRAGMENT (IF ANY) HERE -->
     <h:outputText  value="#{delivery.secureDeliveryHTMLFragment}" escape="false"  />

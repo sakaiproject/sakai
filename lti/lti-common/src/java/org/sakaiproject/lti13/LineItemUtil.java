@@ -72,7 +72,7 @@ import org.tsugi.lti13.LTI13Util;
 public class LineItemUtil {
 	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-	public static final String GB_EXTERNAL_APP_NAME = "IMS-AGS";
+	public static final String GB_EXTERNAL_APP_NAME = Assignment.IMS_AGS;
 	public static final String ASSIGNMENTS_EXTERNAL_APP_NAME = "Assignments"; // Avoid circular references
 	/** Tool id stored in {@code GB_GRADABLE_OBJECT_T.EXTERNAL_APP_NAME} for gradebook columns owned by Assignments. */
 	public static final String ASSIGNMENT_GRADES_TOOL_ID = "sakai.assignment.grades";

@@ -31,6 +31,9 @@ import org.sakaiproject.accountvalidator.api.model.PasswordReset;
  */
 public interface AccountValidationService {
 
+	/** Check whether the configured URL is available for validation emails. */
+	boolean isValidationEmailConfigured();
+
 	/**
 	 * Get an account by its ID
 	 * @param id the account ID
@@ -74,7 +77,7 @@ public interface AccountValidationService {
 	/**
 	 * Create a new validation request for a user
 	 * @param userId the user ID
-	 * @return the created validation account
+	 * @return the created validation account, or null when email configuration is unavailable
 	 */
 	ValidationAccount createValidationAccount(String userId);
 
@@ -82,7 +85,7 @@ public interface AccountValidationService {
 	 * Create a new validation account
 	 * @param userId the user ID
 	 * @param newAccount is this a new user
-	 * @return the created validation account
+	 * @return the created validation account, or null when email configuration is unavailable
 	 */
 	ValidationAccount createValidationAccount(String userId, boolean newAccount);
 
@@ -90,7 +93,7 @@ public interface AccountValidationService {
 	 * Create a new validation account for userId update
 	 * @param userRef existing userId
 	 * @param newUserId the new id which the user wants to have as userId
-	 * @return the created validation account
+	 * @return the created validation account, or null when email configuration is unavailable
 	 */
 	ValidationAccount createValidationAccount(String userRef, String newUserId);
 
@@ -98,7 +101,7 @@ public interface AccountValidationService {
 	 * Create a validation token for an account of a given status
 	 * @param userId the user ID
 	 * @param accountStatus the account status
-	 * @return the created validation account
+	 * @return the created validation account, or null when email configuration is unavailable
 	 */
 	ValidationAccount createValidationAccount(String userId, Integer accountStatus);
 
@@ -137,7 +140,7 @@ public interface AccountValidationService {
 
     /**
      * Send or resend an unexpired reset link without changing account-validation state.
-     * @return the reset record, or null when sending is suppressed by per-account limits
+     * @return the reset record, or null when email configuration is unavailable or sending is suppressed by per-account limits
      */
     PasswordReset sendPasswordReset(String userId);
 

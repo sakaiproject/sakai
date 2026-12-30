@@ -184,6 +184,47 @@ class RubricsSortSearchTest extends SakaiUiTestBase {
         }
     }
 
+    @Test
+    void publicRubricsSortByAuthorAfterAnAccountIsDeleted() {
+        rubrics = new RubricsToolUi(page, sakai);
+        sakai.login(INSTRUCTOR);
+        String site = sakai.createFreshCourse(INSTRUCTOR, List.of(RubricsToolUi.TOOL_ID));
+        String prefix = "Sort " + randomLetters();
+        String missingAuthor = prefix + " Former";
+        String knownAuthor = prefix + " Current";
+
+        rubrics.open(site);
+        rubrics.addRubric(knownAuthor);
+        try {
+            rubrics.saved(() -> rubrics.rubric(knownAuthor).locator("button.share").click());
+            try (TestUser author = sakai.createUser("rubrics-sort")) {
+                sakai.addMember(site, author.username(), "Instructor");
+                rubrics.skipTutorial(author);
+                rubrics.open(site);
+                rubrics.addRubric(missingAuthor);
+                rubrics.saved(() -> rubrics.rubric(missingAuthor).locator("button.share").click());
+                sakai.login(INSTRUCTOR);
+            }
+
+            rubrics.open(site);
+            page.locator("#shared-rubrics-toggle").click();
+            search(prefix);
+            Locator names = sharedRubrics().locator(".rubric-name");
+            assertThat(sharedRubrics().filter(new Locator.FilterOptions().setHasText(missingAuthor))
+                    .locator(".rubric-creator-name")).hasText("");
+            sort("shared-creator");
+            assertTitles(names, List.of(missingAuthor, knownAuthor));
+            sort("shared-creator");
+            assertTitles(names, List.of(knownAuthor, missingAuthor));
+        } finally {
+            search("");
+            rubrics.makePrivate(rubrics.rubric(knownAuthor));
+            if (rubrics.rubric(missingAuthor).count() > 0) {
+                rubrics.makePrivate(rubrics.rubric(missingAuthor));
+            }
+        }
+    }
+
     /** Clicks the heading of a column of the site or the public rubrics, by its key such as "site-name". */
     private void sort(String key) {
         page.locator("button[data-key='" + key + "']").click();

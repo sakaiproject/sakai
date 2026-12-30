@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.wicket.Component;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.markup.html.basic.Label;
@@ -36,6 +37,7 @@ import org.sakaiproject.gradebookng.tool.component.GbFeedbackPanel;
 import org.sakaiproject.gradebookng.tool.model.GbModalWindow;
 import org.sakaiproject.gradebookng.tool.model.UiMode;
 import org.sakaiproject.gradebookng.tool.pages.GradebookPage;
+import org.sakaiproject.grading.api.AssessmentInUseException;
 import org.sakaiproject.grading.api.Assignment;
 import org.sakaiproject.grading.api.AssignmentHasIllegalPointsException;
 import org.sakaiproject.grading.api.CategoryDefinition;
@@ -243,14 +245,17 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 			boolean success = true;
 
 			try {
+				Map<String, String> rubricParams = getRubricParameters("");
 				if (AddOrEditGradeItemPanel.this.mode == UiMode.EDIT) {
 					assignmentId = assignment.getId();
+					if (NumberUtils.toLong(rubricParams.get(RubricsConstants.RBCS_LIST)) > 0) {
+						businessService.checkGradebookRubricAttachment(assignmentId);
+					}
 					AddOrEditGradeItemPanel.this.businessService.updateAssignment(currentGradebookUid, currentSiteId, assignment);
 				} 
 				else {
 					assignmentId = AddOrEditGradeItemPanel.this.businessService.addAssignment(currentGradebookUid, currentSiteId, assignment);
 				}
-				Map<String, String> rubricParams = getRubricParameters("");
 				if (!rubricParams.isEmpty()) {
 					rubricsService.saveRubricAssociation(RubricsConstants.RBCS_TOOL_GRADEBOOKNG, assignmentId.toString(), rubricParams);
 				}
@@ -263,6 +268,9 @@ public class AddOrEditGradeItemPanel extends BasePanel {
 				success = false;
 			} catch (final ConflictingExternalIdException e) {
 				error(new ResourceModel("error.addgradeitem.exception").getObject());
+				success = false;
+			} catch (final AssessmentInUseException e) {
+				error(getString("info.rubric_lti_item"));
 				success = false;
 			} catch (final Exception e) {
 				error(new ResourceModel("error.addgradeitem.exception").getObject());

@@ -300,6 +300,8 @@ public interface PublishedAssessmentFacadeQueriesAPI
   
   public void saveOrUpdatePublishedAccessControl(AssessmentAccessControlIfc publishedAccessControl);
 
+  boolean isReleasedToAgent(Long publishedId, String agentId, String siteId);
+
   public List getReleaseToGroupIdsForPublishedAssessment(final String publishedAssessmentId);
   
   public Integer getPublishedAssessmentStatus(Long publishedAssessmentId);

@@ -232,6 +232,26 @@ class LessonsQuestionEditingTest extends SakaiUiTestBase {
     }
 
     @Test
+    void questionTextIsValidatedBeforeAnswers() {
+        newPage("Question validation");
+        openNewQuestion(true);
+        Locator editor = dialog().frameLocator("iframe.cke_wysiwyg_frame").locator("body[contenteditable=true]");
+        assertThat(editor).isVisible();
+        Locator save = page.locator("#update-question");
+        save.click();
+        assertThat(page.locator("#question-error")).isVisible();
+        assertThat(page.locator("#question-error")).hasText("Please supply text for the question");
+
+        // Type into the editor without synchronizing its backing textarea from the test.
+        String text = "Which number is even?";
+        editor.fill(text);
+        save.click();
+        assertThat(page.locator("#question-error")).hasText("Please supply at least 2 alternatives for this question");
+        fillAnswers(true, true, "Two", "Three");
+        saveQuestion(text);
+    }
+
+    @Test
     void questionTextCanStartFromATemplate() {
         newPage("Question template");
         openNewQuestion(false);

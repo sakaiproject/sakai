@@ -253,6 +253,34 @@ class GradebookGradeSummaryTest extends SakaiUiTestBase {
         return gradebook.settingsSection("Grade Release Rules");
     }
 
+    /** Closing the item statistics opened from Student Review Mode closes only them, without the leave confirmation. */
+    @Test
+    void closingStatisticsInStudentReviewModeKeepsTheSummaryOpen() {
+        // A single student keeps the next and previous student links of the summary out of the way.
+        String siteUrl = sakai.createEmptyCourse("instructor1", "sakai.gradebookng");
+        try (SakaiHelper.TestUser student = members.newMember(siteUrl, "gb-summary-stats", "Student")) {
+            gradebook.open(siteUrl);
+            String item = gradebook.addItem(GradebookUi.Item.of(title("Stats"), "100"));
+            gradebook.grade(student.username(), item, "90");
+
+            Locator dialog = openSummary(student.username());
+            tab(dialog, "Student Review Mode").click();
+            assertThat(tab(dialog, "Student Review Mode")).hasClass(Pattern.compile("\\bcurrent\\b"));
+            dialog.locator("#gradeSummaryTable .gb-summary-grade-stats").first().click();
+            Locator stats = dialog.locator(".gb-modal-dialog");
+            assertThat(stats.locator(".gb-modal-title")).hasText("Grade Statistics for " + title("Stats"));
+
+            stats.locator(".gb-modal-close").click();
+            assertThat(stats).hasCount(0);
+            assertThat(page.locator(".gb-grade-summary-close-confirmation")).hasCount(0);
+            assertThat(tab(dialog, "Student Review Mode")).hasClass(Pattern.compile("\\bcurrent\\b"));
+
+            // The summary's own close still asks before leaving Student Review Mode.
+            dialog.locator(".gb-modal-close").click();
+            assertThat(page.locator(".gb-grade-summary-close-confirmation .btn-student-summary-cancel")).isFocused();
+        }
+    }
+
     /**
      * Checks the course grade the Grade Summary and its Student Review Mode show for a student: the instructor
      * always sees the letter and the percentage, and the points once they are released.

@@ -241,10 +241,18 @@ export class SakaiRubricsList extends RubricsElement {
         this._rubrics.sort((a, b) => ascending ? a.title.localeCompare(b.title) : b.title.localeCompare(a.title));
         break;
       case rubricTitle:
-        this._rubrics.sort((a, b) => ascending ? a.siteTitle.localeCompare(b.siteTitle) : b.siteTitle.localeCompare(a.siteTitle));
+        this._rubrics.sort((a, b) => {
+          const left = a.siteTitle ?? "";
+          const right = b.siteTitle ?? "";
+          return ascending ? left.localeCompare(right) : right.localeCompare(left);
+        });
         break;
       case rubricCreator:
-        this._rubrics.sort((a, b) => ascending ? a.creatorDisplayName.localeCompare(b.creatorDisplayName) : b.creatorDisplayName.localeCompare(a.creatorDisplayName));
+        this._rubrics.sort((a, b) => {
+          const left = a.creatorDisplayName ?? "";
+          const right = b.creatorDisplayName ?? "";
+          return ascending ? left.localeCompare(right) : right.localeCompare(left);
+        });
         break;
       case rubricModified:
         this._rubrics.sort((a, b) => ascending ? a.modified - b.modified : b.modified - a.modified);

@@ -1,4 +1,5 @@
 import { html } from "lit";
+import { repeat } from "lit-html/directives/repeat.js";
 import "../sakai-rubric-readonly.js";
 import "../sakai-rubrics-list.js";
 import "@sakai-ui/sakai-pager/sakai-pager.js";
@@ -35,7 +36,7 @@ export class SakaiRubricsSharedList extends SakaiRubricsList {
     return html`
       ${this.renderSaveError()}
       <div role="tablist">
-      ${this._paginatedRubrics?.map(r => html`
+      ${repeat(this._paginatedRubrics || [], r => r.id, r => html`
         <sakai-rubric-readonly .rubric=${r}
             @copy-to-site=${this.copyToSite}
             @delete-rubric=${this.showDeleteModal}
@@ -85,7 +86,11 @@ export class SakaiRubricsSharedList extends SakaiRubricsList {
     .then(rubrics => {
       this._rubrics = rubrics;
       this._currentPage = 1;
-      this.repage();
+      if (this._lastSortType) {
+        this.sortRubrics(this._lastSortType, this._lastSortAscending);
+      } else {
+        this.repage();
+      }
     })
     .catch (error => console.error(error));
   }

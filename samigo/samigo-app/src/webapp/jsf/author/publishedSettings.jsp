@@ -977,7 +977,7 @@
       <h:outputLabel for="color-input" styleClass="col-md-2" value="#{assessmentSettingsMessages.background_label}" />
          <div class="col-md-10">
           <h:selectOneRadio onclick="uncheckOther(this)" id="background_color" value="#{publishedSettings.bgColorSelect}">
-            <f:selectItem itemValue="1" itemLabel="#{assessmentSettingsMessages.background_color}"/>
+            <f:selectItem itemValue="1" itemLabel="#{assessmentSettingsMessages.frame_color}"/>
          </h:selectOneRadio>
          <h:inputText size="10" value="#{publishedSettings.bgColor}" id="pickColor" /></br>
          <input id="color-input" type="color">

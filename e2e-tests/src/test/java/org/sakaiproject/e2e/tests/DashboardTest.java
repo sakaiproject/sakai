@@ -16,8 +16,15 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Response;
+import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.FilePayload;
+import com.microsoft.playwright.options.FormData;
+import com.microsoft.playwright.options.RequestOptions;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.MethodOrderer;
@@ -50,6 +57,25 @@ class DashboardTest extends SakaiUiTestBase {
         com.microsoft.playwright.Locator editButton = page.locator("#course-dashboard-edit");
         assertThat(editButton).isVisible();
         editButton.click();
+
+        page.locator("button[data-bs-target='#image-editor-modal']").click();
+        Locator editor = page.locator("#image-editor-modal sakai-image-editor");
+        Locator canvas = editor.locator(".cropper-canvas");
+        assertThat(canvas).isVisible();
+        editor.locator("sakai-button[title='Zoom image in']").click();
+        double startY = canvas.boundingBox().y;
+        editor.locator("sakai-button[title='Pan image up']").click();
+        double upY = canvas.boundingBox().y;
+        assertTrue(upY < startY, "Pan up should move the image up");
+        editor.locator("sakai-button[title='Pan image down']").click();
+        assertTrue(canvas.boundingBox().y > upY, "Pan down should move the image down");
+        double startX = canvas.boundingBox().x;
+        editor.locator("sakai-button[title='Pan image left']").click();
+        double leftX = canvas.boundingBox().x;
+        assertTrue(leftX < startX, "Pan left should move the image left");
+        editor.locator("sakai-button[title='Pan image right']").click();
+        assertTrue(canvas.boundingBox().x > leftX, "Pan right should move the image right");
+        page.locator("#image-editor-modal .btn-close").click();
 
         com.microsoft.playwright.Locator saveButton = page.locator("#course-dashboard-save");
         if (saveButton.count() > 0) {
@@ -186,6 +212,44 @@ class DashboardTest extends SakaiUiTestBase {
         org.junit.jupiter.api.Assertions.assertTrue(metrics.ok(), metrics.text());
         assertThat(page.locator("sakai-grades-widget")).isVisible();
         assertThat(page.locator("sakai-sitestats-widget#sitestats-grades")).isVisible();
+    }
+
+    @Test
+    @Order(7)
+    void resetsCourseImageOnSave() {
+        sakai.login("instructor1");
+        String siteUrl = sakai.createFreshCourse("instructor1", List.of("sakai\\.dashboard"));
+        String siteId = siteUrl.replaceAll(".*/site/([^/]+).*", "$1");
+        String defaultImage = "/webcomponents/images/central_park_lamp.jpg";
+        APIResponse image = page.request().get(defaultImage);
+        org.junit.jupiter.api.Assertions.assertTrue(image.ok());
+        APIResponse upload = page.request().post("/api/sites/" + siteId + "/image",
+            RequestOptions.create().setMultipart(FormData.create()
+                .set("siteImage", new FilePayload("course.jpg", "image/jpeg", image.body()))));
+        org.junit.jupiter.api.Assertions.assertTrue(upload.ok() && !upload.text().isBlank());
+
+        sakai.gotoPath(siteUrl);
+        sakai.toolClick("Dashboard");
+        Locator header = page.locator(".course-dashboard-header-image");
+        assertThat(header).hasAttribute("src", upload.text());
+        page.locator("#course-dashboard-edit").click();
+        Locator editor = page.locator("#image-editor-modal");
+        // Bootstrap ignores hide() during the opening transition.
+        editor.evaluate("""
+            modal => modal.addEventListener("shown.bs.modal", () => modal.setAttribute("data-e2e-shown", "true"),
+                { once: true })
+            """);
+        page.locator("button[data-bs-target='#image-editor-modal']").click();
+        assertThat(editor).hasAttribute("data-e2e-shown", "true");
+        editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Reset to default image")).click();
+        assertThat(editor).isHidden();
+        assertThat(header).hasAttribute("src", defaultImage);
+        Response saved = page.waitForResponse(response -> response.request().method().equals("PUT")
+            && response.url().endsWith("/sites/" + siteId + "/dashboard"),
+            () -> page.locator("#course-dashboard-save").click());
+        org.junit.jupiter.api.Assertions.assertTrue(saved.ok());
+        page.reload();
+        assertThat(header).hasAttribute("src", defaultImage);
     }
 
     @Test

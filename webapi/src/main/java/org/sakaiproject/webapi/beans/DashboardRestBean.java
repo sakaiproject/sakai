@@ -35,6 +35,7 @@ public class DashboardRestBean {
     /** Whether the course image is shown in the hero. */
     private Boolean showImage = Boolean.TRUE;
     private String image;
+    private boolean resetImage;
     private Boolean gradesRevealOnClick = Boolean.TRUE;
     private Map<String, Map<String, Object>> widgetFilters;
 }

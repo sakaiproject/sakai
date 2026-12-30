@@ -2912,6 +2912,15 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 			{
 				// Keep each write in a separate transaction to avoid locking multiple grant rows.
 				String realmId = caseId(realm.getId());
+				// Resolve the realm key before writing grants so grant writes do not lock the realm row.
+				BaseAuthzGroup storedRealm = (BaseAuthzGroup) super.getResource(realmId);
+				if (storedRealm == null)
+				{
+					log.warn("Realm {} not found while refreshing grants", realmId);
+					return;
+				}
+				Integer realmKey = storedRealm.getKey();
+
 				Set<String> toUpdate = new HashSet<>();
 				for (UserAndRole grant : grantsToWrite)
 				{
@@ -2922,15 +2931,14 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 				}
 
 				// Revoke departing members before adding or updating grants.
-				String deleteSql = dbAuthzGroupSql.getDeleteRealmRoleGroup4Sql();
+				String deleteSql = dbAuthzGroupSql.getDeleteRealmRoleGroup3Sql();
 				for (String userId : toDelete)
 				{
-					m_sql.dbWrite(deleteSql, new Object[] {realmId, userId});
+					m_sql.dbWrite(deleteSql, new Object[] {realmKey, userId});
 				}
 
 				String insertSql = dbAuthzGroupSql.getInsertRealmRoleGroup3Sql();
 				String updateSql = dbAuthzGroupSql.getUpdateRealmRoleGroupSql();
-				Object insertRealm = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_1Sql(), realmId);
 				int updateAttempts = 0;
 				for (UserAndRole grant : grantsToWrite)
 				{
@@ -2939,13 +2947,13 @@ public class DbAuthzGroupService extends BaseAuthzGroupService implements Observ
 					if (toUpdate.remove(grant.userId))
 					{
 						// Replace an existing grant in place so permission checks always see a grant.
-						m_sql.dbWrite(updateSql, new Object[] {grant.role, active, provided, realmId, grant.userId});
+						m_sql.dbWrite(updateSql, new Object[] {grant.role, active, provided, realmKey, grant.userId});
 						updateAttempts++;
 					}
 					else
 					{
 						Object insertRole = getValueForSubquery(dbAuthzGroupSql.getInsertRealmRoleGroup3_2Sql(), grant.role);
-						m_sql.dbWrite(insertSql, new Object[] {insertRealm, grant.userId, insertRole, active, provided});
+						m_sql.dbWrite(insertSql, new Object[] {realmKey, grant.userId, insertRole, active, provided});
 					}
 				}
 				if (log.isDebugEnabled()) {

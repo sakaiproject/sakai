@@ -56,7 +56,7 @@
 
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <wicket.version>10.9.1</wicket.version>
+        <wicket.version>10.13.0</wicket.version>
 	</properties>
 	
 	<dependencyManagement>

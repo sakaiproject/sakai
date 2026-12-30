@@ -300,6 +300,10 @@ public class AddOrEditGradeItemPanelContent extends BasePanel {
 				log.warn("Failed to get rubric association for gradebook assignment {}: {}", assignment.getId(), e.toString());
 			}
 		}
+		if (Assignment.IMS_AGS.equals(externalApp)) {
+			sakaiRubricAssociation.setVisible(false);
+			warn(getString("info.rubric_lti_item"));
+		}
 		add(sakaiRubricAssociation);
 
 		// released

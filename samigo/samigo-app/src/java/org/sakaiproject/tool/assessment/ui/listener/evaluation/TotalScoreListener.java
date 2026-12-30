@@ -212,6 +212,7 @@ import org.springframework.web.context.support.SpringBeanAutowiringSupport;
 
     // set action mode
     delivery.setActionString("gradeAssessment");
+    histobean.setHasNav("true");
 
     // Reset the search field
     bean.setSearchString(null);

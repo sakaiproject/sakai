@@ -36,6 +36,7 @@ import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.user.api.UserDirectoryService;
 import org.sakaiproject.user.api.UserNotDefinedException;
+import org.sakaiproject.webapi.beans.ConversationPost;
 import org.sakaiproject.webapi.beans.ConversationsRestBean;
 import org.sakaiproject.webapi.beans.SimpleGroup;
 
@@ -59,7 +60,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.ListIterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -268,16 +268,16 @@ public class ConversationsController extends AbstractSakaiApiController {
     }
 
 	@PostMapping(value = "/sites/{siteId}/topics/{topicId}/posts", produces = MediaType.APPLICATION_JSON_VALUE)
-    public EntityModel<PostTransferBean> createPost(@PathVariable("siteId") String siteId, @PathVariable("topicId") String topicId, @RequestBody PostTransferBean postBean) throws ConversationsPermissionsException {
+    public ConversationPost createPost(@PathVariable("siteId") String siteId, @PathVariable("topicId") String topicId, @RequestBody PostTransferBean postBean) throws ConversationsPermissionsException {
 
         checkSakaiSession();
         postBean.siteId = siteId;
         postBean.topic = topicId;
-        return entityModelForPostBean(conversationsService.savePost(postBean, true));
+        return new ConversationPost(conversationsService.savePost(postBean, true));
     }
 
 	@GetMapping(value = "/sites/{siteId}/topics/{topicId}/posts", produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<EntityModel<PostTransferBean>> getTopicPosts(
+    public List<ConversationPost> getTopicPosts(
             @PathVariable("siteId") String siteId,
             @PathVariable("topicId") String topicId,
             @RequestParam("page") Integer page,
@@ -286,18 +286,18 @@ public class ConversationsController extends AbstractSakaiApiController {
 
         checkSakaiSession();
         return conversationsService.getPostsByTopicId(siteId, topicId, page, sort, postId).stream()
-            .map(pb -> entityModelForPostBean(pb)).collect(Collectors.toList());
+            .map(ConversationPost::new).collect(Collectors.toList());
     }
 
 	@PutMapping(value = "/sites/{siteId}/topics/{topicId}/posts/{postId}", produces = MediaType.APPLICATION_JSON_VALUE)
-    public EntityModel<PostTransferBean> updatePost(@PathVariable("siteId") String siteId, @PathVariable("topicId") String topicId, @PathVariable("postId") String postId, @RequestBody PostTransferBean postBean) throws ConversationsPermissionsException {
+    public ConversationPost updatePost(@PathVariable("siteId") String siteId, @PathVariable("topicId") String topicId, @PathVariable("postId") String postId, @RequestBody PostTransferBean postBean) throws ConversationsPermissionsException {
 
 		checkSakaiSession();
 
         postBean.siteId = siteId;
         postBean.id = postId;
         postBean.topic = topicId;
-        return entityModelForPostBean(conversationsService.savePost(postBean, true));
+        return new ConversationPost(conversationsService.savePost(postBean, true));
     }
 
 	@DeleteMapping(value = "/sites/{siteId}/topics/{topicId}/posts/{postId}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -334,11 +334,11 @@ public class ConversationsController extends AbstractSakaiApiController {
     }
 
 	@PostMapping(value = "/sites/{siteId}/topics/{topicId}/posts/{postId}/locked", produces = MediaType.APPLICATION_JSON_VALUE)
-    public EntityModel<PostTransferBean> lockPost(@PathVariable("siteId") String siteId, @PathVariable("topicId") String topicId, @PathVariable("postId") String postId, @RequestBody Boolean locked) throws ConversationsPermissionsException {
+    public ConversationPost lockPost(@PathVariable("siteId") String siteId, @PathVariable("topicId") String topicId, @PathVariable("postId") String postId, @RequestBody Boolean locked) throws ConversationsPermissionsException {
 
 		checkSakaiSession();
 
-        return entityModelForPostBean(conversationsService.lockPost(siteId, topicId, postId, locked));
+        return new ConversationPost(conversationsService.lockPost(siteId, topicId, postId, locked));
     }
 
 	@PostMapping(value = "/sites/{siteId}/topics/{topicId}/posts/{postId}/hidden")
@@ -348,35 +348,6 @@ public class ConversationsController extends AbstractSakaiApiController {
 
         conversationsService.hidePost(siteId, topicId, postId, hidden);
         return ResponseEntity.ok().build();
-    }
-
-    private EntityModel<PostTransferBean> entityModelForPostBean(PostTransferBean postBean) {
-
-        List<Link> links = new ArrayList<>();
-        links.add(Link.of(postBean.url, "self"));
-        links.add(Link.of("/api/sites/" + postBean.siteId + "/topics/" + postBean.topic + "/posts", "reply"));
-        if (postBean.canDelete) links.add(Link.of(postBean.url, "delete"));
-        if (postBean.canDelete) links.add(Link.of(postBean.url + "/restore", "restore"));
-        if (postBean.canReact) links.add(Link.of(postBean.url + "/reactions", "react"));
-        if (postBean.canReact) links.add(Link.of(postBean.url + "/upvote", "upvote"));
-        if (postBean.canReact) links.add(Link.of(postBean.url + "/unupvote", "unupvote"));
-        if (postBean.canModerate) links.add(Link.of(postBean.url + "/locked", "lock"));
-        if (postBean.canModerate) links.add(Link.of(postBean.url + "/hidden", "hide"));
-        recursivelyAddEntityModelForDescendants(postBean);
-        return EntityModel.of(postBean, links);
-    }
-
-    private void recursivelyAddEntityModelForDescendants(PostTransferBean postBean) {
-
-        ListIterator childIterator = postBean.posts.listIterator();
-
-        while (childIterator.hasNext()) {
-            try {
-                PostTransferBean child = (PostTransferBean) childIterator.next();
-                childIterator.set(entityModelForPostBean(child));
-            } catch (ClassCastException cce) {
-            }
-        }
     }
 
 	@PostMapping(value = "/sites/{siteId}/topics/{topicId}/posts/{postId}/comments", produces = MediaType.APPLICATION_JSON_VALUE)

@@ -576,24 +576,15 @@ public class BaseExternalCalendarSubscriptionService implements
 					String r = pair[0];
 					Reference r1 = m_entityManager.newReference(r);
 					String url = getSubscriptionUrlFromId(r1.getId());
-					String name;
-					if (pair.length == 2)
-						name = pair[1];
-					else {
-						try {
-							name = institutionalSubscriptionCache.get(url)
-									.subscriptionName;
-						} catch (Exception e) {
-							name = url;
-						}
-					}
 					BaseExternalSubscriptionDetails detail;
 					if (loadCalendar) {
 						detail = getExternalSubscription(url, ref.getContext());
 					} else {
+						int index = institutionalSubscriptionIndex(url);
+						String name = pair.length == 2 ? pair[1] : getSubscriptionLabel(url, index);
 						detail = new BaseExternalSubscriptionDetails(
 								name, url, ref.getContext(),
-								null, isInstitutionalCalendar(r));
+								null, index >= 0);
 
 					}
 					subscriptions.add(detail);
@@ -610,23 +601,15 @@ public class BaseExternalCalendarSubscriptionService implements
 					String url = getSubscriptionUrlFromId(r1.getId());
 					String userId = subscription[1];
 					String tzid = subscription[2];
-					String name;
-					if (subscription.length == 4) {
-						name = subscription[3];
-					} else {
-						try {
-							name = institutionalSubscriptionCache.get(url).subscriptionName;
-						} catch (Exception e) {
-							name = url;
-						}
-					}
 					BaseExternalSubscriptionDetails detail;
 					if (loadCalendar) {
 						detail = getExternalSubscription(url, ref.getContext(), userId, tzid);
 					} else {
+						int index = institutionalSubscriptionIndex(url);
+						String name = subscription.length == 4 ? subscription[3] : getSubscriptionLabel(url, index);
 						detail = new BaseExternalSubscriptionDetails(
 								name, url, ref.getContext(),
-								null, isInstitutionalCalendar(r), userId, tzid);
+								null, index >= 0, userId, tzid);
 
 					}
 					subscriptions.add(detail);
@@ -635,6 +618,15 @@ public class BaseExternalCalendarSubscriptionService implements
 		}
 
 		return subscriptions;
+	}
+
+	// Institutional subscriptions omit the label in tool config. Resolve it from the
+	// same configuration used to load the feed, without reading its cached events.
+	private String getSubscriptionLabel(String url, int index) {
+		if (index < 0) return url;
+		String[] names = m_configurationService.getStrings(SAK_PROP_EXTSUBSCRIPTIONS_NAME);
+		String name = names != null && index < names.length ? names[index] : null;
+		return name == null || name.isBlank() ? url : name;
 	}
 
 	/*
@@ -695,21 +687,13 @@ public class BaseExternalCalendarSubscriptionService implements
 		// Get Reference and Subscription URL
 		Reference _ref = m_entityManager.newReference(reference);
 		String subscriptionUrl = getSubscriptionUrlFromId(_ref.getId());
-		if (subscriptionUrl == null || subscriptionUrl.equals("null")) return false;
+		return institutionalSubscriptionIndex(subscriptionUrl) >= 0;
+	}
 
-		// Is a institutional subscription?
-		String[] subscriptionURLs = m_configurationService
-				.getStrings(SAK_PROP_EXTSUBSCRIPTIONS_URL);
-		if (subscriptionURLs != null)
-		{
-			for (String url: subscriptionURLs)
-			{
-				if (subscriptionUrl.equals(url)) {
-					return true;
-				}
-			}
-		}
-		return false;
+	private int institutionalSubscriptionIndex(String url) {
+		if (url == null || "null".equals(url)) return -1;
+		String[] urls = m_configurationService.getStrings(SAK_PROP_EXTSUBSCRIPTIONS_URL);
+		return urls == null ? -1 : Arrays.asList(urls).indexOf(url);
 	}
 
 	public String getIdFromSubscriptionUrl(String url)

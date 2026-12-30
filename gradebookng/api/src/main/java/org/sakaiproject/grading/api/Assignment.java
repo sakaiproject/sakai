@@ -45,6 +45,8 @@ import lombok.ToString;
 @Getter @Setter
 public class Assignment implements Serializable, Comparable<Assignment> {
 
+    public static final String IMS_AGS = "IMS-AGS";
+
     /**
      * @return Returns the name of the assignment. The assignment name is unique among currently defined assignments. However, it is not a
      *         safe UID for persistance, since an assignment can be renamed. Also, an assignment can be deleted and a new assignment can be

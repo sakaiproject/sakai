@@ -56,12 +56,12 @@ class PollsSearchTest extends AbstractToolSearchTest {
         page.locator(".navIntraTool").getByRole(AriaRole.LINK,
             new Locator.GetByRoleOptions().setName("Add").setExact(true)).click();
         page.locator("form:visible input[type=\"text\"]").first().fill(title);
-        page.locator("#poll-details").fill(body);
+        sakai.typeCkEditor("poll-details", body);
         page.locator("form:visible input[type=\"submit\"]").first().click();
 
         // the option form the save leads to carries the new poll's id
         optionWord = uniqueWord();
-        page.locator("textarea").fill("Answer " + optionWord);
+        sakai.typeCkEditor("option-text", "Answer " + optionWord);
         String pollId = page.url().replaceFirst(".*[?&]pollId=([^&#]+).*", "$1");
         page.locator("button:has-text(\"Save\"), input[type=\"submit\"][value*=\"Save\"]").first().click();
         assertThat(page.locator(".sak-banner-success")).isVisible();
@@ -72,7 +72,7 @@ class PollsSearchTest extends AbstractToolSearchTest {
     protected void updateItem(String siteId, String itemKey, String body) {
         openPolls(siteId);
         page.locator("a[href*='voteAdd'][href*='pollId=" + itemKey + "']").click();
-        page.locator("#poll-details").fill(body);
+        sakai.typeCkEditor("poll-details", body);
         page.locator("form:visible input[type=\"submit\"]").first().click();
         assertThat(page.locator(".sak-banner-success")).isVisible();
     }

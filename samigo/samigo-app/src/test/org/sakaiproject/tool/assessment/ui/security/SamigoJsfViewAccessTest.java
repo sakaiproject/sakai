@@ -72,7 +72,8 @@ public class SamigoJsfViewAccessTest {
                         || view.startsWith("/jsf/event/") || view.startsWith("/jsf/section-activity/")
                         || view.startsWith("/jsf/samlite/") || view.startsWith("/jsf/print/")
                         || view.startsWith("/jsf/qti/")) {
-                    if (!view.equals("/jsf/author/markForReviewPopUp.jsp") && !view.equals("/jsf/qti/exportDenied.jsp")) {
+                    if (!view.equals("/jsf/author/markForReviewPopUp.jsp") && !view.equals("/jsf/qti/exportDenied.jsp")
+                            && !view.equals("/jsf/questionpool/accesstype_whatsThis.jsp")) {
                         assertFalse(view, SamigoJsfViewAccess.isAllowed(view, STUDENT::contains));
                     }
                 }

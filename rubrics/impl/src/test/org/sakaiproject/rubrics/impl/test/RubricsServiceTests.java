@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.never;
@@ -67,6 +68,8 @@ import org.sakaiproject.authz.api.AuthzGroupService;
 import org.sakaiproject.authz.api.SecurityService;
 import org.sakaiproject.event.api.EventTrackingService;
 import org.sakaiproject.event.api.NotificationService;
+import org.sakaiproject.grading.api.AssessmentInUseException;
+import org.sakaiproject.grading.api.GradingService;
 import org.sakaiproject.rubrics.api.RubricsConstants;
 import org.sakaiproject.rubrics.api.RubricsService;
 import org.sakaiproject.rubrics.api.RubricsConflictException;
@@ -131,6 +134,7 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
     @Autowired private ReturnedEvaluationRepository returnedEvaluationRepository;
     @Autowired private RubricRepository rubricRepository;
     @Autowired private RubricsService rubricsService;
+    @Autowired private GradingService gradingService;
     @Autowired private SecurityService securityService;
     @Autowired private SessionManager sessionManager;
     @Autowired private SessionFactory sessionFactory;
@@ -808,30 +812,39 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
     }
 
     @Test
-    public void createDefaultRating() {
+    public void createRating() {
 
         switchToInstructor();
 
         RubricTransferBean rubricBean = rubricsService.createDefaultRubric(siteId);
         CriterionTransferBean criterionBean = rubricBean.getCriteria().get(0);
 
+        RatingTransferBean draft = new RatingTransferBean();
+        draft.setTitle("Good");
+        draft.setDescription("Meets expectations");
+        draft.setPoints(1.5D);
+
         switchToUser1();
-        assertThrows(SecurityException.class, () -> rubricsService.createDefaultRating(siteId, rubricBean.getId(), criterionBean.getId(), 0, rubricBean.getVersion()));
+        assertThrows(SecurityException.class, () -> rubricsService.createRating(siteId, rubricBean.getId(), criterionBean.getId(), 1, rubricBean.getVersion(), draft));
 
         switchToTeachingAssistant();
 
         // Should still throw it as the user doesn't have rubrics.editor
-        assertThrows(SecurityException.class, () -> rubricsService.createDefaultRating(siteId, rubricBean.getId(), criterionBean.getId(), 0, rubricBean.getVersion()));
+        assertThrows(SecurityException.class, () -> rubricsService.createRating(siteId, rubricBean.getId(), criterionBean.getId(), 1, rubricBean.getVersion(), draft));
 
         switchToInstructor();
 
-        Optional<RatingTransferBean> optRatingBean = rubricsService.createDefaultRating(siteId, rubricBean.getId(), criterionBean.getId(), 0, rubricBean.getVersion());
+        Optional<RatingTransferBean> optRatingBean = rubricsService.createRating(siteId, rubricBean.getId(), criterionBean.getId(), 1, rubricBean.getVersion(), draft);
         assertTrue(optRatingBean.isPresent());
         RatingTransferBean ratingBean = optRatingBean.get();
         assertNotNull(ratingBean.getId());
-        //assertTrue(ratingBean.title.equals(defaultRatingTitle));
         RubricTransferBean rubricBean2 = rubricsService.getRubricsForSite(siteId).get(0);
         assertEquals(4, rubricBean2.getCriteria().get(0).getRatings().size());
+        RatingTransferBean stored = rubricBean2.getCriteria().get(0).getRatings().get(1);
+        assertEquals(ratingBean.getId(), stored.getId());
+        assertEquals(draft.getTitle(), stored.getTitle());
+        assertEquals(draft.getDescription(), stored.getDescription());
+        assertEquals(1.5D, stored.getPoints(), 0);
         assertEquals(22D, rubricBean2.getMaxPoints(), 0);
     }
 
@@ -917,6 +930,20 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
         weighted.getCriteria().get(0).getRatings().forEach(rating -> rating.setPoints(0.01D));
         weighted.getCriteria().get(1).getRatings().forEach(rating -> rating.setPoints(2.92D));
         assertEquals(1.47D, rubricsService.saveRubric(weighted).getMaxPoints(), 0);
+    }
+
+    @Test
+    public void doesNotSaveGradebookRubricWhenGradebookRejectsTheAttachment() {
+        switchToInstructor();
+        RubricTransferBean rubric = rubricsService.createDefaultRubric(siteId);
+        String toolId = RubricsConstants.RBCS_TOOL_GRADEBOOKNG;
+        String itemId = "53245";
+        Map<String, String> params = Map.of(RubricsConstants.RBCS_ASSOCIATE, "1",
+                RubricsConstants.RBCS_LIST, rubric.getId().toString());
+        doThrow(new AssessmentInUseException("LTI controls the grade")).when(gradingService).checkGradebookRubricAttachment(53245L);
+
+        assertThrows(AssessmentInUseException.class, () -> rubricsService.saveRubricAssociation(toolId, itemId, params));
+        assertTrue(rubricsService.getRubricAssociation(toolId, itemId).isEmpty());
     }
 
     @Test

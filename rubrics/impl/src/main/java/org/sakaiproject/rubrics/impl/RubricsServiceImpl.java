@@ -604,7 +604,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         });
     }
 
-    public Optional<RatingTransferBean> createDefaultRating(String siteId, Long rubricId, Long criterionId, int position, Long version) {
+    public Optional<RatingTransferBean> createRating(String siteId, Long rubricId, Long criterionId, int position, Long version, RatingTransferBean bean) {
 
         String currentUserId = sessionManager.getCurrentSessionUserId();
 
@@ -623,9 +623,14 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
                 throw new SecurityException("Criterion does not belong to this rubric");
             }
 
+            if (bean.getPoints() == null || !Double.isFinite(bean.getPoints())) {
+                throw new IllegalArgumentException("Rating points must be a finite number");
+            }
+            sanitizeRatingBean(bean);
             Rating rating = new Rating();
-            rating.setTitle(resourceLoader.getString("default_rating_title"));
-            rating.setPoints(0D);
+            rating.setTitle(bean.getTitle());
+            rating.setDescription(bean.getDescription());
+            rating.setPoints(bean.getPoints());
             rating.setCriterion(criterion);
 
             criterion.getRatings().add(position, rating);
@@ -1340,6 +1345,13 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
             final Optional<ToolItemRubricAssociation> existingAssociation = getRubricAssociationCheckPermission(toolId, toolItemId);
 
             Long requestedRubricId = NumberUtils.toLong(optionRubricId);
+
+            if (RubricsConstants.RBCS_TOOL_GRADEBOOKNG.equals(toolId) && requestedRubricId > 0) {
+                long gradebookItemId = NumberUtils.toLong(toolItemId);
+                if (gradebookItemId > 0) {
+                    gradingService.checkGradebookRubricAttachment(gradebookItemId);
+                }
+            }
 
             // S2U-5 dynamic rubrics with criterions created at evaluation time
             if (RubricsConstants.RBCS_TOOL_SAMIGO.equals(toolId) && requestedRubricId == 0 && StringUtils.equals(optionRubricAssociate, "2") && siteId != null) {

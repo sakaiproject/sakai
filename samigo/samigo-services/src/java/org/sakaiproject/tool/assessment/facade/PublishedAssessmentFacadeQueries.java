@@ -3309,6 +3309,12 @@ public class PublishedAssessmentFacadeQueries implements PublishedAssessmentFaca
 		return getGroupsForSite(siteId);
 	}
 
+	@Override
+	public boolean isReleasedToAgent(Long publishedId, String agentId, String siteId) {
+		List<String> grants = getReleaseToGroupIdsForPublishedAssessment(publishedId.toString());
+		return grants.contains(siteId) || !Collections.disjoint(grants, getSiteGroupIdsForSubmittingAgent(agentId, siteId));
+	}
+
 	public List<String> getReleaseToGroupIdsForPublishedAssessment(final String publishedAssessmentId) {
 		try {
 			Session session = sessionFactory.getCurrentSession();

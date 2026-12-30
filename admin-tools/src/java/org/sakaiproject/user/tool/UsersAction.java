@@ -68,7 +68,6 @@ import org.sakaiproject.entity.api.ResourcePropertiesEdit;
 import org.sakaiproject.event.api.SessionState;
 import org.sakaiproject.event.api.UsageSessionService;
 import org.sakaiproject.portal.util.PortalUtils;
-import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.thread_local.api.ThreadLocalManager;
 import org.sakaiproject.time.api.UserTimeService;
@@ -718,11 +717,12 @@ public class UsersAction extends PagedResourceActionII
 		if (unenrollFirst)
 		{
 			SiteService siteService = (SiteService)ComponentManager.get(SiteService.class);
-			List<Site> sites = siteService.getUserSites(false, user.getId(), true);
-			if (sites != null && !sites.isEmpty())
+			List<String> siteIds = siteService.getSiteIds(SiteService.SelectionType.MEMBER, null, null, null,
+					null, SiteService.SortType.NONE, null, user.getId());
+			if (!siteIds.isEmpty())
 			{
 				// there are sites to unenroll from, present this to the user
-				int siteLen = sites.size();
+				int siteLen = siteIds.size();
 				String siteMsg = siteLen == 1 ? rb.getString("useconrem.site") : rb.getFormattedMessage("useconrem.sites", Integer.toString(siteLen));
 				permDelWarning = rb.getFormattedMessage("useconrem.unenrol", user.getEid(), siteMsg);
 			}
@@ -1451,10 +1451,14 @@ public class UsersAction extends PagedResourceActionII
 				User newUser;
 				if (validateWithAccountValidator)
 				{
+					AccountValidationService avService = ComponentManager.get(AccountValidationService.class);
+					if (!avService.isValidationEmailConfigured()) {
+						addAlert(state, rb.getString("useact.validationUnavailable"));
+						return false;
+					}
 					// the eid is their email address. The password is random
 					newUser = userDirectoryService.addUser(id, eid, firstName, lastName, email, passwordFactory.generatePassword(), type, properties);
 					// Invoke AccountValidator to send an email to the user containing a link to a form on which they can set their name and password
-					AccountValidationService avService = ComponentManager.get(AccountValidationService.class);
 					avService.createValidationAccount(newUser.getId(), ValidationAccount.ACCOUNT_STATUS_REQUEST_ACCOUNT);
 				}
 				else

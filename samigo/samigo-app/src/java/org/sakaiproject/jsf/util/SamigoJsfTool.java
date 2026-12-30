@@ -139,7 +139,7 @@ import org.sakaiproject.tool.assessment.ui.listener.evaluation.SubmissionNavList
               authorization.addAllPrivilege(siteId);
               return authorization.getAuthzMap();
           });
-          if (!SamigoJsfViewAccess.isAllowed(authorizationTarget, permissions::contains)) {
+          if (!SamigoJsfViewAccess.isAllowed(authorizationTarget, permissions::contains, req, siteId)) {
               res.sendError(HttpServletResponse.SC_FORBIDDEN);
               return;
           }

@@ -100,13 +100,13 @@ export class SakaiPictureChanger extends SakaiElement {
 
   _left() {
 
-    this.cropper.move(+10, 0);
+    this.cropper.move(-10, 0);
     this._needsSave = true;
   }
 
   _right() {
 
-    this.cropper.move(-10, 0);
+    this.cropper.move(+10, 0);
     this._needsSave = true;
   }
 

@@ -146,6 +146,8 @@ import org.springframework.web.context.support.SpringBeanAutowiringSupport;
 			throw new IllegalArgumentException("QuestionScoreListener unauthorized attempt to get scores for " + publishedId);
 		}
 
+		HistogramScoresBean histogramBean = (HistogramScoresBean) ContextUtil.lookupBean("histogramScores");
+		histogramBean.setHasNav("true");
 		if (!questionScores(publishedId, bean, false)) {
 			throw new RuntimeException("failed to call questionScores.");
 		}

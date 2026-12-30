@@ -2,7 +2,7 @@ import { SakaiElement } from "@sakai-ui/sakai-element";
 import { html, nothing } from "lit";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import "@sakai-ui/sakai-user-photo/sakai-user-photo.js";
-import { callSubscribeIfPermitted, NOT_PUSH_CAPABLE, pushSetupComplete, registerPushCallback, PUSH_PERMISSION_STATES } from "@sakai-ui/sakai-push-utils";
+import { callSubscribeIfPermitted, hasPushRegistrationError, NOT_PUSH_CAPABLE, pushSetupComplete, userSubscriptionReady, registerPushCallback, PUSH_PERMISSION_STATES } from "@sakai-ui/sakai-push-utils";
 import { getServiceName, getSiteId } from "@sakai-ui/sakai-portal-utils";
 import { NOTIFICATIONS, PUSH_DENIED_INFO, PUSH_INTRO, PUSH_SETUP_INFO, PWA_INSTALL_INFO } from "./states.js";
 import { markNotificationsViewed } from "./utils.js";
@@ -20,7 +20,10 @@ export class SakaiNotifications extends SakaiElement {
     _state: { state: true },
     _highlightTestButton: { state: true },
     _browserInfoUrl: { state: true },
-    _pushEnabled: { state: true },
+    pushEnabled: { attribute: "push-enabled", type: Boolean },
+    _pushReady: { state: true },
+    _pushPending: { state: true },
+    _pushError: { state: true },
   };
 
   constructor() {
@@ -61,7 +64,7 @@ export class SakaiNotifications extends SakaiElement {
     this._filteredNotifications = new Map();
     this._i18nLoaded = this.loadTranslations("sakai-notifications");
     this._pushRegistered = false;
-    this._pushEnabled = false; // Default to false, will be set in _registerForNotifications
+    this._pushReady = false; // Default to false, will be set in _registerForNotifications
   }
 
   connectedCallback() {
@@ -115,30 +118,44 @@ export class SakaiNotifications extends SakaiElement {
 
     console.debug("registerForNotifications");
 
-    pushSetupComplete.then(() => {
+    if (!this.pushEnabled) return;
 
-      this._pushEnabled = true;
+    pushSetupComplete.then(async registration => {
 
-      if (Notification.permission !== "granted" || this._pushRegistered) return;
+      await userSubscriptionReady;
+      this._pushReady = true;
 
-      this._pushRegistered = true;
-
-      registerPushCallback("notifications", message => {
-
-        this.notifications.unshift(message);
-        this._fireLoadedEvent();
-        this._filterIntoToolNotifications();
+      if (Notification.permission !== "granted") return;
+      const subscription = await registration.pushManager.getSubscription().catch(error => {
+        console.error("Unable to check push subscription:", error);
+        return null;
       });
+      this._pushError = !subscription || hasPushRegistrationError();
+      if (subscription) this._listenForNotifications();
     })
     .catch(error => {
 
-      this._pushEnabled = false;
+      this._pushReady = false;
 
       if (error === NOT_PUSH_CAPABLE) {
         this._state = PUSH_SETUP_INFO;
       } else if (error === PUSH_PERMISSION_STATES.PWA_REQUIRED) {
         this._state = PWA_INSTALL_INFO;
       }
+    });
+  }
+
+  _listenForNotifications() {
+
+    // A lost endpoint response does not prevent the worker from delivering messages.
+    if (this._pushRegistered) return;
+
+    this._pushRegistered = true;
+    registerPushCallback("notifications", message => {
+
+      this.notifications.unshift(message);
+      this._fireLoadedEvent();
+      this._filterIntoToolNotifications();
     });
   }
 
@@ -356,20 +373,22 @@ export class SakaiNotifications extends SakaiElement {
     }
   }
 
-  _triggerPushSubscription() {
+  async _triggerPushSubscription() {
 
-    callSubscribeIfPermitted().then(permission => {
-
-      switch (permission) {
-        case "denied":
-          this._state = PUSH_DENIED_INFO;
-          break;
-        case "granted":
-          this.loadNotifications();
-          this._highlightTestButton = true;
-          break;
-      }
+    this._pushPending = true;
+    const permission = await callSubscribeIfPermitted().catch(error => {
+      console.error("Push registration failed:", error);
+      return PUSH_PERMISSION_STATES.ERROR;
     });
+
+    this._pushPending = false;
+    this._pushError = permission === PUSH_PERMISSION_STATES.ERROR;
+    this._state = permission === "denied" ? PUSH_DENIED_INFO : NOTIFICATIONS;
+    if (Notification.permission === "granted") this._listenForNotifications();
+    if (permission === "granted") {
+      this._highlightTestButton = true;
+      this._loadInitialNotifications(false);
+    }
   }
 
   _showNotifications() { this._state = NOTIFICATIONS; }
@@ -380,7 +399,9 @@ export class SakaiNotifications extends SakaiElement {
 
   _enablePush() {
 
-    if (Notification.permission === "denied") {
+    if (Notification.permission === "granted") {
+      this._triggerPushSubscription();
+    } else if (Notification.permission === "denied") {
       this._state = PUSH_DENIED_INFO;
     } else {
       this._state = PUSH_INTRO;
@@ -485,6 +506,9 @@ export class SakaiNotifications extends SakaiElement {
 
   render() {
 
+    const canPush = this.pushEnabled && this._pushReady && this._online;
+    const needsSubscription = Notification.permission !== "granted" || this._pushError;
+
     return html`
       ${this._state === PUSH_SETUP_INFO ? html`
         <div class="sak-banner-warn sakai-notifications__banner-warn">
@@ -530,17 +554,19 @@ export class SakaiNotifications extends SakaiElement {
           </div>
         </div>
         <div class="text-center">
-          <button @click=${this._triggerPushSubscription} class="btn btn-primary mt-4">${this._i18n.accept_notifications}</button>
+          <button @click=${this._showNotifications} class="btn btn-secondary mt-4">${this._i18n.show_notifications}</button>
+          <button ?disabled=${this._pushPending} @click=${this._triggerPushSubscription} class="btn btn-primary mt-4">${this._i18n.accept_notifications}</button>
         </div>
       ` : nothing}
 
       ${this._state === NOTIFICATIONS || this._state === PWA_INSTALL_INFO ? html`
-        ${Notification.permission !== "granted" && this._online && this.pushEnabled ? html`
-          <div class="alert alert-warning">
-            <span class="me-1">${this._i18n.push_not_enabled}</span>
+        ${canPush && needsSubscription ? html`
+          <div class="alert alert-warning" role="alert">
+            <span class="me-1">${this._pushError ? this._i18n.push_subscription_failed : this._i18n.push_not_enabled}</span>
             <button type="button"
                 class="btn btn-secondary btn-sm"
                 aria-label="${this._i18n.enable_push_label}"
+                ?disabled=${this._pushPending}
                 @click=${this._enablePush}>
               ${this._i18n.enable_push}
             </button>
@@ -560,7 +586,7 @@ export class SakaiNotifications extends SakaiElement {
         ` : nothing}
 
         <div class="d-flex justify-content-between my-2">
-          ${this._online && this._pushEnabled && Notification.permission === "granted" ? html`
+          ${canPush && !needsSubscription && !this._pushPending ? html`
             <div>
               <button class="btn ${this._highlightTestButton ? "btn-primary" : "btn-secondary"} btn-sm"
                   @click=${this._sendTestNotification}>

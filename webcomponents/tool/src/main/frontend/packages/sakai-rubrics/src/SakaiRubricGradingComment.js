@@ -71,7 +71,12 @@ export class SakaiRubricGradingComment extends RubricsElement {
     });
   }
 
-  firstUpdated() { this._setupEditor(); }
+  firstUpdated() {
+
+    // Moving the rubric into a dialog reloads an existing CKEditor iframe.
+    this.renderRoot.querySelector("[data-bs-toggle='dropdown']")
+      .addEventListener("shown.bs.dropdown", () => this._setupEditor(), { once: true });
+  }
 
   updated() { this._updateEditor(); }
 

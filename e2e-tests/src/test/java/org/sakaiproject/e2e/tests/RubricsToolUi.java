@@ -22,7 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Mouse;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Response;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.BoundingBox;
 import java.io.IOException;
@@ -293,8 +296,26 @@ final class RubricsToolUi {
 
     private void drag(Locator handle, Locator target, double fraction) {
         BoundingBox box = target.boundingBox();
-        saved(() -> handle.dragTo(target, new Locator.DragToOptions().setTargetPosition(
-                box.width * fraction, box.height * fraction)));
+        Locator.HoverOptions drop = new Locator.HoverOptions().setPosition(box.width * fraction, box.height * fraction);
+        // The browser does not always start a drag from the first press and move. The reorderer marks the dragged item,
+        // so the drag is started again until it is; releasing a drag that has not moved anything saves nothing.
+        sakai.retryUntil(() -> {
+            page.mouse().up();
+            handle.hover();
+            page.mouse().down();
+            BoundingBox start = handle.boundingBox();
+            page.mouse().move(start.x + start.width / 2, start.y + start.height / 2 + 5, new Mouse.MoveOptions().setSteps(5));
+        }, () -> assertThat(page.locator("[draggable='true'].dragging"))
+            .hasCount(1, new LocatorAssertions.HasCountOptions().setTimeout(SakaiHelper.RETRY_CHECK_TIMEOUT_MS)));
+        saved(() -> {
+            try {
+                // The reorderer accepts the drop after dragover, which can require a second move.
+                target.hover(drop);
+                target.hover(drop);
+            } finally {
+                page.mouse().up();
+            }
+        });
     }
 
     /** Exports a rubric and checks that the download is a PDF with the expected name. */
@@ -371,8 +392,10 @@ final class RubricsToolUi {
 
     /** Runs the action and waits for the change it saves in the Rubrics API. */
     void saved(Runnable action) {
-        page.waitForResponse(response -> response.url().contains("/rubrics")
-                && !response.request().method().equals("GET") && response.ok(), action);
+        Response response = page.waitForResponse(result -> result.url().contains("/rubrics")
+                && !result.request().method().equals("GET"),
+                new Page.WaitForResponseOptions().setTimeout(SakaiHelper.SLOW_STATE_TIMEOUT_MS), action);
+        assertTrue(response.ok(), () -> response.request().method() + " " + response.url() + " returned " + response.status());
     }
 
     /** A pattern matching the whole text, for Playwright filters (JavaScript regular expressions have no \Q...\E quoting). */

@@ -421,6 +421,7 @@ $Id$
                   <h:outputText value="#{item.questionText}" escape="false" /></strong>
               </div>
 
+              <h:panelGroup rendered="#{histogramScores.hasNav ne 'false' or requestScope.showStatisticsAnswers}">
               <h:dataTable columnClasses="stats-answers,stats-correctness"
                 styleClass="table panel-body stats-bod stats-bar" value="#{item.histogramBars}" var="bar"
                 rendered="#{item.displaysAnswerStatsWithCorrectnessColumn}">
@@ -543,6 +544,7 @@ $Id$
                   </h:panelGroup>
                 </h:column>
               </h:dataTable>
+              </h:panelGroup>
 
               <h:dataTable columnClasses="stats-answers" styleClass="table panel-body stats-bod stats-bar"
                 value="#{item.histogramBars}" var="bar"

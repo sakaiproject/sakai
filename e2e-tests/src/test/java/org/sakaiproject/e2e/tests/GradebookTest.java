@@ -26,6 +26,7 @@ import com.deque.html.axecore.results.Rule;
 import com.microsoft.playwright.ElementHandle;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.LoadState;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -458,12 +460,15 @@ class GradebookTest extends SakaiUiTestBase {
         assertThat(summary).isHidden();
 
         Locator scoreCell = page.locator(".tabulator-cell.tabulator-editable").first();
-        studentCell.click(new Locator.ClickOptions().setPosition(2, 2));
         int scoreColumn = Integer.parseInt(scoreCell.getAttribute("data-col-index"));
-        for (int column = 0; column < scoreColumn; column++) {
-            page.keyboard().press("ArrowRight");
-        }
-        assertThat(scoreCell).hasClass(Pattern.compile(".*tabulator-range-only-cell-selected.*"));
+        // The click or some arrow presses can be lost while the closed summary hands the focus back to the grid.
+        sakai.retryUntil(() -> {
+            studentCell.click(new Locator.ClickOptions().setPosition(2, 2));
+            for (int column = 0; column < scoreColumn; column++) {
+                page.keyboard().press("ArrowRight");
+            }
+        }, () -> assertThat(scoreCell).hasClass(Pattern.compile(".*tabulator-range-only-cell-selected.*"),
+            new LocatorAssertions.HasClassOptions().setTimeout(SakaiHelper.RETRY_CHECK_TIMEOUT_MS)));
         assertThat(scoreCell).isFocused();
         page.keyboard().press("Space");
         assertThat(scoreCell.locator(".dropdown-toggle")).hasAttribute("aria-expanded", "true");

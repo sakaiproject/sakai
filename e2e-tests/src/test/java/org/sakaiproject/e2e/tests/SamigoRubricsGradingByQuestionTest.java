@@ -16,11 +16,10 @@
 package org.sakaiproject.e2e.tests;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.microsoft.playwright.Locator;
 import java.util.List;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -89,7 +88,6 @@ class SamigoRubricsGradingByQuestionTest extends SakaiUiTestBase {
             RubricsUi.rate(dialog, 0, 2);
             RubricsUi.rate(dialog, 1, 3);
             SamigoRubricsUi.adjust(dialog, 1, "13");
-            // SAK-53264: in this dialog, formatting chosen before typing may be ignored, so the comments may come out plain.
             grading.comment(dialog, 0, Format.BOLD_BUTTON, "Clear thesis");
             grading.comment(dialog, 1, Format.ITALIC_KEYS, "Needs more sources");
             grading.closeRubricDialog(first, "15");
@@ -100,7 +98,7 @@ class SamigoRubricsGradingByQuestionTest extends SakaiUiTestBase {
             SamigoRubricsUi.adjust(dialog, 1, "18");
             grading.comment(dialog, 0, Format.PLAIN, LONG_COMMENT);
             String saved = grading.pasteComment(dialog, 1, "<p><strong>" + PASTED + "</strong> <em>" + id + "</em></p>");
-            assertPastedOnceOrFourTimes(saved);
+            assertEquals(1, Pattern.compile(Pattern.quote(PASTED)).matcher(saved).results().count());
             grading.closeRubricDialog(second, "19.5");
             grading.saveQuestionScores();
 
@@ -147,9 +145,8 @@ class SamigoRubricsGradingByQuestionTest extends SakaiUiTestBase {
             Locator feedback = grading.openFeedback(siteUrl, 3);
             RubricsUi.assertRated(grading.feedbackRubric(0), 2, 3);
             SamigoRubricsUi.assertFeedbackPoints(grading.feedbackRubric(0), "2", "13");
-            // SAK-53264: formatting chosen before typing may be lost in the dialog, so only the text is checked.
-            SamigoRubricsUi.assertFeedbackCommentText(grading.feedbackRubric(0), 0, "Clear thesis");
-            SamigoRubricsUi.assertFeedbackCommentText(grading.feedbackRubric(0), 1, "Needs more sources");
+            SamigoRubricsUi.assertFeedbackComment(grading.feedbackRubric(0), 0, "Clear thesis", Format.BOLD_BUTTON);
+            SamigoRubricsUi.assertFeedbackComment(grading.feedbackRubric(0), 1, "Needs more sources", Format.ITALIC_KEYS);
             RubricsUi.assertRated(grading.feedbackRubric(1), 1);
             SamigoRubricsUi.assertFeedbackPoints(grading.feedbackRubric(1), "1", "12");
             SamigoRubricsUi.assertFeedbackComment(grading.feedbackRubric(1), 0, LONG_COMMENT[5].trim(), Format.PLAIN);
@@ -174,12 +171,5 @@ class SamigoRubricsGradingByQuestionTest extends SakaiUiTestBase {
             assertThat(feedback.locator("a").filter(new Locator.FilterOptions().setHasText("second-q1.txt"))).isVisible();
             assertThat(feedback).containsText("46.5 / 66.0");
         }
-    }
-
-    /** One paste gives one copy; SAK-53264 still gives four in this dialog. */
-    private static void assertPastedOnceOrFourTimes(String savedEvaluation) {
-        Matcher copies = Pattern.compile(Pattern.quote(PASTED)).matcher(savedEvaluation);
-        long count = copies.results().count();
-        assertTrue(count == 1 || count == 4, "The pasted comment is saved once (or 4 times, SAK-53264): " + count);
     }
 }

@@ -147,11 +147,43 @@ export const shouldShowPWAPrompt = () => {
 
 const serviceWorkerPath = "/sakai-service-worker.js";
 
+const registrationErrorKey = `sakai-push-registration-failed-${getUserId()}`;
+const registrationTimeoutMs = 30000;
+let unsavedRegistrationError;
+
+export const hasPushRegistrationError = () => {
+  if (unsavedRegistrationError !== undefined) return unsavedRegistrationError;
+
+  try {
+    return localStorage.getItem(registrationErrorKey) === "true";
+  } catch (error) {
+    console.warn("Unable to read push registration status from local storage:", error);
+    return false;
+  }
+};
+
+const setPushRegistrationError = failed => {
+  try {
+    if (failed) {
+      localStorage.setItem(registrationErrorKey, "true");
+    } else {
+      localStorage.removeItem(registrationErrorKey);
+    }
+    unsavedRegistrationError = undefined;
+  } catch (error) {
+    unsavedRegistrationError = failed;
+    console.warn("Unable to update push registration status in local storage:", error);
+  }
+};
+
 const subscribe = (reg, resolve) => {
 
   const pushKeyUrl = "/api/keys/sakaipush";
   console.debug(`Fetching the push key from ${pushKeyUrl} ...`);
-  fetch(pushKeyUrl).then(r => r.text()).then(key => {
+  fetch(pushKeyUrl, { signal: AbortSignal.timeout(registrationTimeoutMs) }).then(r => {
+    if (!r.ok) throw new Error(`Push key request failed with status ${r.status}`);
+    return r.text();
+  }).then(key => {
 
     console.debug("Push key received, subscribing to push manager...");
 
@@ -177,6 +209,7 @@ const subscribe = (reg, resolve) => {
 
       const url = "/api/users/me/pushEndpoint";
       fetch(url, {
+        signal: AbortSignal.timeout(registrationTimeoutMs),
         credentials: "include",
         method: "POST",
         body: new URLSearchParams(params),
@@ -188,12 +221,15 @@ const subscribe = (reg, resolve) => {
           throw new Error(`Network error while posting push endpoint: ${url}`);
         }
 
+        setPushRegistrationError(false);
         console.debug("Subscription details sent successfully to backend");
+        resolve("granted");
       })
       .catch (error => {
+        setPushRegistrationError(true);
         console.error("Error sending subscription to backend:", error);
-      })
-      .finally(() => resolve("granted"));
+        resolve(PUSH_PERMISSION_STATES.ERROR);
+      });
     })
     .catch(error => {
       console.error("Push subscription failed:", error);
@@ -270,8 +306,9 @@ export const subscribeIfPermitted = reg => {
 
 const serviceWorkerMessageListener = e => {
 
-  // When the worker's EventSource receives an event it will message us (the client). This
-  // code looks up the matching callback and calls it.
+  // The worker forwards pushes to every client, including tabs for other accounts.
+  const userId = getUserId();
+  if (!userId || e.data?.to !== userId) return;
 
   const notificationsCallbacks = pushCallbacks.get("notifications");
   notificationsCallbacks?.forEach(cb => cb(e.data));
@@ -335,7 +372,7 @@ export const pushSetupComplete = new Promise((resolve, reject) => {
 
       setupServiceWorkerListener();
       console.debug("Worker registered and setup");
-      resolve();
+      resolve(reg);
     } else {
       console.debug("No active worker. Waiting for update ...");
 
@@ -359,7 +396,7 @@ export const pushSetupComplete = new Promise((resolve, reject) => {
 
             setupServiceWorkerListener();
             console.debug("Worker registered and setup");
-            resolve();
+            resolve(reg);
           }
         });
       });
@@ -398,26 +435,24 @@ export const registerPushCallback = (toolOrNotifications, cb) => {
   pushCallbacks.set(toolOrNotifications, callbacks);
 };
 
-if (checkUserChangedThenSet(getUserId())) {
+const updateUserSubscription = async () => {
+
+  if (!checkUserChangedThenSet(getUserId())) return;
 
   console.debug("The user has changed. Unsubscribing the previous user ...");
 
-  navigator.serviceWorker.register(serviceWorkerPath).then(reg => {
+  const reg = await navigator.serviceWorker.register(serviceWorkerPath);
+  if (!reg.pushManager) return;
 
-    // The user has changed. If there is a subscription, unsubscribe it and try to subscribe
-    // for the new user.
-    reg.pushManager?.getSubscription().then(sub => {
+  const sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    await sub.unsubscribe().catch(error => console.error("Unable to unsubscribe the previous user:", error));
+  }
 
-      if (sub) {
-        sub.unsubscribe().finally(() => {
+  if (Notification?.permission === "granted") {
+    return subscribeIfPermitted(reg);
+  }
+};
 
-          if (Notification?.permission === "granted") {
-            subscribeIfPermitted(reg);
-          }
-        });
-      } else if (Notification?.permission === "granted") {
-        subscribeIfPermitted(reg);
-      }
-    });
-  });
-}
+export const userSubscriptionReady = updateUserSubscription()
+  .catch(error => console.error("Unable to update push subscription:", error));

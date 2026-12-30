@@ -167,7 +167,7 @@ class RubricsTest extends SakaiUiTestBase {
 
     @Test
     @Order(8)
-    void canDismissEachNewRatingEditorWithOneClick() {
+    void newRatingIsAddedOnlyOnSave() {
         sakai.createRubric("instructor1", sakaiUrl);
         Locator rubricEditor = page.locator("sakai-rubric-edit .modal.show");
         rubricEditor.locator("button.btn-primary").click();
@@ -176,11 +176,23 @@ class RubricsTest extends SakaiUiTestBase {
         Locator addRating = page.getByRole(AriaRole.BUTTON,
                 new Page.GetByRoleOptions().setName("Add rating to Criterion 1")).first();
         Locator editor = page.locator("sakai-rubric-criterion-rating-edit .modal.show");
+        Locator ratings = page.locator(".criterion-ratings:visible").first().locator(".rating-item");
+        assertThat(ratings.first()).isVisible();
+        int initialCount = ratings.count();
         for (int attempt = 0; attempt < 3; attempt++) {
             addRating.click();
             assertThat(editor).hasCount(1);
+            assertThat(ratings).hasCount(initialCount);
             editor.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
             assertThat(editor).hasCount(0);
+            assertThat(ratings).hasCount(initialCount);
         }
+
+        addRating.click();
+        editor.locator("input[id^=rating-title-edit-]").fill("New performance level");
+        editor.locator("button.btn-primary").dblclick();
+        assertThat(editor).hasCount(0);
+        assertThat(ratings).hasCount(initialCount + 1);
+        assertThat(ratings.first()).containsText("New performance level");
     }
 }

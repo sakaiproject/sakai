@@ -107,10 +107,11 @@ jobs:
           EOF
           printf '%s\n' \
             'cardgame.showOfficialPhoto=false' 'cardgame.skipNoImageUsers=true' \
-            'tagservice.enabled=true' 'samigo.author.usetags=true' \
+            'tagservice.enabled=true' 'samigo.author.usetags=true' 'samigo.allowMinScore=true' \
             'profile2.picture.change.enabled=true' 'profile2.picture.type=upload' \
             'content.zip.download.maxindividualfilesize=10485760' 'content.zip.download.maxtotalsize=104857600' \
-            'bodyPathDeleted@org.sakaiproject.content.api.ContentHostingService=${sakai.home}db/bodyContentDeleted/' >> sakai/local.properties
+            'bodyPathDeleted@org.sakaiproject.content.api.ContentHostingService=${sakai.home}db/bodyContentDeleted/' \
+            'serverUrl=http://localhost:8080' >> sakai/local.properties
           sed -i 's:<Service name="Catalina">:<Service name="Catalina"><Connector port="8443" protocol="org.apache.coyote.http11.Http11NioProtocol" scheme="https" secure="true" />:g' conf/server.xml
           # Reserve 3 GiB for InnoDB's table and index cache on this runner.
           mysql -u root -proot -e 'SET GLOBAL innodb_buffer_pool_size = 3221225472;

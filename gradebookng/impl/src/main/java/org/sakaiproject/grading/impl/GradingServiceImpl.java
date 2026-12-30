@@ -4064,6 +4064,16 @@ public class GradingServiceImpl implements GradingService {
     public static final String UPDATE_SAME_SCORE_PROP = "gradebook.externalAssessments.updateSameScore";
     public static final boolean UPDATE_SAME_SCORE_PROP_DEFAULT = false;
 
+    @Override
+    @Transactional(readOnly = true)
+    public void checkGradebookRubricAttachment(long assignmentId) {
+        gradingPersistenceManager.getAssignmentById(assignmentId).ifPresent(assignment -> {
+            if (Assignment.IMS_AGS.equals(assignment.getExternalAppName())) {
+                throw new AssessmentInUseException("This Gradebook item receives grades from an LTI tool.");
+            }
+        });
+    }
+
     public ConcurrentMap<String, ExternalAssignmentProvider> getExternalAssignmentProviders() {
         if (this.externalProviders == null) {
             this.externalProviders = new ConcurrentHashMap<>(0);

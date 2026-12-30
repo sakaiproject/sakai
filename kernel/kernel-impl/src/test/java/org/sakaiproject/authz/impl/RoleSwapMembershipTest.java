@@ -24,6 +24,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import org.sakaiproject.authz.api.SecurityService;
+import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.AuthzGroupService;
 import org.sakaiproject.authz.api.Role;
 import org.sakaiproject.site.api.Group;
@@ -89,6 +90,12 @@ public class RoleSwapMembershipTest extends SakaiKernelTestBase {
 		group2.addMember("access", "access", true, false);
 		siteService.save(site);
 
+		// Student View must work even when self-service account creation is disabled.
+		AuthzGroup template = authzGroupService.getAuthzGroup("!user.template");
+		template.getRole(AuthzGroupService.ANON_ROLE).disallowFunction(UserDirectoryService.SECURE_ADD_USER);
+		template.getRole(AuthzGroupService.AUTH_ROLE).disallowFunction(UserDirectoryService.SECURE_ADD_USER);
+		authzGroupService.save(template);
+
 		// Log as maintain
 		session.setUserEid("maintain");
 		session.setUserId("maintain");
@@ -101,6 +108,8 @@ public class RoleSwapMembershipTest extends SakaiKernelTestBase {
 		Assert.assertTrue(authzGroupService.isAllowed("maintain", SiteService.SITE_VISIT, group1.getReference()));
 		Assert.assertFalse(authzGroupService.isAllowed("maintain", SiteService.SITE_VISIT, group2.getReference()));
 		
+		Assert.assertFalse(userService.allowAddUser());
+
 		// Now go to student view
 		siteService.activateRoleViewOnSite(site.getReference(), "access");
 		String mockupUserId = site.getId().toLowerCase() + "+" + "access";

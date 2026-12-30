@@ -75,12 +75,14 @@ import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.sakaiproject.tool.assessment.services.GradingService;
 import org.sakaiproject.tool.assessment.services.PublishedItemService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
+import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService.StatisticsAccess;
 import org.sakaiproject.tool.assessment.services.assessment.StatisticsService;
 import org.sakaiproject.tool.assessment.services.assessment.StatisticsService.SubmissionOutcome;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI.Phase;
 import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI.PhaseStatus;
 import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBean;
+import org.sakaiproject.tool.assessment.ui.bean.delivery.DeliveryBeanie;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.ExportResponsesBean;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramBarBean;
 import org.sakaiproject.tool.assessment.ui.bean.evaluation.HistogramQuestionScoresBean;
@@ -146,28 +148,9 @@ public class HistogramListener extends SpringBeanAutowiringSupport
     HistogramScoresBean bean = (HistogramScoresBean) ContextUtil.lookupBean(
                                "histogramScores");
     
-    // Set published assessmentId for histogramScores
-    bean.setAssessmentId(totalBean.getPublishedId());
-    if (bean.getAssessmentId().equals("0"))
-    {
-        bean.setAssessmentId((String) ContextUtil.lookupParam("publishedAssessmentId"));
-    }
-
-    if (!histogramScores(bean, totalBean))
-    {
-	String publishedId = totalBean.getPublishedId();
-        if (publishedId.equals("0"))
-        {
-                publishedId = (String) ContextUtil.lookupParam("publishedAssessmentId");
-        }
-        log.error("Error getting statistics for assessment with published id = " + publishedId);
-    	FacesContext context = FacesContext.getCurrentInstance();
-	// reset histogramScoresBean, otherwise the previous assessment viewed is displayed. 
-	// note that createValueBinding seems to be deprecated and replaced by a new method in 1.2.  Might need to modify this later
-	FacesContext.getCurrentInstance().getApplication().createValueBinding("#{histogramScores}").setValue(FacesContext.getCurrentInstance(), null );
-        return ;
-
-    }
+    // JSF supplies the submitted assessment row while delivering the Statistics action.
+    Object row = FacesContext.getCurrentInstance().getExternalContext().getRequestMap().get("reviewable");
+    showHistogram(bean, totalBean, row instanceof DeliveryBeanie review ? review : null);
   }
 
   /**
@@ -202,67 +185,47 @@ public class HistogramListener extends SpringBeanAutowiringSupport
         questionBean.setAllSubmissions(selectedvalue); // changed for Question score bean
     }
 
-    if (!histogramScores(bean, totalBean))
-    {
-        String publishedId = totalBean.getPublishedId();
-        if (publishedId.equals("0"))
-        {
-                publishedId = (String) ContextUtil.lookupParam("publishedAssessmentId");
-        }
-        log.error("Error getting statistics for assessment with published id = " + publishedId);
-        FacesContext context = FacesContext.getCurrentInstance();
-        FacesContext.getCurrentInstance().getApplication().createValueBinding( "#{histogramScores}").setValue(FacesContext.getCurrentInstance(), null );
-        return ;
+    showHistogram(bean, totalBean, null);
+  }
+
+  private void showHistogram(HistogramScoresBean bean, TotalScoresBean totalBean, DeliveryBeanie review) {
+    if (!histogramScores(bean, totalBean, review)) {
+        FacesContext.getCurrentInstance().getExternalContext().getSessionMap().remove("histogramScores");
     }
   }
 
-  /**
-   * Calculate the detailed statistics
-   * 
-   * This will populate the HistogramScoresBean with the data associated with the
-   * particular versioned assessment based on the publishedId.
-   *
-   * Some of this code will change when we move this to Hibernate persistence.
-   * @param publishedId String
-   * @param histogramScores TotalScoresBean
-   * @return boolean true if successful
-   */
   public boolean histogramScores(HistogramScoresBean histogramScores, TotalScoresBean totalScores)
   {
-    	DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
-    	String publishedId = totalScores.getPublishedId();
-        if (publishedId.equals("0"))
-        {
-        	publishedId = (String) ContextUtil.lookupParam("publishedAssessmentId");
-        }
+    return histogramScores(histogramScores, totalScores, null);
+  }
 
+  private boolean histogramScores(HistogramScoresBean histogramScores, TotalScoresBean totalScores, DeliveryBeanie review)
+  {
+        String publishedId = review == null ? totalScores.getPublishedId() : review.getAssessmentId();
+        if (review == null && "0".equals(publishedId)) {
+            publishedId = ContextUtil.lookupParam("publishedAssessmentId");
+        }
+        DeliveryBean delivery = (DeliveryBean) ContextUtil.lookupBean("delivery");
         PublishedAssessmentService pubService = new PublishedAssessmentService();
         PublishedAssessmentFacade pub = pubService.getPublishedAssessment(publishedId, false);
-        // Get the siteId from the assessment, as it also works in an no-site context
-        String siteId = pub.getOwnerSiteId();
-
-        String actionString = ContextUtil.lookupParam("actionString");
-        // See if this can fix SAK-16437
-        if (actionString != null && !actionString.equals("reviewAssessment")){
-        	// Shouldn't come to here. The action should either be null or reviewAssessment.
-        	// If we can confirm this is where causes SAK-16437, ask UX for a new screen with warning message.  
-        	log.error("SAK-16437 happens!! publishedId = " + publishedId + ", agentId = " + AgentFacade.getAgentString());
+        if (pub == null) {
+            delivery.setOutcome("reviewAssessmentError");
+            return true;
         }
-        
+        String siteId = pub.getOwnerSiteId();
+        String studentId = review == null ? null : AgentFacade.getAgentString();
+        if (review != null && (!review.isStatisticsAvailable()
+            || pubService.getStatisticsAccess(pub.getPublishedAssessmentId(), studentId, siteId) == StatisticsAccess.NONE)) {
+            delivery.setOutcome("reviewAssessmentError");
+            return true;
+        }
+        String actionString = review == null ? null : "reviewAssessment";
         String assessmentName = "";
 
-		  histogramScores.clearLowerQuartileStudents();
-		  histogramScores.clearUpperQuartileStudents();
-
 		  String which = histogramScores.getAllSubmissions();
-		  if (which == null && totalScores.getAllSubmissions() != null) {
-			  // use totalscore's selection
+		  if (which == null) {
 			  which = totalScores.getAllSubmissions();
-			  histogramScores.setAllSubmissions(which); // changed submission pulldown
 		  }
-
-		  histogramScores.setItemId(ContextUtil.lookupParam("itemId"));
-		  histogramScores.setHasNav(ContextUtil.lookupParam("hasNav"));
 
 		  delegate = new GradingService();
 		  List<AssessmentGradingData> allscores = delegate.getTotalScores(publishedId, which);
@@ -279,12 +242,8 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 			return true;
 		  }
 		  
-		  histogramScores.setPublishedId(publishedId);
-		  histogramScores.setAssessmentSiteId(siteId);
-		  histogramScores.setTrackingQuestion(Boolean.parseBoolean(pub.getAssessmentMetaDataByLabel(AssessmentMetaDataIfc.TRACK_QUESTIONS)));
 		  int callerName = TotalScoresBean.CALLED_FROM_HISTOGRAM_LISTENER;
-		  String isFromStudent = ContextUtil.lookupParam("isFromStudent");
-		  if ("true".equals(isFromStudent)) {
+		  if (review != null) {
 			  callerName = TotalScoresBean.CALLED_FROM_HISTOGRAM_LISTENER_STUDENT;
 		  }
 		  
@@ -307,7 +266,11 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 		  }
 
 		  if (scores.isEmpty()) {
-			  log.info("Students who have submitted may have been removed from this site");
+			  log.info("No enrolled students with submissions for assessment {}", publishedId);
+			  if (review != null) {
+				  delivery.setOutcome("reviewAssessmentError");
+				  return true;
+			  }
 			  return false;
 		  }
 		  
@@ -325,14 +288,7 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 		  //int percent27 = ((numSubmissions*10*27/100)+5)/10; // rounded
 		  int percent27 = numSubmissions*27/100; // rounded down
 		  if (percent27 == 0) percent27 = 1;
-		  for (int i=0; i<percent27; i++) {
-			  histogramScores.addToLowerQuartileStudents(((AssessmentGradingData)
-					  submissionsSortedForDiscrim.get(i)).getAgentId());
-			  histogramScores.addToUpperQuartileStudents(((AssessmentGradingData)
-					  submissionsSortedForDiscrim.get(numSubmissions-1-i)).getAgentId());
-		  }
-		  
-			if (actionString != null && actionString.equals("reviewAssessment")){
+			if (review != null) {
 				   if (AssessmentIfc.RETRACT_FOR_EDIT_STATUS.equals(pub.getStatus())) {
 				   // Bug 1547: If this is during review and the assessment is retracted for edit now, 
 				   // set the outcome to isRetractedForEdit2 error page.
@@ -364,6 +320,23 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 						   }
 				   }
 			}
+
+		  // Leave the previous report intact if the requested review is refused.
+		  histogramScores.setAssessmentId(publishedId);
+		  histogramScores.setHasNav("true");
+		  histogramScores.setAllSubmissions(which);
+		  histogramScores.setItemId(ContextUtil.lookupParam("itemId"));
+		  histogramScores.setPublishedId(publishedId);
+		  histogramScores.setAssessmentSiteId(siteId);
+		  histogramScores.setTrackingQuestion(Boolean.parseBoolean(pub.getAssessmentMetaDataByLabel(AssessmentMetaDataIfc.TRACK_QUESTIONS)));
+		  histogramScores.clearLowerQuartileStudents();
+		  histogramScores.clearUpperQuartileStudents();
+		  for (int i=0; i<percent27; i++) {
+			  histogramScores.addToLowerQuartileStudents(((AssessmentGradingData)
+					  submissionsSortedForDiscrim.get(i)).getAgentId());
+			  histogramScores.addToUpperQuartileStudents(((AssessmentGradingData)
+					  submissionsSortedForDiscrim.get(numSubmissions-1-i)).getAgentId());
+		  }
 
 			  boolean showObjectivesColumn = Boolean.parseBoolean(pub.getAssessmentMetaDataByLabel(AssessmentBaseIfc.HASMETADATAFORQUESTIONS));
 			  Map<String, Double> objectivesCorrect = new HashMap<String, Double>();
@@ -488,6 +461,11 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 					  //if this part is a randompart , then set randompart = true
 					  questionScores.setRandomType(isRandompart);
 					  ItemDataIfc item = itemsIter.next();
+					  List<ItemGradingData> responses = (List<ItemGradingData>) itemScores.get(item.getItemId());
+					  if (review != null && isRandompart && !Boolean.TRUE.equals(item.getIsFixed())
+							  && (responses == null || responses.stream().noneMatch(response -> studentId.equals(response.getAgentId())))) {
+						  continue;
+					  }
 					  questionScores.setPoolName(item.getIsFixed() ? poolNameFixed : poolName);
 
 					  TotalScoresBean totalBean = (TotalScoresBean) ContextUtil.lookupBean("totalScores");
@@ -546,7 +524,7 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 					  }
 
 					  //for each question (item) in the published assessment's current part/section
-					  determineResults(pub, questionScores, (List) itemScores.get(item.getItemId()));
+					  determineResults(pub, questionScores, responses);
 
 					  questionScores.setItemId(item.getItemId());
 					  Set studentsWithAllCorrect = questionScores.getStudentsWithAllCorrect();
@@ -761,6 +739,9 @@ public class HistogramListener extends SpringBeanAutowiringSupport
 			  }
 
 			  histogramScores.setAssessmentName(assessmentName);
+			  if (review != null) {
+				  histogramScores.setHasNav("false");
+			  }
 	  return true;
   }
 

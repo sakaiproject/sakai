@@ -157,6 +157,12 @@ public class DeliveryBeanie
     this.assessmentUpdated = assessmentUpdated;
   }
   
+  public boolean isStatisticsAvailable()
+  {
+    return "show".equals(feedback) && "2".equals(feedbackComponentOption) && Boolean.parseBoolean(statistics)
+        && !getIsAssessmentRetractForEdit() && getIsRecordedAssessment();
+  }
+
   public String getStatistics()
   {
     return statistics;

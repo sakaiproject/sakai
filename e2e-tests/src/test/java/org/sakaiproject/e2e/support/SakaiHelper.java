@@ -50,6 +50,18 @@ import java.util.regex.Pattern;
 
 public class SakaiHelper {
 
+    /**
+     * The longest wait for a page to reach a state before an action or a check, in milliseconds. It is well above the
+     * usual timeouts so that a slow server or CI runner is waited for, while a page that never gets there still fails.
+     */
+    public static final double SLOW_STATE_TIMEOUT_MS = 60_000;
+
+    /** The longest wait for the roster students of a new course, two refreshes of the authz group queue. */
+    private static final double PROVIDED_STUDENTS_TIMEOUT_MS = 150_000;
+
+    /** How long each attempt of {@link #retryUntil} waits for its check, in milliseconds. */
+    public static final double RETRY_CHECK_TIMEOUT_MS = 3_000;
+
     private static final Pattern MM_DD_YYYY_12H = Pattern.compile(
         "^(\\d{1,2})/(\\d{1,2})/(\\d{4})\\s+(\\d{1,2}):(\\d{2})\\s*(am|pm)$",
         Pattern.CASE_INSENSITIVE
@@ -282,6 +294,9 @@ public class SakaiHelper {
         if (!pin.ok()) {
             throw new IllegalStateException("Unable to pin site fixture: HTTP " + pin.status());
         }
+        if ("course".equals(siteType)) {
+            waitForProvidedStudents(siteId);
+        }
         String siteUrl = "/portal/site/" + siteId;
         COURSE_URL_CACHE.put(courseCacheKey, siteUrl);
         return siteUrl;
@@ -329,6 +344,11 @@ public class SakaiHelper {
     public void addMember(String siteUrl, String username, String role) {
         callSakaiScript("addMemberToSiteWithRole", fixtureSession(), Map.of(
             "siteid", siteIdFromUrl(siteUrl), "eid", username, "roleid", role));
+    }
+
+    public void removeMember(String siteUrl, String username) {
+        callSakaiScript("removeMemberFromSite", fixtureSession(), Map.of(
+            "siteid", siteIdFromUrl(siteUrl), "eid", username));
     }
 
     /** Fixture configuration for a disposable grader account, not a shared demo user. */
@@ -437,6 +457,15 @@ public class SakaiHelper {
         return groupId;
     }
 
+    /** Adds a site member to an existing group or section of a site. */
+    public void addMemberToGroup(String siteUrl, String groupId, String username) {
+        String result = sakaiScript("addMemberToGroup", Map.of("siteid", siteIdFromUrl(siteUrl), "groupid", groupId,
+            "userid", getUserId(username)));
+        if (!"true".equals(result)) {
+            throw new IllegalStateException("Site fixture addMemberToGroup failed for " + username);
+        }
+    }
+
     public String getUserId(String username) {
         String userId = sakaiScript("getUserId", Map.of("eid", resolveUser(username)));
         if (userId.isEmpty()) {
@@ -455,6 +484,26 @@ public class SakaiHelper {
             fixtureSessionId = login.text().trim();
         }
         return fixtureSessionId;
+    }
+
+    /**
+     * Waits until the students of a copied course's roster are members. Sakai does not add them at once: the site goes
+     * into a queue of authz groups that is refreshed every authzgroup.refresh.interval seconds (60 by default), and a
+     * slow refresh is postponed. Tests that open the course before that see no students.
+     */
+    private void waitForProvidedStudents(String siteId) {
+        long deadline = System.nanoTime() + (long) (PROVIDED_STUDENTS_TIMEOUT_MS * 1_000_000);
+        while (true) {
+            String students = sakaiScript("getUsersInAuthzGroupWithRole", Map.of(
+                "authzgroupid", "/site/" + siteId, "authzgrouproles", "Student"));
+            if (students.contains("<user>")) {
+                return;
+            }
+            if (System.nanoTime() > deadline) {
+                throw new IllegalStateException("The roster students never joined course " + siteId);
+            }
+            page.waitForTimeout(2_000);
+        }
     }
 
     private String sakaiScript(String action, Map<String, String> parameters) {
@@ -798,6 +847,27 @@ public class SakaiHelper {
             + "localStorage.setItem('tutorialFlagSet','true');"
             + "} catch (e) { }"
             + "}");
+    }
+
+    /**
+     * Repeats an action until a check passes, for actions the page can lose while it is still settling (a click or a
+     * key press before the page has finished updating). The check should wait at most
+     * {@link #RETRY_CHECK_TIMEOUT_MS}; the attempts stop after {@link #SLOW_STATE_TIMEOUT_MS}, and the last failure is
+     * thrown.
+     */
+    public void retryUntil(Runnable action, Runnable check) {
+        long deadline = System.nanoTime() + (long) (SLOW_STATE_TIMEOUT_MS * 1_000_000);
+        while (true) {
+            action.run();
+            try {
+                check.run();
+                return;
+            } catch (AssertionError | PlaywrightException e) {
+                if (System.nanoTime() > deadline) {
+                    throw e;
+                }
+            }
+        }
     }
 
     private void withTransientRetry(Runnable runnable) {

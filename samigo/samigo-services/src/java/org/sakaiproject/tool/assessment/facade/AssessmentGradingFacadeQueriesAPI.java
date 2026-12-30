@@ -234,7 +234,7 @@ public interface AssessmentGradingFacadeQueriesAPI
   
   public Long getTypeId(Long itemGradingId);
   
-  public List getAllAssessmentGradingByAgentId(Long publishedAssessmentId, String agentIdString);
+  public List<AssessmentGradingData> getAllAssessmentGradingByAgentId(Long publishedAssessmentId, String agentIdString);
   
   public Map<Long, Map<String, Integer>> getSiteSubmissionCountHash(String siteId);
   

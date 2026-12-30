@@ -1,0 +1,11 @@
+/*
+ * Show the instructor background color as a thick frame instead of filling the page,
+ * so proctors still see it from the back of the room while the text stays readable
+ * whatever color is chosen and whatever theme the student uses (accessibility).
+ */
+.samigo-custom-bg {
+	background-color: transparent !important;
+	border: 20px solid var(--samigo-exam-color);
+	border-radius: 4px;
+	padding: 10px;
+}
