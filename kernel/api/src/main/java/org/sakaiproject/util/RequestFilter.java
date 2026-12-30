@@ -188,7 +188,7 @@ public class RequestFilter implements Filter
 	public static final String SAKAI_COOKIE_DOMAIN = "sakai.cookieDomain";
 
 	/** The name of the Sakai property to disable setting the HttpOnly attribute on the cookie (if false). */
-	protected static final String SAKAI_COOKIE_HTTP_ONLY = "sakai.cookieHttpOnly";
+	public static final String SAKAI_COOKIE_HTTP_ONLY = "sakai.cookieHttpOnly";
 
 	/** The name of the Sakai property to set the SameSite attribute on the cookie. "none" is the default. */
 	protected static final String SAKAI_COOKIE_SAME_SITE = "sakai.cookieSameSite";

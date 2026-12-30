@@ -35,8 +35,8 @@ $Id: audioRecordingPopup.jsp 6643 2006-03-13 19:38:07Z hquinn@stanford.edu $
         var questionNumber = <h:outputText value="'#{question.number}'" escape="false"/>;
         var questionTotal = <h:outputText value="'#{part.questions}'" escape="false"/>;
         var assessmentGrading = <h:outputText value="'#{delivery.assessmentGrading.assessmentGradingId}'" escape="false"/>;
-        var postUrl = <h:outputText value="'#{delivery.protocol}/samigo-app/servlet/UploadAudio?media=jsf/upload_tmp/assessment#{delivery.assessmentId}/question#{question.itemData.itemId}/#{person.eid}/audio_#{delivery.assessmentGrading.assessmentGradingId}_#{question.itemData.itemId}'" />;
         var deliveryProtocol = <h:outputText value="'#{delivery.protocol}'"/>;
+        var postUrl = deliveryProtocol + "/samigo-app/servlet/UploadAudio?questionId=" + questionId;
         var messagesSecs = <h:outputText value="'#{deliveryMessages.secs}'"/>;
         var recordedOn = <h:outputText value="'#{deliveryMessages.recorded_on}'"/>;
 
@@ -62,8 +62,5 @@ $Id: audioRecordingPopup.jsp 6643 2006-03-13 19:38:07Z hquinn@stanford.edu $
         });
     });
 </script>
-
-<h:outputText escape="false" value="
-<input type=\"hidden\" name=\"mediaLocation_#{question.itemData.itemId}\" value=\"jsf/upload_tmp/assessment#{delivery.assessmentId}/question#{question.itemData.itemId}/#{person.eid}/audio_#{delivery.assessmentGrading.assessmentGradingId}.au\"/>" />
 
 <%@ include file="/jsf/delivery/item/audioObject.jsp" %>

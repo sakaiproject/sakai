@@ -144,6 +144,8 @@ public class MainController {
 	@PostMapping("/tenant")
 	public String submitForm(@ModelAttribute("tenant") Tenant tenant, RedirectAttributes redirectAttrs) {
 
+		if ( ! isAdmin() ) return "notallow";
+
 		String oldTenantId = tenant.getId();
 		if ( oldTenantId != null ) {
 			Optional<Tenant> optTenant = tenantRepository.findById(oldTenantId);
@@ -377,7 +379,7 @@ public class MainController {
 	private boolean isAdmin() {
 		getSakaiSession();
 		Placement placement = toolManager.getCurrentPlacement();
-		return ltiService.isAdmin(placement.getContext());
+		return placement != null && ltiService.isAdmin(placement.getContext());
 	}
 
 	/**

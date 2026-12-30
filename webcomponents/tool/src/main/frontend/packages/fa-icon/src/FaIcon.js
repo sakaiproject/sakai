@@ -4,11 +4,11 @@ export class FaIcon extends LitElement {
 
   static properties = {
 
-    color: String,
+    color: { type: String },
     iClass: { attribute: "i-class", type: String },
-    src: String,
-    style: String,
-    size: Number,
+    src: { type: String },
+    style: { type: String },
+    size: { type: String },
     pathPrefix: { attribute: "path-prefix", type: String }
   };
 

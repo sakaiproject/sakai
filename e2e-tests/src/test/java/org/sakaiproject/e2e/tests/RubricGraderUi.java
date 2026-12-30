@@ -85,6 +85,7 @@ final class RubricGraderUi {
         page.locator("sakai-grader #grader-rubric-button").click();
         Locator grading = page.locator("sakai-grader #grader-rubric-block sakai-rubric-grading");
         assertThat(grading.locator(".criterion-ratings").first()).isVisible();
+        awaitEvaluation(grading);
         return grading;
     }
 
@@ -137,9 +138,14 @@ final class RubricGraderUi {
         Locator grading = page.locator("sakai-grader #grader-rubric-block sakai-rubric-grading");
         grading.evaluate("el => { el.e2eStarted = {}; el.e2eApplied = {}; }");
         assignments.graderNext();
-        page.waitForCondition(() -> Boolean.TRUE.equals(
-                grading.evaluate("el => el.e2eStarted[el.evaluatedItemId] > 0\n"
-                        + "&& el.e2eApplied[el.evaluatedItemId] >= el.e2eStarted[el.evaluatedItemId]")));
+        awaitEvaluation(grading);
+    }
+
+    /** Waits for the rubric to apply its evaluation before entering or releasing ratings. */
+    static void awaitEvaluation(Locator grading) {
+        grading.page().waitForCondition(() -> Boolean.TRUE.equals(
+                grading.evaluate("el => el.e2eStarted?.[el.evaluatedItemId] > 0\n"
+                        + "&& el.e2eApplied?.[el.evaluatedItemId] >= el.e2eStarted[el.evaluatedItemId]")));
         grading.evaluate("el => el.updateComplete");
     }
 

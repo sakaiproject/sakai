@@ -236,7 +236,6 @@
           class="org.sakaiproject.assignment.impl.reminder.AssignmentDueReminderServiceImpl"
           init-method="init" destroy-method="destroy">
         <property name="assignmentService" ref="org.sakaiproject.assignment.api.AssignmentService"/>
-        <property name="entityManager" ref="org.sakaiproject.entity.api.EntityManager"/>
         <property name="preferencesService" ref="org.sakaiproject.user.api.PreferencesService" />
         <property name="scheduledInvocationManager" ref="org.sakaiproject.api.app.scheduler.ScheduledInvocationManager"/>
         <property name="serverConfigurationService" ref="org.sakaiproject.component.api.ServerConfigurationService" />

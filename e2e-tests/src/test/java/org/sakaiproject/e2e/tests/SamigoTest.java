@@ -223,8 +223,7 @@ class SamigoTest extends SakaiUiTestBase {
         clickSubmit("Save");
         assertThat(page.locator("#assessmentForm\\:parts")).isVisible();
 
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Settings").setExact(true)).click();
-        page.getByText("Layout and Appearance", new Page.GetByTextOptions().setExact(true)).click();
+        new SamigoUi(page, sakai).openSettings();
         page.locator("input[name='assessmentSettingsAction:itemNavigation'][value='1']").check();
         page.locator("input[name='assessmentSettingsAction:assessmentFormat'][value='1']").check();
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save").setExact(true)).click();

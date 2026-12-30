@@ -55,6 +55,8 @@ import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserIdInvalidException;
 import org.sakaiproject.user.api.UserPermissionException;
 import org.sakaiproject.util.Xml;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -117,6 +119,57 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		Session session = sessionManager.getCurrentSession();
 		session.setUserEid(eid);
 		session.setUserId(id);
+	}
+
+	@Test
+	public void testUserSitesByIds() throws Exception {
+		workAsAdmin();
+		SiteService service = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String user = UUID.randomUUID().toString();
+		users.commitEdit(users.addUser(user, user));
+		Site alpha = service.addSite(UUID.randomUUID().toString(), "test");
+		Site beta = service.addSite(UUID.randomUUID().toString(), "test");
+		Site hidden = service.addSite(UUID.randomUUID().toString(), "test");
+		Site omitted = service.addSite(UUID.randomUUID().toString(), "test");
+		Site nonMember = service.addSite(UUID.randomUUID().toString(), "test");
+		nonMember.setPublished(true);
+		service.save(nonMember);
+		alpha.setTitle("Alpha");
+		beta.setTitle("Beta");
+		for (Site site : List.of(alpha, beta, hidden, omitted)) {
+			site.addMember(user, "access", true, false);
+			site.setPublished(site != hidden);
+			service.save(site);
+		}
+
+		workAsUser(user, user);
+		try {
+			Assert.assertTrue(service.getUserSitesByIds(List.of()).isEmpty());
+			List<String> all = service.getUserSites().stream().map(Site::getId).toList();
+			Assert.assertTrue(all.contains(omitted.getId()));
+			CacheManager manager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
+			Cache cache = manager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
+			for (Site site : List.of(alpha, beta, hidden, nonMember)) {
+				cache.evict(site.getReference());
+			}
+			List<String> requested = List.of(beta.getId(), nonMember.getId(), hidden.getId(), alpha.getId(), beta.getId(), "missing");
+			List<Site> sites = service.getUserSitesByIds(requested);
+			assertEquals(List.of(alpha.getId(), beta.getId()), sites.stream().map(Site::getId).toList());
+			assertEquals(alpha.getReference(), sites.get(0).getReference());
+			sites.get(0).setTitle("Unsaved");
+			assertEquals("Alpha", service.getUserSitesByIds(requested).get(0).getTitle());
+
+			assertEquals(all, service.getUserSites().stream().map(Site::getId).toList());
+
+			Set<String> many = new TreeSet<>(requested);
+			for (int i = 0; i < 1001; i++) {
+				many.add("missing-" + i);
+			}
+			assertEquals(List.of(alpha.getId(), beta.getId()), service.getUserSitesByIds(many).stream().map(Site::getId).toList());
+		} finally {
+			workAsAdmin();
+		}
 	}
 
 	@Test
@@ -382,5 +435,40 @@ public class SiteServiceTest extends SakaiKernelTestBase {
 		Site reloadedSite = siteService.getSite("toolConfigSaveSite");
 		ToolConfiguration fromSite = reloadedSite.getTool(toolId);
 		Assert.assertEquals("https://example.com/updated", fromSite.getPlacementConfig().getProperty("source"));
+	}
+
+	@Test
+	public void accessibleIdsMatchOrderedSitesForCurrentAndExplicitUsers() throws Exception {
+		workAsAdmin();
+		SiteService sites = getService(SiteService.class);
+		UserDirectoryService users = getService(UserDirectoryService.class);
+		String member = "site-id-reader";
+		users.commitEdit(users.addUser(member, member));
+		for (String title : List.of("Zulu", "Hidden", "Alpha")) {
+			Site site = sites.addSite("ids-" + (title.equals("Zulu") ? "1" : title), "test");
+			site.setTitle(title);
+			site.setPublished(!"Hidden".equals(title));
+			site.addMember(member, "access", true, false);
+			sites.save(site);
+		}
+
+		List<String> expected = List.of("ids-Alpha", "ids-1");
+		List<String> initial = sites.getAccessibleSiteIds(member);
+		Assert.assertEquals(expected, initial);
+		Assert.assertThrows(UnsupportedOperationException.class, initial::clear);
+		workAsUser(member, member);
+		List<String> cached = sites.getAccessibleSiteIds(null);
+		Assert.assertEquals(expected, cached);
+		Assert.assertThrows(UnsupportedOperationException.class, cached::clear);
+		Assert.assertEquals(expected, sites.getUserSites(false).stream().map(Site::getId).toList());
+
+		workAsAdmin();
+		Site hidden = sites.getSite("ids-Hidden");
+		CacheManager manager = (CacheManager) getService("org.sakaiproject.ignite.SakaiCacheManager");
+		Cache cache = manager.getCache("org.sakaiproject.site.impl.SiteCacheImpl.cache");
+		cache.evict(hidden.getReference());
+		hidden.setPublished(true);
+		sites.save(hidden);
+		Assert.assertEquals(List.of("ids-Alpha", "ids-Hidden", "ids-1"), sites.getAccessibleSiteIds(member));
 	}
 }

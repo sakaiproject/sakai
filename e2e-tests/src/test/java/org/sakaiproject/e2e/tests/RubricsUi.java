@@ -24,6 +24,7 @@ import com.google.gson.JsonParser;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.RequestOptions;
 
 /** Steps with rubrics shared by the Assignments tests: the rubric, its use in an assignment and filling it in. */
@@ -124,7 +125,11 @@ final class RubricsUi {
             String criterionPath = path + "/criteria/" + criterion.get("id").getAsString() + "/ratings";
             int ratings = criterion.getAsJsonArray("ratings").size();
             for (; ratings < points[c].length; ratings++) {
-                api("POST", criterionPath + "/default?position=" + ratings, null, rubric.get("version").getAsString());
+                JsonObject rating = new JsonObject();
+                rating.addProperty("title", "New Rating");
+                rating.addProperty("description", "");
+                rating.addProperty("points", points[c][ratings]);
+                api("POST", criterionPath + "?position=" + ratings, rating.toString(), rubric.get("version").getAsString());
                 rubric = json(api("GET", path, null, null));
             }
             for (; ratings > points[c].length; ratings--) {
@@ -213,13 +218,14 @@ final class RubricsUi {
         return "/api/sites/" + siteUrl.replaceAll(".*/site/([^/?#]+).*", "$1") + "/rubrics";
     }
 
-    private APIResponse api(String method, String path, String jsonPatch, String version) {
+    private APIResponse api(String method, String path, String body, String version) {
         RequestOptions options = RequestOptions.create().setMethod(method);
         if (version != null) {
             options.setHeader("If-Match", "\"" + version + "\"");
         }
-        if (jsonPatch != null) {
-            options.setHeader("Content-Type", "application/json-patch+json").setData(jsonPatch);
+        if (body != null) {
+            options.setHeader("Content-Type", "PATCH".equals(method) ? "application/json-patch+json" : "application/json")
+                .setData(body);
         }
         APIResponse response = page.request().fetch(path, options);
         assertTrue(response.ok(), method + " " + path + " failed: HTTP " + response.status() + " " + response.text());
@@ -308,12 +314,10 @@ final class RubricsUi {
     void comment(Locator rubric, int criterion, String text) {
         Locator comment = rubric.locator("sakai-rubric-grading-comment").nth(criterion);
         comment.locator("button[data-bs-toggle='dropdown']").click();
-        // A visible iframe can still be initializing. Wait for this criterion's editor before entering text.
-        String editorId = comment.locator("textarea").getAttribute("id");
-        page.waitForFunction("id => window.CKEDITOR?.instances[id]?.status === 'ready'", editorId);
+        // The grader can reuse the editor after the criterion textarea's ID changes.
         Locator body = comment.frameLocator("iframe").locator("body[contenteditable=true]");
         body.fill(text);
-        assertThat(body).hasText(text);
+        assertThat(body).hasText(text, new LocatorAssertions.HasTextOptions().setUseInnerText(true));
         comment.locator(".buttons button").click();
         assertThat(comment.locator("i.bi-chat-fill")).isVisible();
     }

@@ -19,6 +19,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.sakaiproject.e2e.tests.RubricsAssignmentsUi.adjust;
 
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import java.util.ArrayList;
 import java.util.List;
@@ -302,10 +303,14 @@ class RubricsAssignmentsSummaryTest extends SakaiUiTestBase {
     }
 
     /** The Criteria Summary, with every criterion unfolded. */
-    private static Locator criteriaSummary(Locator grading) {
+    private Locator criteriaSummary(Locator grading) {
         Locator summary = criteriaSummaryBlock(grading);
-        summary.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Expand All")).click();
-        assertThat(summary.locator(".card-body").first()).isVisible();
+        // The summary is drawn again when the saved evaluations arrive, which folds the criteria back; Expand All only
+        // unfolds the folded ones, so it is repeated until they stay open.
+        sakai.retryUntil(
+            () -> summary.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Expand All")).click(),
+            () -> assertThat(summary.locator(".card-body").first())
+                .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(SakaiHelper.RETRY_CHECK_TIMEOUT_MS)));
         return summary;
     }
 

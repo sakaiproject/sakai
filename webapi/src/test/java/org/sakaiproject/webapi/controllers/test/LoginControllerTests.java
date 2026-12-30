@@ -34,6 +34,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.event.api.UsageSessionService;
 import org.sakaiproject.tool.api.Session;
 import org.sakaiproject.tool.api.SessionManager;
@@ -52,6 +53,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 public class LoginControllerTests extends BaseControllerTests {
 
     private MockMvc mockMvc;
+
+    @Mock
+    private ServerConfigurationService serverConfigurationService;
 
     @Mock
     private AuthenticationManager authenticationManager;
@@ -76,6 +80,8 @@ public class LoginControllerTests extends BaseControllerTests {
 
         LoginController controller = new LoginController();
 
+        controller.setServerConfigurationService(serverConfigurationService);
+
         controller.setUserDirectoryService(userDirectoryService);
 
         controller.setSessionManager(sessionManager);
@@ -96,6 +102,16 @@ public class LoginControllerTests extends BaseControllerTests {
 
     @Test
     public void testSuccessfulLogin() throws Exception {
+        checkSuccessfulLogin(true);
+    }
+
+    @Test
+    public void testLoginWithHttpOnlyDisabled() throws Exception {
+        checkSuccessfulLogin(false);
+    }
+
+    private void checkSuccessfulLogin(boolean httpOnly) throws Exception {
+        when(serverConfigurationService.getBoolean("sakai.cookieHttpOnly", true)).thenReturn(httpOnly);
 
         var auth = mock(Authentication.class);
         when(authenticationManager.authenticate(any())).thenReturn(auth);
@@ -119,6 +135,7 @@ public class LoginControllerTests extends BaseControllerTests {
 
         String sessionId = result.getResponse().getContentAsString();
         assertTrue(result.getResponse().getCookies().length == 1);
+        assertEquals(httpOnly, result.getResponse().getCookies()[0].isHttpOnly());
         assertEquals(sessionId, session.getId());
         verify(sessionManager).setCurrentSession(any());
         verify(usageSessionService).login(any(), any(), any(), any(), any());

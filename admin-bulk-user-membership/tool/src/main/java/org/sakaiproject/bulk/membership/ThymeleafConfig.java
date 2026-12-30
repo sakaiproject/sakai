@@ -16,6 +16,13 @@
 
 package org.sakaiproject.bulk.membership;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.sakaiproject.authz.api.SecurityService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+
 import java.nio.charset.StandardCharsets;
 
 import org.sakaiproject.util.ResourceLoaderMessageSource;
@@ -42,6 +49,23 @@ import org.thymeleaf.templateresolver.ITemplateResolver;
 @EnableWebMvc
 @ComponentScan("org.sakaiproject.bulk.membership")
 public class ThymeleafConfig implements WebMvcConfigurer, ApplicationContextAware {
+    @Autowired
+    private SecurityService securityService;
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+                if (!securityService.isSuperUser()) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return false;
+                }
+                return true;
+            }
+        }).addPathPatterns("/**");
+    }
+
 
     private ApplicationContext applicationContext;
 

@@ -4,6 +4,7 @@ export const i18n = `
 last_modified_by=Last Modified By
 unknown_user=Unknown
 save_conflict=Someone else changed this rubric or evaluation. Your changes have not been saved.
+rating_criterion_removed=This criterion was removed. You can copy your work before closing the editor.
 operation_failed=Unable to save your changes. Try again.
 rating_points_required=Enter a point value for this rating.
 grading_rubric=Grading Rubric
