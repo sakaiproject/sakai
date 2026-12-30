@@ -49,7 +49,9 @@ public class CheckAccountsJob implements Job {
                     if (avService.getValidationAccountByUserId(u.getId()) == null) {
                         log.info("found unvalidated account: {}({})", u.getEid(), u.getId());
                         ValidationAccount va = avService.createValidationAccount(u.getId(), ValidationAccount.ACCOUNT_STATUS_LEGACY);
-                        log.debug("Created validation {} for user {}", va.getId(), u.getId());
+                        if (va != null) {
+                            log.debug("Created validation {} for user {}", va.getId(), u.getId());
+                        }
                     }
                 }
             }

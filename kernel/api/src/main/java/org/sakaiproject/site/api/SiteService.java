@@ -1028,6 +1028,14 @@ public interface SiteService extends EntityProducer
 	List<Site> getUserSites();
 
 	/**
+	 * Return accessible site IDs in title order without loading the sites.
+	 *
+	 * @param userId internal user ID, or null for the current user
+	 * @return an unmodifiable list of IDs selected by {@link SelectionType#ACCESS}
+	 */
+	List<String> getAccessibleSiteIds(String userId);
+
+	/**
 	 * Access a list of sites that the current user can visit, sorted by title, optionally requiring descriptions.
 	 *
 	 * This is a convenience and performance wrapper for getSites, because there are many places that need
@@ -1076,6 +1084,12 @@ public interface SiteService extends EntityProducer
 	 * @return A List<Site> of those sites the current user can access.
 	 */
 	List<Site> getUserSites(boolean requireDescription, boolean includeUnpublishedSites, List excludedSites);
+
+	/**
+	 * Return the requested sites the current user can access, sorted by title.
+	 * Missing and inaccessible IDs are ignored. An empty collection selects no sites.
+	 */
+	List<Site> getUserSitesByIds(Collection<String> siteIds);
 
 	/**
 	 * Access a list of sites that the specified user can visit, sorted by title, optionally requiring descriptions.

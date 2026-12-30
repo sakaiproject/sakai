@@ -391,6 +391,21 @@ public class MembershipEntityProviderTest {
 
 
     @Test
+    public void summaryMembershipsRespectRosterVisibilityWithoutLoadingSites() {
+        Search search = new Search("includeMemberDetails", false);
+        search.addRestriction(new Restriction(CollectionResolvable.SEARCH_USER_REFERENCE, "user-foo"));
+        when(developerHelperService.getCurrentUserId()).thenReturn("currentUserId");
+        when(siteService.getAccessibleSiteIds("user-foo")).thenReturn(List.of("hidden", "visible"));
+        when(siteService.allowViewRoster("visible")).thenReturn(true);
+        when(siteService.siteReference("visible")).thenReturn("/site/visible");
+
+        List<EntityData> entities = provider.getEntities(null, search);
+        assertEquals(1, entities.size());
+        assertEquals("user-foo::site:visible", entities.get(0).getEntityId());
+        verify(siteService, never()).getUserSites(false, "user-foo");
+    }
+
+    @Test
     public void getEntityDifferentUserNoRoster() throws UserNotDefinedException {
         Search search = new Search();
         search.addRestriction(new Restriction(CollectionResolvable.SEARCH_USER_REFERENCE, "otherUserId"));
