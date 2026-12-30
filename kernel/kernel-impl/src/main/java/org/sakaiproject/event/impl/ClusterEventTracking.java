@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -59,6 +60,7 @@ public class ClusterEventTracking extends BaseEventTrackingService implements Ru
     private AtomicLong lastEventSeq = new AtomicLong(0); // Last event code read from the db
 
 	private final BlockingQueue<Event> eventQueue = new LinkedBlockingQueue<>(); // Queue of events to write if we are batching
+	private ScheduledFuture<?> pollTask;
 	private boolean checkDb = true; // Unless false, check the db for events from the other cluster servers
 	private boolean batchWrite = true; // If true, batch events for bulk write
 	private boolean autoDdl = false; // to run the ddl on init or not
@@ -118,7 +120,7 @@ public class ClusterEventTracking extends BaseEventTrackingService implements Ru
 	@Override
 	public void afterSingletonsInstantiated() {
 		// schedule a task for every pollDelaySeconds
-		schedulingService.scheduleWithFixedDelay(
+		pollTask = schedulingService.scheduleWithFixedDelay(
 				this,
 				60, // minimally wait 60 seconds for sakai to start
 				period, // run every
@@ -294,6 +296,21 @@ public class ClusterEventTracking extends BaseEventTrackingService implements Ru
 				event.getContext().substring(0, 255) : event.getContext();
 	}
 
+	public void destroy() {
+		if (pollTask != null) {
+			pollTask.cancel(false);
+		}
+		flushEvents();
+	}
+
+	private void flushEvents() {
+		if (batchWrite) {
+			List<Event> batchEvents = new ArrayList<>();
+			eventQueue.drainTo(batchEvents);
+			writeBatchEvents(batchEvents);
+		}
+	}
+
 	public void run() {
 		try {
 			Thread.currentThread().setName(this.getClass().getName());
@@ -301,12 +318,7 @@ public class ClusterEventTracking extends BaseEventTrackingService implements Ru
 			// wait for sakai's ComponentManager to finish starting before processing events
 			ComponentManager.waitTillConfigured();
 
-			// write any events we have
-			if (batchWrite) {
-				List<Event> batchEvents = new ArrayList<>();
-				eventQueue.drainTo(batchEvents);
-				writeBatchEvents(batchEvents);
-			}
+			flushEvents();
 
 			log.debug("checking for events > {}", lastEventSeq.get());
 			// check the db for new events

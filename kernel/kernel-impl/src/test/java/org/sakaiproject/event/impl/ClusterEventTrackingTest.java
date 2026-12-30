@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
 public class ClusterEventTrackingTest {
 
 	@Test
-	public void eventsPostedDuringBatchWriteAreWrittenInTheNextBatch() throws SQLException {
+	public void pollingAndShutdownFlushPendingEventsOnce() throws SQLException {
 		ClusterEventTracking tracking = new ClusterEventTracking();
 		SqlService sqlService = mock(SqlService.class);
 		Connection connection = mock(Connection.class);
@@ -71,5 +71,10 @@ public class ClusterEventTrackingTest {
 		tracking.run();
 
 		assertEquals(List.of(List.of("first"), List.of("second", "third")), batches);
+
+		tracking.post(tracking.newEvent("last", "/res/4", false), session);
+		tracking.destroy();
+
+		assertEquals(List.of(List.of("first"), List.of("second", "third"), List.of("last")), batches);
 	}
 }
