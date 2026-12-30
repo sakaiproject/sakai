@@ -9,7 +9,6 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
   static properties = {
 
     criteria: { type: Array },
-    totalPoints: { type: Number },
     association: { type: Object },
     outcomes: { type: Array },
     preview: { type: Boolean },
@@ -102,7 +101,7 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
                       <span class="points">
                         ${this.weighted && r.points !== 0 ? html`
                           <b>
-                              (${this.formatWeightedPoints(r.points * (c.weight / divisor))})
+                              (${this.formatWeightedPoints(this.weightedPoints(r.points, c.weight, divisor))})
                           </b>
                         ` : nothing }
                         ${r.points.toLocaleString(this.locale)}
@@ -174,8 +173,6 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
         }
       });
     });
-
-    this.updateTotalPoints();
   }
 
   isOverridden(pointoverride, selected) {
@@ -191,10 +188,8 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
 
   }
 
-  updateTotalPoints() {
-
-    this.totalPoints = this.totalCriterionPoints(this.criteria, this.weighted);
-    this.ready = true;
+  get totalPoints() {
+    return this.totalCriterionPoints(this.criteria, this.weighted);
   }
 
   getOverriddenClass(ovrdvl, selected) {

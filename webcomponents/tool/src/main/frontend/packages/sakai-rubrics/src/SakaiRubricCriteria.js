@@ -285,13 +285,12 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   getCriterionPoints(criterionId, minOrMax) {
 
-    let totalPoints = 0;
     const criterion = this.criteria.find(c => c.id == criterionId);
 
     const divisor = this.weightDivisor(this.criteria);
-    totalPoints += minOrMax(...criterion.ratings.map(rating => rating.points * (criterion.weight / divisor)));
+    const points = criterion.ratings.map(rating => this.weightedPoints(rating.points, criterion.weight, divisor));
 
-    return parseFloat(totalPoints).toLocaleString(this.locale);
+    return minOrMax(...points).toLocaleString(this.locale);
   }
 
   cloneCriterion(e) {
@@ -545,7 +544,7 @@ export class SakaiRubricCriteria extends RubricsElement {
                       <span class="points">
                         ${this.weighted && r.points !== 0 ? html`
                           <b>
-                            (${this.formatWeightedPoints(r.points * (c.weight / divisor))})
+                            (${this.formatWeightedPoints(this.weightedPoints(r.points, c.weight, divisor))})
                           </b>
                         ` : nothing }
                         ${parseFloat(r.points).toLocaleString(this.locale)} <sr-lang key="points">Points</sr-lang>

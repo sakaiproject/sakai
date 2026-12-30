@@ -138,6 +138,8 @@ class GradebookRubricsTest extends SakaiUiTestBase {
             RubricsUi.rate(grading, 0, 1);
             RubricsUi.rate(grading, 1, 2);
             Locator adjusted = grading.locator(".fine-tune-points").nth(1);
+            adjusted.fill("5abc");
+            assertThat(grading.locator("#sakai-rubrics-total-points")).hasText("11");
             adjusted.fill("12");
             assertThat(grading.locator(".points-display").nth(1)).hasClass(Pattern.compile("\\bstrike\\b"));
             assertThat(grading.locator(".points-display").nth(0)).not().hasClass(Pattern.compile("\\bstrike\\b"));

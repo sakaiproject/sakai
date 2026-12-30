@@ -140,14 +140,19 @@ export class RubricsElement extends SakaiElement {
       });
   }
 
+  parseDecimalInput(value) {
+    const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
+    const text = String(value).trim().replace(decimalSeparator, ".").replace(",", ".");
+    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? text : null;
+  }
+
   parseWeightInput(value) {
 
     if (value === "" || value == null) {
       return 0;
     }
-    const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
-    const text = String(value).trim().replace(decimalSeparator, ".").replace(",", ".");
-    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) {
+    const text = this.parseDecimalInput(value);
+    if (text === null) {
       return NaN;
     }
 
@@ -183,6 +188,10 @@ export class RubricsElement extends SakaiElement {
     // Normalize only valid totals. Incomplete rubrics still preview each weight as a percentage.
     const total = this.sumCriterionWeights(criteria);
     return this.areWeightsValid(total) ? total : 100;
+  }
+
+  weightedPoints(points, weight, divisor) {
+    return new Big(points).times(weight ?? 0).div(divisor).toNumber();
   }
 
   formatWeightedPoints(points) {

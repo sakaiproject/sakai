@@ -48,7 +48,7 @@ export class SakaiRubricCriteriaReadonly extends RubricsElement {
                         <span class="points">
                           ${this.weighted && r.points !== 0 ? html`
                               <b>
-                                (${this.formatWeightedPoints(r.points * (c.weight / divisor))})
+                                (${this.formatWeightedPoints(this.weightedPoints(r.points, c.weight, divisor))})
                               </b>`
                             : ""
                           }

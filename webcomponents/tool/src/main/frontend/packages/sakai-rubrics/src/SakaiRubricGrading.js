@@ -396,22 +396,13 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
 
   fineTuneRating(e) {
 
-    const value = e.target.value;
-
-    const parsed = value.replace(/,/g, ".");
-
-    if (isNaN(parseFloat(parsed))) {
+    const parsed = this.parseDecimalInput(e.target.value);
+    if (parsed === null) {
       return;
     }
 
     const criterion = this._criteria.find(c => c.id == e.target.dataset.criterionId);
-
     criterion.pointoverride = parsed;
-    if (criterion.selectedvalue) {
-      this._totalPoints = this._totalPoints - criterion.selectedvalue + criterion.pointoverride;
-    } else {
-      this._totalPoints = this._totalPoints + criterion.pointoverride;
-    }
 
     const detail = {
       evaluatedItemId: this.evaluatedItemId,
@@ -430,7 +421,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
     const crit = criteria.map(c => {
 
       const hasPointOverride = c.pointoverride !== "" && c.pointoverride !== null && c.pointoverride !== undefined;
-      const points = hasPointOverride ? parseFloat(c.pointoverride) : c.selectedvalue;
+      const points = hasPointOverride ? Number(c.pointoverride) : c.selectedvalue;
 
       return {
         criterionId: c.id,
@@ -687,7 +678,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
 
   calculateCriterionScore(criterion, rating) {
     return this._rubric.weighted ?
-      rating.points * (criterion.weight / this._weightDivisor) :
+      this.weightedPoints(rating.points, criterion.weight, this._weightDivisor) :
       rating.points;
   }
 }
