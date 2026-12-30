@@ -216,6 +216,7 @@ export class SakaiRubricCriteria extends RubricsElement {
     });
     if (changed) {
       this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
+      this.requestUpdate();
     }
     return true;
   }
