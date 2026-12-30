@@ -132,6 +132,7 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
   cancelEdit(e) {
 
     e.stopPropagation();
+    this._saveError = null;
     this.resetFields();
   }
 
@@ -157,7 +158,12 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
       return;
     }
 
-    this.rating.title = this.renderRoot.querySelector(`#rating-title-edit-${this._editorId}`).value;
+    const rating = {
+      ...this.rating,
+      title: this.renderRoot.querySelector(`#rating-title-edit-${this._editorId}`).value,
+      description: this.renderRoot.querySelector(`#rating-description-${this._editorId}`).value,
+      criterionId: this.criterionId,
+    };
 
     if (!this.isLocked) {
 
@@ -165,18 +171,13 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
       // Check points value. Blank breaks things.
       if (isFinite(points)) {
         // Round user input to two digits.
-        this.rating.points = Number(points.toFixed(2));
+        rating.points = Number(points.toFixed(2));
       } // Else, previous saved score or default one will be used.
     }
 
-    this.rating.description = this.renderRoot.querySelector(`#rating-description-${this._editorId}`).value;
-    this.rating.criterionId = this.criterionId;
-
-    this.resetFields();
-
     this._creating = this.rating.id == null;
     this.requestUpdate();
-    this.dispatchEvent(new CustomEvent("save-rating", { detail: { rating: this.rating, criterionId: this.criterionId } }));
+    this.dispatchEvent(new CustomEvent("save-rating", { detail: { rating, criterionId: this.criterionId } }));
 
   }
 
@@ -188,6 +189,8 @@ export class SakaiRubricCriterionRatingEdit extends RubricsElement {
   saved() {
     this._creating = false;
     this._saveError = null;
+    this.resetFields();
+    this.requestUpdate();
     bootstrap.Modal.getInstance(this.renderRoot.querySelector(`#edit-criterion-rating-${this._editorId}`))?.hide();
   }
 

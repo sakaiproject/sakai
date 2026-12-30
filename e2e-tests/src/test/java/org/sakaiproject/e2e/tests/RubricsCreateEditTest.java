@@ -213,6 +213,33 @@ class RubricsCreateEditTest extends SakaiUiTestBase {
     }
 
     @Test
+    void cancelAfterRejectedRatingSaveRestoresSavedValues() {
+        Locator rubric = newRubric("Rating validation");
+        Locator criterion = rubrics.criterion(rubric, "Criterion 1");
+        Locator rating = RubricsToolUi.rating(criterion, "Meets expectations");
+        Locator editor = RubricsToolUi.openRatingEditor(rating);
+        Locator points = editor.locator("input[id^='rating-points-']");
+        Locator description = editor.locator("textarea");
+        String savedPoints = points.inputValue();
+        String savedDescription = description.inputValue();
+
+        RubricsToolUi.fillRating(editor, "", "7", "Unsaved description");
+        editor.locator("button.btn-primary").click();
+        assertThat(editor.getByRole(AriaRole.ALERT)).isVisible();
+        RubricsToolUi.cancel(editor);
+
+        RubricsToolUi.openRatingEditor(rating);
+        assertThat(editor.locator("input[id^='rating-title-edit-']")).hasValue("Meets expectations");
+        assertThat(points).hasValue(savedPoints);
+        assertThat(description).hasValue(savedDescription);
+        assertThat(editor.getByRole(AriaRole.ALERT)).hasCount(0);
+
+        RubricsToolUi.fillRating(editor, "Satisfactory", null, null);
+        rubrics.saveRating(editor);
+        assertThat(RubricsToolUi.rating(criterion, "Satisfactory")).hasCount(1);
+    }
+
+    @Test
     void criteriaAndRatingsAreReordered() throws IOException {
         // 3.01 - 3.04
         Locator rubric = newRubric("Rubric 3");
