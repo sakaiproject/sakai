@@ -301,7 +301,6 @@ export class SakaiRubric extends RubricsElement {
   saveCriterionWeights() {
 
     if (!this._prepareWeightedCriteriaForSave({ requireValid: !this.rubric.draft })) {
-      this._revealBanner(".invalid-weight-banner");
       return Promise.resolve();
     }
 
@@ -321,12 +320,18 @@ export class SakaiRubric extends RubricsElement {
     }
 
     const criteriaEl = this.renderRoot.querySelector("sakai-rubric-criteria");
-    criteriaEl?.flushWeightInputsToModel();
+    if (criteriaEl && !criteriaEl.flushWeightInputsToModel()) {
+      return false;
+    }
     this.handleRefreshTotalWeight();
     this.handleDraftBtn();
 
     // Only the total is rounded. Save each criterion at its entered precision.
-    return !requireValid || this._validWeight;
+    if (requireValid && !this._validWeight) {
+      this._revealBanner(".invalid-weight-banner");
+      return false;
+    }
+    return true;
   }
 
   async _revealBanner(selector) {
@@ -364,7 +369,7 @@ export class SakaiRubric extends RubricsElement {
     const total = this.sumCriterionWeights(this.rubric.criteria);
 
     this._validWeight = this.areWeightsValid(total);
-    this._totalWeight = this.roundWeight(total).toLocaleString(this.locale);
+    this._totalWeight = this.roundToHundredths(total).toLocaleString(this.locale);
     this._maxPoints = this.getMaxPoints(this.rubric.criteria);
     this._minPoints = this.getMinPoints(this.rubric.criteria);
     this.requestUpdate();
@@ -381,7 +386,7 @@ export class SakaiRubric extends RubricsElement {
     });
     const total = this.sumCriterionWeights(this.rubric.criteria);
     this._validWeight = this.areWeightsValid(total);
-    this._totalWeight = this.roundWeight(total).toLocaleString(this.locale);
+    this._totalWeight = this.roundToHundredths(total).toLocaleString(this.locale);
     this._maxPoints = this.getMaxPoints(this.rubric.criteria);
     this._minPoints = this.getMinPoints(this.rubric.criteria);
   }
@@ -399,7 +404,6 @@ export class SakaiRubric extends RubricsElement {
     }
 
     if (!this._prepareWeightedCriteriaForSave({ requireValid: this.rubric.draft })) {
-      this._revealBanner(".invalid-weight-banner");
       return;
     }
 

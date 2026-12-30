@@ -1,3 +1,4 @@
+import Big from "big.js";
 import { html, nothing } from "lit";
 import { SakaiElement } from "@sakai-ui/sakai-element";
 import { getUserLocale } from "@sakai-ui/sakai-portal-utils";
@@ -114,8 +115,8 @@ export class RubricsElement extends SakaiElement {
     return criterion.ratings.length === 0;
   }
 
-  roundWeight(total) {
-    return Math.round(total * 100) / 100;
+  roundToHundredths(total) {
+    return new Big(total).round(2, Big.roundHalfUp).toNumber();
   }
 
   toNumericWeight(weight) {
@@ -145,12 +146,12 @@ export class RubricsElement extends SakaiElement {
       return 0;
     }
     const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
-    const numeric = parseFloat(String(value).trim().replace(decimalSeparator, ".").replace(",", "."));
-    return Number.isNaN(numeric) ? 0 : numeric;
+    const text = String(value).trim().replace(decimalSeparator, ".").replace(",", ".");
+    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
   }
 
   sumCriterionWeights(criteria) {
-    return criteria.reduce((acc, cr) => acc + this.toNumericWeight(cr.weight), 0);
+    return criteria.reduce((sum, cr) => sum.plus(this.toNumericWeight(cr.weight)), new Big(0)).toNumber();
   }
 
   weightDivisor(criteria) {
@@ -164,7 +165,7 @@ export class RubricsElement extends SakaiElement {
   }
 
   areWeightsValid(total) {
-    return this.roundWeight(total) === 100;
+    return this.roundToHundredths(total) === 100;
   }
 
   openRubricsTab(tabId) {

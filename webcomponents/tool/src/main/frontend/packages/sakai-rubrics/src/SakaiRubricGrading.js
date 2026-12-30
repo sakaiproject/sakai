@@ -569,7 +569,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
     this._totalPoints = this.totalAsPercentage ? (points / this._maxPoints) * 100 : points;
 
     if (this._rubric.weighted) {
-      this._totalPoints = Math.round(this._totalPoints * 100) / 100;
+      this._totalPoints = this.roundToHundredths(this._totalPoints);
     }
 
     // Make sure total points is not negative

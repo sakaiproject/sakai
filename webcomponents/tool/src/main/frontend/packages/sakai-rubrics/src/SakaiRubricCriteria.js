@@ -149,6 +149,7 @@ export class SakaiRubricCriteria extends RubricsElement {
   _queueWeightChange(e) {
 
     const input = e.target;
+    input.setCustomValidity(Number.isFinite(this.parseWeightInput(input.value)) ? "" : this.tr("invalid_weight_number"));
     clearTimeout(this._weightTimers.get(input));
     this._weightTimers.set(input, setTimeout(() => {
       this._weightTimers.delete(input);
@@ -158,6 +159,9 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   emitWeightChanged(e) {
 
+    if (!e.target.validity.valid) {
+      return;
+    }
     const value = this.parseWeightInput(e.target.value);
     const id = parseInt(e.target.getAttribute("data-criterion-id"));
     if (isNaN(id)) {
@@ -170,12 +174,19 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   flushWeightInputsToModel() {
 
+    const inputs = this.renderRoot.querySelectorAll("input[data-criterion-id]");
+    for (const input of inputs) {
+      if (!input.reportValidity()) {
+        return false;
+      }
+    }
+
     // Include pending edits in the save without firing the same change again later.
     this._weightTimers.forEach(timer => clearTimeout(timer));
     this._weightTimers.clear();
 
     let changed = false;
-    this.renderRoot.querySelectorAll("input[data-criterion-id]").forEach(input => {
+    inputs.forEach(input => {
       const id = parseInt(input.getAttribute("data-criterion-id"));
       if (Number.isNaN(id)) {
         return;
@@ -193,13 +204,14 @@ export class SakaiRubricCriteria extends RubricsElement {
     if (changed) {
       this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
     }
+    return true;
   }
 
   syncWeightInputsFromModel() {
 
     this.criteria.forEach(criterion => {
       const input = this.renderRoot.querySelector(`#weight_input_${criterion.id}`);
-      if (!input) {
+      if (!input || this._weightTimers.has(input) || !input.validity.valid) {
         return;
       }
       input.value = this.formatWeightForInput(criterion.weight);

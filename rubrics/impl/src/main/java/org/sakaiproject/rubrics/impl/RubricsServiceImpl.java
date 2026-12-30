@@ -1701,7 +1701,8 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         header.setBackgroundColor(Color.LIGHT_GRAY);
 
         if (optEvaluation.isPresent()) {
-            paragraph.add(resourceLoader.getFormattedMessage("export_total_points", numberFormat.format(points)));
+            double displayedPoints = rubric.getWeighted() ? roundPoints(points) : points;
+            paragraph.add(resourceLoader.getFormattedMessage("export_total_points", numberFormat.format(displayedPoints)));
             paragraph.add(Chunk.NEWLINE);
         }
         paragraph.add(Chunk.NEWLINE);
@@ -2424,8 +2425,9 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
 
     private static double weightDivisor(Stream<Float> weights) {
         // Match the editor's two-decimal validation without changing the entered weights.
-        double total = weights.mapToDouble(RubricsServiceImpl::decimalWeight).sum();
-        return Math.round(total * 100) == 10000 ? total : 100D;
+        BigDecimal total = weights.map(weight -> weight == null ? BigDecimal.ZERO : new BigDecimal(weight.toString()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.setScale(2, RoundingMode.HALF_UP).compareTo(BigDecimal.valueOf(100)) == 0 ? total.doubleValue() : 100D;
     }
 
     private static double weightDivisor(Rubric rubric) {

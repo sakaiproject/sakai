@@ -103,6 +103,12 @@ class RubricsWeightedGradingTest extends SakaiUiTestBase {
             assertThat(RubricsToolUi.weight(criterion)).hasValue("33.3333");
         }
 
+        Locator weight = RubricsToolUi.weight(copy);
+        weight.fill("33,3333xyz");
+        reloaded.locator("button.save-weights").click();
+        assertThat(copy.locator("input[data-criterion-id]:invalid")).isVisible();
+        weight.fill("33.3333");
+
         // 1.16 - 1.17: removing the copy leaves two thirds; the weights go back to 60% and 40%.
         Locator remove = copy.locator(".criterion-actions sakai-item-delete");
         remove.locator("button").first().click();

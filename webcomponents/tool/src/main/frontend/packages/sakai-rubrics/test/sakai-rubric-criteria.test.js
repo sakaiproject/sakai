@@ -184,6 +184,30 @@ describe("sakai-rubric-criteria tests", () => {
     });
   }
 
+  it ("rejects malformed weights even when the previous weights can be saved", async () => {
+    const rubric = structuredClone(data.rubric4);
+    rubric.weighted = true;
+    rubric.draft = true;
+    rubric.criteria.forEach(criterion => criterion.weight = 50);
+    const el = await fixture(html`<sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>`);
+    await waitUntil(() => el.querySelector(".rubric-toggle"));
+    el.querySelector(".rubric-toggle").click();
+    await waitUntil(() => el.querySelector(".save-weights"));
+
+    const input = el.querySelector("input[data-criterion-id]");
+    for (const value of [ "1.000,5", "33,33xyz" ]) {
+      input.value = value;
+      input.dispatchEvent(new Event("input"));
+      await el.saveCriterionWeights();
+      expect(input.validity.valid).to.be.false;
+      expect(rubric.criteria[0].weight).to.equal(50);
+      expect(fetchMock.callHistory.calls("saveRubric")).to.have.length(0);
+    }
+    input.value = "50,0";
+    input.dispatchEvent(new Event("input"));
+    expect(input.validity.valid).to.be.true;
+  });
+
   it ("preserves decimal weights when saving before the input debounce fires", async () => {
 
     // Keep the response pending past the 500 ms input debounce.
@@ -211,6 +235,12 @@ describe("sakai-rubric-criteria tests", () => {
     expect(patch.find(op => op.path === "/criteria/1/weight").value).to.equal(59.999);
     expect(rubric.criteria[1].weight).to.equal(59.999);
     expect(input.value).to.equal("59.999");
+
+    input.value = "59.5";
+    input.dispatchEvent(new Event("input"));
+    el.querySelector("sakai-rubric-criteria").syncWeightInputsFromModel();
+    expect(input.value).to.equal("59.5");
+    await waitUntil(() => rubric.criteria[1].weight === 59.5);
   });
 
   it ("explains incomplete weights after changing a new published rubric to weighted", async () => {
@@ -343,6 +373,10 @@ describe("sakai-rubric-criteria tests", () => {
     expect(el._validWeight).to.be.true;
     expect(el._totalWeight).to.equal((100).toLocaleString(el.locale));
     expect(el.rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 33.3333, 33.3333, 33.3333, 0 ]);
+
+    for (const weights of [ [ 33.33, 33.33, 33.335 ], [ 33.335, 33.33, 33.33 ] ]) {
+      expect(el.weightDivisor(weights.map(weight => ({ weight })))).to.equal(99.995);
+    }
 
     el.handleRefreshTotalWeight({
       detail: {
