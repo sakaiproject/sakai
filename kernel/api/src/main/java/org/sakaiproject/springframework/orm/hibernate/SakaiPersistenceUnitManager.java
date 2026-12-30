@@ -22,8 +22,10 @@ import lombok.Setter;
 
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.OracleDialect;
 import org.sakaiproject.component.api.ServerConfigurationService;
 import org.sakaiproject.hibernate.AssignableUUIDGenerator;
+import org.sakaiproject.hibernate.SakaiOracleDialect;
 import org.springframework.orm.jpa.persistenceunit.DefaultPersistenceUnitManager;
 import org.springframework.orm.jpa.persistenceunit.MutablePersistenceUnitInfo;
 
@@ -55,10 +57,14 @@ public class SakaiPersistenceUnitManager extends DefaultPersistenceUnitManager {
         pui.addProperty("hibernate.identifier_generator_strategy_provider", SakaiIdentifierGeneratorProvider.class.getName());
         AssignableUUIDGenerator.setServerConfigurationService(serverConfigurationService);
 
-        // Hibernate 6 detects the dialect from the JDBC metadata; only override it when explicitly configured
         String dialect = serverConfigurationService.getString(AvailableSettings.DIALECT);
+        if (OracleDialect.class.getName().equals(dialect) || "OracleDialect".equals(dialect)) {
+            dialect = SakaiOracleDialect.class.getName();
+        }
         if (StringUtils.isNotBlank(dialect)) {
-            pui.getProperties().setProperty(AvailableSettings.DIALECT, dialect);
+            pui.addProperty(AvailableSettings.DIALECT, dialect);
+        } else {
+            pui.addProperty(AvailableSettings.DIALECT_RESOLVERS, SakaiOracleDialect.Resolver.class.getName());
         }
 
         postProcessPersistenceUnitInfo(pui);
