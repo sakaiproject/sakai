@@ -80,7 +80,7 @@ public interface RubricsService extends EntityProducer {
 
     CriterionTransferBean copyCriterion(Long rubricId, Long sourceId, Long version);
 
-    Optional<RatingTransferBean> createDefaultRating(String siteId, Long rubricId, Long criterionId, int position, Long version);
+    Optional<RatingTransferBean> createRating(String siteId, Long rubricId, Long criterionId, int position, Long version, RatingTransferBean bean);
 
     /**
      * This method is used for updating a Criterion's values it should not be used to create a new Criterion
