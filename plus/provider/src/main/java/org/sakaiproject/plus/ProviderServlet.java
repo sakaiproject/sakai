@@ -181,12 +181,14 @@ public class ProviderServlet extends HttpServlet {
 			log.error(e.getLocalizedMessage(), e);
 		}
 		log.info("{}: {}", rb.getString(s), message);
+		response.setContentType("text/html");
+		response.setCharacterEncoding("UTF-8");
 		PrintWriter out = response.getWriter();
 		out.println("<html>");
 		out.println("<body style=\"color: black; background-color: Pink;\">");
 		out.println(rb.getString(s));
 		out.println(htmlEscape(message));
-		if ( e != null ) out.println(e.getMessage());
+		if ( e != null ) out.println(htmlEscape(e.getMessage()));
 		out.println("</body></html>");
 	}
 
@@ -198,7 +200,7 @@ public class ProviderServlet extends HttpServlet {
 		log.info("{}: {}", rb.getString(s), message);
 		out.println(rb.getString(s));
 		out.println(htmlEscape(message));
-		if ( e != null ) out.println(e.getMessage());
+		if ( e != null ) out.println(htmlEscape(e.getMessage()));
 	}
 
 	@Override
@@ -574,6 +576,8 @@ public class ProviderServlet extends HttpServlet {
 			return;
 		}
 
+		response.setContentType("text/html");
+		response.setCharacterEncoding("UTF-8");
 		PrintWriter out = response.getWriter();
 		out.println("<html>");
 		out.println("<body style=\"color: black; background-color: Azure;\">");
@@ -817,7 +821,7 @@ public class ProviderServlet extends HttpServlet {
 		out.println("</p>");
 
 		out.println("<p><strong>");
-		out.println(tenant.getStatus());
+		out.println(htmlEscape(tenant.getStatus()));
 		out.println("</strong></p>");
 		out.println("<p><button onclick=\"(window.opener || window.parent).postMessage({subject:'org.imsglobal.lti.close'}, '*')\">");
 		out.print(rb.getString("plus.dynamic.continue"));
@@ -1275,9 +1279,9 @@ public class ProviderServlet extends HttpServlet {
 			placement.put("target_link_uri", plusService.getPlusServletPath() );
 		}
 
-		PrintWriter out = response.getWriter();
 		response.setContentType("application/json");
 		response.setCharacterEncoding("UTF-8");
+		PrintWriter out = response.getWriter();
 		out.print(canvas.toString());
 		out.flush();
 	}
@@ -1299,6 +1303,7 @@ public class ProviderServlet extends HttpServlet {
 	// See also tsugi/lib/src/UI/Output.php
 	private String togglePre(String title, String text)
 	{
+		text = StringUtils.defaultString(text);
 		String divId = (title+text).hashCode()+"";
 		StringBuffer r = new StringBuffer();
 		r.append("<p><strong>");
