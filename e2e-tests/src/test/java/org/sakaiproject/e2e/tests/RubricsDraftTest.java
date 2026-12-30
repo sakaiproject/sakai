@@ -139,7 +139,7 @@ class RubricsDraftTest extends SakaiUiTestBase {
         rubrics.open(siteUrl);
         Locator again = rubrics.rubric("Hidden 2");
         RubricsToolUi.expand(again);
-        RubricsToolUi.setWeight(again, RubricsToolUi.criteria(again).nth(1), "30");
+        RubricsToolUi.weight(RubricsToolUi.criteria(again).nth(1)).fill("30");
         toggleDraft(again);
         assertDraft(again, true);
         assertDraftLocked(again);

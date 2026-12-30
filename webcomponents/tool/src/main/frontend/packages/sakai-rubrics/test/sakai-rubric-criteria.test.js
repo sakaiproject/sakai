@@ -7,7 +7,7 @@ import fetchMock from "fetch-mock";
 
 window.sakai = window.sakai || {
   editor: {
-    launch: () => ({ focus: () => "", on: () => "", setData: (data, callback) => "" })
+    launch: () => ({ focus: () => "", on: () => "", setData: () => "" })
   },
 };
 
@@ -18,7 +18,7 @@ describe("sakai-rubric-criteria tests", () => {
     fetchMock
       .get(data.i18nUrl, data.i18n)
       .put(data.rubric4CriteriaSortUrl, () => ({ ...data.rubric4, version: (data.rubric4.version ?? 0) + 1 }))
-      .patch(data.rubric4OwnerUrl, () => ({ ...data.rubric4, version: (data.rubric4.version ?? 0) + 1 }))
+      .patch(data.rubric4OwnerUrl, () => ({ ...data.rubric4, version: (data.rubric4.version ?? 0) + 1 }), { name: "saveRubric" })
       .patch(data.rubric4Criteria5Url, 200)
       .patch(data.rubric4Criteria6Url, 200)
       .get("*", 500);
@@ -98,53 +98,85 @@ describe("sakai-rubric-criteria tests", () => {
     });
   }
 
-  for (const { draft, weights, canSave } of [
-    { draft: true, weights: [20, 30], canSave: true },
-    { draft: false, weights: [20, 30], canSave: false },
-    { draft: true, weights: [40, 60], canSave: true },
-    { draft: false, weights: [40, 60], canSave: true },
-  ]) {
-    it (`${draft ? "draft" : "published"} weights ${weights.join(" + ")} ${canSave ? "can" : "cannot"} be saved`, async () => {
-      const rubric = structuredClone(data.rubric4);
-      rubric.version = 0;
-      rubric.draft = draft;
-      rubric.weighted = true;
-      rubric.criteria.forEach((criterion, index) => criterion.weight = weights[index]);
-      const el = await fixture(html`
-        <sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>
-      `);
-      await waitUntil(() => el.renderRoot.querySelector(".rubric-toggle"));
-      el.renderRoot.querySelector(".rubric-toggle").click();
-      await waitUntil(() => el.renderRoot.querySelector(".save-weights"));
-
-      const criteria = el.renderRoot.querySelector("sakai-rubric-criteria");
-      const save = criteria.renderRoot.querySelector(".save-weights");
-      expect(save.disabled).to.equal(!canSave);
-      if (draft && weights.reduce((total, weight) => total + weight, 0) !== 100) {
-        const publish = el.renderRoot.querySelector("button.draft");
-        expect(publish.getAttribute("aria-disabled")).to.equal("true");
-        publish.click();
-        expect(rubric.draft).to.be.true;
-        expect(fetchMock.callHistory.calls(data.rubric4OwnerUrl)).to.have.length(0);
-      }
-
-      save.click();
-      // Also exercise the handler guard before the pending save completes.
-      criteria.saveWeights();
-      if (canSave) {
-        await waitUntil(() => !el.renderRoot.querySelector(".sak-banner-success").classList.contains("d-none"));
-      }
-      const calls = fetchMock.callHistory.calls(data.rubric4OwnerUrl);
-      expect(calls).to.have.length(canSave ? 1 : 0);
-      if (canSave) {
-        expect(new Headers(calls[0].options.headers).get("If-Match")).to.equal('"0"');
-        expect(JSON.parse(calls[0].options.body)).to.deep.equal(rubric.criteria.flatMap((criterion, index) => [
-          { op: "test", path: `/criteria/${index}/id`, value: criterion.id },
-          { op: "replace", path: `/criteria/${index}/weight`, value: criterion.weight },
-        ]));
-      }
-    });
+  async function openWeightedRubric(weights, draft = false) {
+    const rubric = structuredClone(data.rubric4);
+    rubric.version = 0;
+    rubric.draft = draft;
+    rubric.weighted = true;
+    rubric.criteria = weights.map((weight, i) => ({
+      id: i + 5, title: `Criterion ${i + 1}`,
+      ratings: [ { id: i * 2 + 1, points: 1 }, { id: i * 2 + 2, points: 2 } ],
+      weight,
+    }));
+    const el = await fixture(html`<sakai-rubric site-id="${data.siteId}" .rubric=${rubric}></sakai-rubric>`);
+    await waitUntil(() => el.querySelector(".rubric-toggle"));
+    el.querySelector(".rubric-toggle").click();
+    await waitUntil(() => el.querySelector(".save-weights"));
+    return el;
   }
+
+  function enterWeight(input, value) {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  it ("updates previews even when the total stays invalid and allows saving only as a draft", async () => {
+    const el = await openWeightedRubric([ 40, 50 ], true);
+    const [ first, second ] = el.querySelectorAll("input[data-criterion-id]");
+    enterWeight(first, "30");
+    enterWeight(second, "60");
+    el.querySelector("button.draft").click();
+    await elementUpdated(el);
+    expect(Array.from(el.querySelectorAll(".points b"), b => b.textContent.trim()))
+      .to.deep.equal([ "(0.3)", "(0.6)", "(0.6)", "(1.2)" ]);
+    expect(el.querySelector(".invalid-weight-banner").classList.contains("d-none")).to.be.false;
+    expect(fetchMock.callHistory.calls("saveRubric")).to.have.length(0);
+
+    const save = el.querySelector(".save-weights");
+    save.click();
+    save.click();
+    await waitUntil(() => !el.querySelector(".sak-banner-success").classList.contains("d-none"));
+    const calls = fetchMock.callHistory.calls("saveRubric");
+    expect(calls).to.have.length(1);
+    expect(new Headers(calls[0].options.headers).get("If-Match")).to.equal("\"0\"");
+    expect(JSON.parse(calls[0].options.body)).to.deep.equal([
+      { op: "test", path: "/criteria/0/id", value: 5 },
+      { op: "replace", path: "/criteria/0/weight", value: 30 },
+      { op: "test", path: "/criteria/1/id", value: 6 },
+      { op: "replace", path: "/criteria/1/weight", value: 60 },
+    ]);
+  });
+
+  it ("keeps a trailing decimal comma while typing and publishes the latest weights", async () => {
+    const el = await openWeightedRubric([ 50, 50 ], true);
+    const [ first, second ] = el.querySelectorAll("input[data-criterion-id]");
+    enterWeight(first, "60,");
+    await elementUpdated(el);
+    expect(first.value).to.equal("60,");
+    expect(el.querySelector("button.draft").getAttribute("aria-disabled")).to.equal("true");
+
+    enterWeight(first, "60,125");
+    enterWeight(second, "39,874");
+    el.querySelector("button.draft").click();
+    await waitUntil(() => fetchMock.callHistory.called("saveRubric"));
+    const patch = JSON.parse(fetchMock.callHistory.lastCall("saveRubric").options.body);
+    expect(patch).to.deep.include({ op: "replace", path: "/draft", value: false });
+    expect(patch.filter(op => op.path.endsWith("/weight")).map(op => op.value)).to.deep.equal([ 60.125, 39.874 ]);
+  });
+
+  it ("blocks malformed weights even when the previous weights were valid", async () => {
+    const el = await openWeightedRubric([ 50, 50 ], true);
+    const input = el.querySelector("input[data-criterion-id]");
+    for (const value of [ "1.000,5", "33,33xyz" ]) {
+      enterWeight(input, value);
+      el.querySelector("button.draft").click();
+      await el.saveCriterionWeights();
+      expect(input.validity.valid).to.be.false;
+      expect(fetchMock.callHistory.calls("saveRubric")).to.have.length(0);
+    }
+    enterWeight(input, "50,0");
+    expect(input.validity.valid).to.be.true;
+  });
 
   it ("explains incomplete weights after changing a new published rubric to weighted", async () => {
     const rubric = structuredClone(data.rubric4);
@@ -190,49 +222,36 @@ describe("sakai-rubric-criteria tests", () => {
       .to.deep.include({ op: "replace", path: "/criteria/0/weight", value: 50 });
   });
 
-  it ("Criterion reorder, then mark as draft", async () => {
+  it ("keeps the criterion order when switching to draft", async () => {
 
-    const el = await fixture(html`
-      <sakai-rubric site-id="${data.siteId}"
-                    .rubric=${data.rubric4}
-                    enable-pdf-export>
-      </sakai-rubric>
-    `);
+    const el = await openWeightedRubric([ 60, 40 ]);
+    const order = () => Array.from(el.querySelectorAll("div.criterion-row"), row => row.dataset.criterionId);
+    expect(order()).to.deep.equal([ "5", "6" ]);
 
-    await waitUntil(() => el._i18n);
-    await el.updateComplete;
+    const reorderer = el.querySelector("sakai-reorderer[drop-class='criterion-row']");
+    reorderer.dispatchEvent(new CustomEvent("reordered", {
+      detail: { reorderedIds: [ 6, 5 ], data: { criterionId: 6, reorderableId: 6 } },
+    }));
+    await elementUpdated(el);
+    expect(order()).to.deep.equal([ "6", "5" ]);
 
-    el.querySelector(".rubric-toggle").click();
+    el.querySelector("button.draft").click();
+    await waitUntil(() => fetchMock.callHistory.called("saveRubric"));
+    expect(order()).to.deep.equal([ "6", "5" ]);
+  });
 
-    await el.updateComplete;
-
-    // Check initial ordering (should be id 5 then 6)
-    let reorderableRows = el.querySelectorAll("div.criterion-row");
-    expect(reorderableRows[0].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[0].id));
-    expect(reorderableRows[1].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[1].id));
-
-    // Reorder criteria
-    let eventData = { detail: { reorderedIds: [ data.criteria3[1].id, data.criteria3[0].id],
-                                        data: {'criterionId': data.criteria3[1].id, 'reorderableId': data.criteria3[1].id} }
-    };
-
-    let reorderer = el.querySelector("sakai-reorderer[drop-class='criterion-row']");
-    reorderer.dispatchEvent(new CustomEvent("reordered", eventData));
-
-    await reorderer.updateComplete;
-
-    // Check new ordering (should be 6 then 5)
-    reorderableRows = el.querySelectorAll("div.criterion-row");
-    expect(reorderableRows[0].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[1].id));
-    expect(reorderableRows[1].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[0].id));
-
-    // Mark rubric as draft
-    el.querySelectorAll("button.draft")[0].click();
-    await reorderer.updateComplete;
-
-    // Verify criteria are still in correct (new) order
-    reorderableRows = el.querySelectorAll("div.criterion-row");
-    expect(reorderableRows[0].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[1].id));
-    expect(reorderableRows[1].getAttribute('data-criterion-id')).to.equal(String(data.criteria3[0].id));
+  it ("validates the total at the precision stored by the service", async () => {
+    const el = await openWeightedRubric([ 33.335, 33.33, 33.33 ]);
+    const save = el.querySelector(".save-weights");
+    expect(save.disabled).to.be.false;
+    expect(el.querySelector(".action-buttons .card").textContent).to.contain("100%");
+    const [ , second, third ] = el.querySelectorAll("input[data-criterion-id]");
+    enterWeight(second, "33.335");
+    enterWeight(third, "33.3349999");
+    await elementUpdated(el);
+    expect(save.disabled).to.be.true;
+    enterWeight(third, "33.3349");
+    await elementUpdated(el);
+    expect(save.disabled).to.be.false;
   });
 });

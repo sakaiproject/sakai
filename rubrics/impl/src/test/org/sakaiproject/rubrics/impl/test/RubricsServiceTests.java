@@ -874,6 +874,20 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
     }
 
     @Test
+    public void saveRubricTreatsNullWeightAsZero() {
+        switchToInstructor();
+        RubricTransferBean rubric = rubricsService.createDefaultRubric(siteId);
+        rubric.setWeighted(true);
+        rubric.getCriteria().get(0).setWeight(100F);
+        rubric.getCriteria().get(1).setWeight(null);
+
+        RubricTransferBean saved = rubricsService.saveRubric(rubric);
+        assertEquals(Float.valueOf(0F), saved.getCriteria().get(1).getWeight());
+        RubricTransferBean reloaded = rubricsService.getRubric(saved.getId()).orElseThrow();
+        assertEquals(Float.valueOf(0F), reloaded.getCriteria().get(1).getWeight());
+    }
+
+    @Test
     public void maxPoints() {
 
         switchToInstructor();
@@ -914,14 +928,31 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
 
         RubricTransferBean weighted = rubricsService.createDefaultRubric(siteId);
         weighted.setWeighted(true);
-        weighted.getCriteria().get(0).setWeight(100F);
+        weighted.getCriteria().get(0).setWeight(99.996F);
         weighted = rubricsService.saveRubric(weighted);
+        assertEquals(2D, weighted.getMaxPoints(), 0);
+        assertEquals(2D, weighted.getCriteria().get(0).getRatings().stream()
+                .mapToDouble(RatingTransferBean::getWeightedPoints).max().orElseThrow(), 0);
         for (CriterionTransferBean criterion : weighted.getCriteria()) {
             criterion.setWeight(50F);
             criterion.setRubricVersion(weighted.getVersion());
             weighted.setVersion(rubricsService.updateCriterion(criterion, siteId).getRubricVersion());
         }
         assertEquals(11D, rubricsService.getRubric(weighted.getId()).orElseThrow().getMaxPoints(), 0);
+
+        weighted = rubricsService.getRubric(weighted.getId()).orElseThrow();
+        weighted.getCriteria().get(0).getRatings().forEach(rating -> rating.setPoints(0.01D));
+        weighted.getCriteria().get(1).getRatings().forEach(rating -> rating.setPoints(2.92D));
+        weighted = rubricsService.saveRubric(weighted);
+        assertEquals(1.47D, weighted.getMaxPoints(), 0);
+
+        weighted.getCriteria().get(0).setWeight(15F);
+        weighted.getCriteria().get(0).getRatings().forEach(rating -> rating.setPoints(1.5D));
+        weighted.getCriteria().get(1).setWeight(85F);
+        weighted.getCriteria().get(1).getRatings().forEach(rating -> rating.setPoints(1D));
+        weighted = rubricsService.saveRubric(weighted);
+        assertEquals(0.225D, weighted.getCriteria().get(0).getRatings().get(0).getWeightedPoints(), 0);
+        assertEquals(1.08D, weighted.getMaxPoints(), 0);
     }
 
     @Test
@@ -1416,6 +1447,21 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
         assertNotNull(weightedCriterionText);
         assertTrue(weightedCriterionText.contains("0.67 0.68"));
         assertTrue(weightedCriterionText.contains("export_adjusted: 0.68"));
+
+        evaluation.getCriterionOutcomes().get(0).setPoints(0.005D);
+        evaluation.getCriterionOutcomes().get(1).setPoints(1.46D);
+        evaluation = rubricsService.saveEvaluation(evaluation, siteId);
+        pdfText = extractPdfText(rubricsService.createPdf(siteId, rubric.getId(), AssignmentConstants.TOOL_ID,
+                toolItemId, evaluation.getEvaluatedItemId()));
+        assertTrue(pdfText.contains("export_total_points: 1.47"));
+
+        // Older evaluations stored 1.5 at 15% using floating-point multiplication.
+        evaluation.getCriterionOutcomes().get(0).setPoints(0.22499999999999998D);
+        evaluation.getCriterionOutcomes().get(1).setPoints(0.85D);
+        evaluation = rubricsService.saveEvaluation(evaluation, siteId);
+        pdfText = extractPdfText(rubricsService.createPdf(siteId, rubric.getId(), AssignmentConstants.TOOL_ID,
+                toolItemId, evaluation.getEvaluatedItemId()));
+        assertTrue(pdfText.contains("export_total_points: 1.08"));
     }
 
     @Test

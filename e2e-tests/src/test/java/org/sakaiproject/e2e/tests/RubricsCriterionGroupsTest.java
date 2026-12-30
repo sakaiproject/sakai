@@ -170,7 +170,7 @@ class RubricsCriterionGroupsTest extends SakaiUiTestBase {
             }
             List<String> weights = List.of("10", "50", "10", "5", "25");
             for (int i = 0; i < weights.size(); i++) {
-                RubricsToolUi.setWeight(weighted, criteria.nth(i), weights.get(i));
+                RubricsToolUi.weight(criteria.nth(i)).fill(weights.get(i));
             }
             assertThat(RubricsToolUi.total(weighted)).hasText("100%");
             Locator save = weighted.locator("button.save-weights");

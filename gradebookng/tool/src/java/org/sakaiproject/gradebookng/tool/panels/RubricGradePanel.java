@@ -23,7 +23,6 @@ import org.sakaiproject.gradebookng.tool.model.GbModalWindow;
 import org.apache.wicket.spring.injection.annot.SpringBean;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.StringHeaderItem;
-import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.model.IModel;
@@ -36,7 +35,6 @@ import org.sakaiproject.grading.api.Assignment;
 import org.sakaiproject.grading.api.GradebookInformation;
 import org.sakaiproject.grading.api.GradingConstants;
 import org.sakaiproject.gradebookng.business.GradebookNgBusinessService;
-import org.sakaiproject.gradebookng.business.model.GbGradeInfo;
 import org.sakaiproject.gradebookng.business.model.GbUser;
 import org.sakaiproject.gradebookng.tool.component.GbAjaxButton;
 import org.sakaiproject.portal.util.PortalUtils;
@@ -63,14 +61,6 @@ public class RubricGradePanel extends BasePanel {
         final Long assignmentId = (Long) modelData.get("assignmentId");
         final String studentUuid = (String) modelData.get("studentUuid");
         final GbUser student = businessService.getUser(studentUuid);
-
-        // Set the JS rubricGradingPoints variable to the current grade, if set.
-        Map<Long, GbGradeInfo> grades = businessService.getGradesForStudent(currentGradebookUid, currentSiteId, studentUuid);
-        String grade = grades.get(assignmentId).getGrade();
-        if (grade == null) grade = "0";
-        Label initPointsScript = new Label("initPointsScript", "<script>rubricGradingPoints = " + grade + ";</script>");
-        initPointsScript.setEscapeModelStrings(false);
-        add(initPointsScript);
 
         final Form form = new Form("sakaiRubricGradingForm");
 
@@ -113,7 +103,9 @@ public class RubricGradePanel extends BasePanel {
         final GbAjaxButton submit = new GbAjaxButton("submit") {
             @Override
             public void onSubmit(final AjaxRequestTarget target) {
-                target.appendJavaScript(String.format("GbGradeTable.instance.getRows()[rubricGradingRow].getCells()[rubricGradingCol].setValue(rubricGradingPoints.toString());", studentUuid, assignmentId));
+                target.appendJavaScript("if (rubricGradingPoints != null) {"
+                        + "GbGradeTable.instance.getRows()[rubricGradingRow].getCells()[rubricGradingCol].setValue(rubricGradingPoints.toString());"
+                        + "}");
                 RubricGradePanel.this.window.close(target);
             }
         };

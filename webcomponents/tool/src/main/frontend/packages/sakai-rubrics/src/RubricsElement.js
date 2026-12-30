@@ -1,3 +1,4 @@
+import Big from "big.js";
 import { html, nothing } from "lit";
 import { SakaiElement } from "@sakai-ui/sakai-element";
 import { getUserLocale } from "@sakai-ui/sakai-portal-utils";
@@ -112,6 +113,91 @@ export class RubricsElement extends SakaiElement {
 
   isCriterionGroup(criterion) {
     return criterion.ratings.length === 0;
+  }
+
+  roundToHundredths(total) {
+    return new Big(total).round(2, Big.roundHalfUp).toNumber();
+  }
+
+  toNumericWeight(weight) {
+
+    if (weight === "" || weight === null || weight === undefined) {
+      return 0;
+    }
+    const numeric = typeof weight === "number" ? weight : parseFloat(weight);
+    return Number.isNaN(numeric) ? 0 : numeric;
+  }
+
+  formatWeightForInput(weight) {
+
+    const numeric = this.toNumericWeight(weight);
+    return numeric === 0
+      ? ""
+      : numeric.toLocaleString(this.locale, {
+        useGrouping: false,
+        numberingSystem: "latn",
+        maximumFractionDigits: 20,
+      });
+  }
+
+  parseDecimalInput(value) {
+    const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
+    const text = String(value).trim().replace(decimalSeparator, ".").replace(",", ".");
+    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? text : null;
+  }
+
+  parseWeightInput(value) {
+
+    if (value === "" || value == null) {
+      return 0;
+    }
+    const text = this.parseDecimalInput(value);
+    if (text === null) {
+      return NaN;
+    }
+
+    // Java stores a Float. Use the shortest decimal that reads back as that same float.
+    const stored = Math.fround(Number(text));
+    for (let digits = 1; digits <= 9; digits++) {
+      const decimal = Number(stored.toPrecision(digits));
+      if (Math.fround(decimal) === stored) {
+        return decimal;
+      }
+    }
+    return stored;
+  }
+
+  sumValues(values, decimal) {
+    if (!decimal) {
+      return values.reduce((sum, value) => sum + value, 0);
+    }
+    return values.reduce((sum, value) => sum.plus(value), new Big(0)).toNumber();
+  }
+
+  totalCriterionPoints(criteria, weighted) {
+    const scores = criteria.map(c =>
+      c.pointoverride !== "" && c.pointoverride != null ? Number(c.pointoverride) : Number(c.selectedvalue || 0));
+    return this.sumValues(scores, weighted);
+  }
+
+  weightSummary(criteria) {
+    const sum = this.sumValues(criteria.map(c => this.toNumericWeight(c.weight)), true);
+    const total = this.roundToHundredths(sum);
+    const valid = total === 100;
+    // Normalize only valid totals. Incomplete rubrics still preview each weight as a percentage.
+    return { total, valid, divisor: valid ? sum : 100 };
+  }
+
+  weightDivisor(criteria) {
+    return this.weightSummary(criteria).divisor;
+  }
+
+  weightedPoints(points, weight, divisor) {
+    return new Big(points).times(weight ?? 0).div(divisor).toNumber();
+  }
+
+  formatWeightedPoints(points) {
+    return points.toLocaleString(this.locale, { maximumFractionDigits: 2 });
   }
 
   openRubricsTab(tabId) {

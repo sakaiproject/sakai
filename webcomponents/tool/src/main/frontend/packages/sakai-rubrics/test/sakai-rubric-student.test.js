@@ -2,7 +2,8 @@ import "../sakai-rubric-student.js";
 import "../sakai-rubric-student-button.js";
 import "../sakai-rubrics-utils.js";
 import * as data from "./data.js";
-import { elementUpdated, expect, html, fixture, waitUntil } from "@open-wc/testing";
+import { loadProperties } from "@sakai-ui/sakai-i18n";
+import { expect, html, fixture, waitUntil } from "@open-wc/testing";
 import fetchMock from "fetch-mock";
 
 window.sakai = window.sakai || {
@@ -57,7 +58,7 @@ describe("sakai-rubric-student tests", () => {
 
   it ("renders a rubric student correctly", async () => {
 
-    let el = await fixture(html`
+    const el = await fixture(html`
       <sakai-rubric-student site-id="${data.siteId}"
           tool-id="${data.toolId}"
           entity-id="${data.entityId}"
@@ -147,7 +148,7 @@ describe("sakai-rubric-student tests", () => {
 
   it ("rubric student preview renders correctly", async () => {
 
-    let el = await fixture(html`
+    const el = await fixture(html`
       <sakai-rubric-student site-id="${data.siteId}" rubric-id="1" preview="true"></sakai-rubric-student>
     `);
 
@@ -156,6 +157,24 @@ describe("sakai-rubric-student tests", () => {
     await expect(el).to.be.accessible();
 
     await waitUntil(() => el.querySelector("sakai-rubric-criterion-preview"), "No sakai-rubric-criterion-preview created");
+  });
+
+  it("uses weighted totals when the weight flag arrives after the outcomes", async () => {
+    const outcomes = [
+      { criterionId: 9, selectedRatingId: 10, points: 1.46 },
+      { criterionId: 10, selectedRatingId: 12, points: 0.005 },
+    ];
+    const el = await fixture(html`
+      <sakai-rubric-criterion-student
+          .criteria=${structuredClone(data.weightedCriteria)}
+          .association=${data.weightedAssociation}
+          .outcomes=${outcomes}>
+      </sakai-rubric-criterion-student>
+    `);
+    await waitUntil(() => el.renderRoot.querySelector(".rubric-totals strong"));
+    el.weighted = true;
+    await el.updateComplete;
+    expect(el.renderRoot.querySelector(".rubric-totals strong").textContent.trim()).to.equal("1.47");
   });
 
   it("shows weights in both graded and preview rubrics", async () => {
@@ -270,7 +289,7 @@ describe("sakai-rubric-student tests", () => {
 
   it ("showRubric sets is-peer-or-self and hides summary views", async () => {
 
-    window.top.rubrics.utils.initLightbox({ preview_rubric: "Preview", close_dialog: "Close" }, data.siteId);
+    window.top.rubrics.utils.initLightbox(await loadProperties("rubrics"), data.siteId);
 
     window.top.rubrics.utils.showRubric(data.rubric1.id, {
       "tool-id": data.toolId,

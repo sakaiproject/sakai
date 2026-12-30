@@ -45,6 +45,11 @@ export class SakaiRubricSummary extends rubricsApiMixin(RubricsElement) {
     }
   }
 
+  _criterionPoints(evaluation, criterionId) {
+    const points = evaluation.criterionOutcomes.find(o => o.criterionId === criterionId)?.points ?? 0;
+    return this._rubric.weighted ? this.formatWeightedPoints(points) : points;
+  }
+
   render() {
 
     if (this.summaryType === "criteria") {
@@ -76,7 +81,7 @@ export class SakaiRubricSummary extends rubricsApiMixin(RubricsElement) {
                             <th class="rubrics-summary-table-cell">
                                 <div>
                                     ${this._rubric.weighted ? html`
-                                      (${r.weightedPoints})        
+                                      (${this.formatWeightedPoints(r.weightedPoints)})
                                     ` : html``}
                                     ${r.points} 
                                     ${this._i18n.points}
@@ -147,7 +152,7 @@ export class SakaiRubricSummary extends rubricsApiMixin(RubricsElement) {
             <tr>
               <td class="rubrics-summary-table-cell rubrics-summary-table-cell-wide nameColumn">${e.sortName}</td>
               ${this._criteria.map(c => html`
-              <td class="rubrics-summary-table-cell point-cell-${c.id}">${e.criterionOutcomes.find(o => o.criterionId === c.id)?.points ?? 0}</td>
+              <td class="rubrics-summary-table-cell point-cell-${c.id}">${this._criterionPoints(e, c.id)}</td>
               `)}
               <td class="rubrics-summary-table-cell rubrics-summary-average-cell point-cell-score" >${e.score.toLocaleString(this.locale, { maximumFractionDigits: 2 })}</td>
             </tr>

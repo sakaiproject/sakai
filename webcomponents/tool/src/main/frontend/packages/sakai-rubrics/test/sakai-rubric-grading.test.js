@@ -240,6 +240,160 @@ describe("sakai-rubric-grading tests", () => {
     expect(criterion2Points.textContent.trim()).to.equal("0.8");
   });
 
+  for (const [ weight, first, second, earned, expected ] of [
+    [ 50, 2.92, 0.01, 1.46, "1.47" ],
+    [ 15, 1.5, 1, 0.225, "1.08" ],
+  ]) {
+    it (`rounds weighted ratings to ${expected} only after summing`, async () => {
+
+      const rubric = structuredClone(data.weightedRubric);
+      rubric.criteria = [ 20, 21 ].map(id => ({
+        id, title: "Criterion", weight: id === 20 ? weight : 100 - weight,
+        ratings: [ { id, title: "Max", points: id === 20 ? first : second } ],
+      }));
+      const saveUrl = `/api/sites/${data.siteId}/rubric-evaluations`;
+      fetchMock.post(saveUrl, ({ options }) => JSON.parse(options.body))
+        .get(data.weightedRubricUrl, rubric)
+        .get(data.weightedAssociationUrl, data.weightedAssociation)
+        .get(data.weightedEvaluationUrl, {
+          criterionOutcomes: [ { criterionId: 20, selectedRatingId: 20, points: earned } ],
+        });
+
+      const el = await fixture(html`
+        <sakai-rubric-grading
+            site-id="${data.siteId}"
+            tool-id="${data.toolId}"
+            entity-id="weighted-entity"
+            evaluated-item-id="weighted-item"
+            evaluated-item-owner-id="${data.evaluatedItemOwnerId}"
+            defer-save>
+        </sakai-rubric-grading>
+      `);
+
+      const total = () => el.querySelector("#rbcs-weighted-item-weighted-entity-totalpoints")?.value;
+      await waitUntil(() => el.querySelector("#rating-item-21"));
+      el.querySelector("#rating-item-21").click();
+      await elementUpdated(el);
+      expect(total()).to.equal(expected);
+      await el.save();
+      const saved = JSON.parse(fetchMock.callHistory.lastCall(saveUrl).options.body);
+      expect(saved.criterionOutcomes[0].points).to.equal(earned);
+    });
+  }
+
+  it ("rounds weighted points after adding the ratings and any override", async () => {
+
+    const rubric = structuredClone(data.weightedRubric);
+    rubric.criteria = [ 20, 21, 22 ].map(id => ({
+      id, title: "Criterion", weight: 33.332,
+      ratings: [ { id, title: "Max", points: 100 } ],
+    }));
+    fetchMock.get(data.weightedRubricUrl, rubric)
+      .get(data.weightedAssociationUrl, data.weightedAssociation)
+      .get(data.weightedEvaluationUrl, {
+        criterionOutcomes: [ { criterionId: 20, selectedRatingId: 20, points: 33.33 } ],
+      });
+
+    const el = await fixture(html`
+      <sakai-rubric-grading
+          site-id="${data.siteId}"
+          tool-id="${data.toolId}"
+          entity-id="weighted-entity"
+          evaluated-item-id="weighted-item"
+          evaluated-item-owner-id="${data.evaluatedItemOwnerId}"
+          defer-save>
+      </sakai-rubric-grading>
+    `);
+
+    const total = () => el.querySelector("#rbcs-weighted-item-weighted-entity-totalpoints")?.value;
+    await waitUntil(() => total() === "33.33");
+    el.querySelector("#rating-item-21").click();
+    await elementUpdated(el);
+    expect(total()).to.equal("66.67");
+    el.querySelector("#rating-item-22").click();
+    await elementUpdated(el);
+    expect(total()).to.equal("100");
+    expect(el.querySelector("#points-display-22").textContent.trim()).to.equal("33.33");
+
+    const override = el.querySelector(".fine-tune-points");
+    let changes = 0;
+    el.addEventListener("rubric-ratings-changed", () => changes++);
+    for (const invalid of [ "5abc", "1.2.3", "1,234.5" ]) {
+      override.value = invalid;
+      override.dispatchEvent(new Event("input"));
+      await elementUpdated(el);
+      expect(total()).to.equal("100");
+    }
+    expect(changes).to.equal(0);
+
+    override.value = "10,0";
+    override.dispatchEvent(new Event("input"));
+    await elementUpdated(el);
+    expect(total()).to.equal("76.67");
+  });
+
+  it ("excludes zero-weight ratings from both earned and possible points in percentage mode", async () => {
+
+    const rubric = structuredClone(data.weightedRubric);
+    rubric.criteria[0].weight = 100;
+    rubric.criteria[1].weight = 0;
+    fetchMock.get(data.weightedRubricUrl, rubric)
+      .get(data.weightedAssociationUrl, data.weightedAssociation)
+      .get(data.weightedEvaluationUrl, {
+        criterionOutcomes: [
+          { criterionId: 9, selectedRatingId: 10, points: 2 },
+          { criterionId: 10, selectedRatingId: 11, points: 0 },
+        ],
+      });
+
+    const el = await fixture(html`
+      <sakai-rubric-grading
+          site-id="${data.siteId}"
+          tool-id="${data.toolId}"
+          entity-id="weighted-entity"
+          evaluated-item-id="weighted-item"
+          evaluated-item-owner-id="${data.evaluatedItemOwnerId}"
+          total-as-percentage>
+      </sakai-rubric-grading>
+    `);
+
+    await waitUntil(() => el.querySelector("#points-display-9")?.textContent.trim() === "2");
+    expect(el.querySelector("#rbcs-weighted-item-weighted-entity-totalpoints").value).to.equal("100");
+    expect(el.querySelector("#points-display-10").textContent.trim()).to.equal("0");
+  });
+
+  it ("does not send Gradebook a percentage when the weighted maximum is zero", async () => {
+
+    const rubric = structuredClone(data.weightedRubric);
+    rubric.criteria[0].weight = 100;
+    rubric.criteria[0].ratings = [ { id: 9, title: "No points", points: 0 } ];
+    rubric.criteria[1].weight = 0;
+    fetchMock.get(data.weightedRubricUrl, rubric)
+      .get(data.weightedAssociationUrl, data.weightedAssociation)
+      .get(data.weightedEvaluationUrl, { criterionOutcomes: [] });
+
+    const el = await fixture(html`
+      <sakai-rubric-grading
+          site-id="${data.siteId}"
+          tool-id="${data.toolId}"
+          entity-id="weighted-entity"
+          evaluated-item-id="weighted-item"
+          evaluated-item-owner-id="${data.evaluatedItemOwnerId}"
+          total-as-percentage defer-save>
+      </sakai-rubric-grading>
+    `);
+
+    await waitUntil(() => el.querySelector("#rating-item-12"));
+    const grades = [];
+    el.addEventListener("total-points-updated", e => grades.push(e.detail.value));
+    el.querySelector("#rating-item-12").click();
+    await elementUpdated(el);
+
+    expect(grades).to.be.empty;
+    expect(el.querySelector("#sakai-rubrics-total-points").textContent.trim()).to.equal("—");
+    expect(el.querySelector("#rbcs-weighted-item-weighted-entity-totalpoints").value).to.equal("");
+  });
+
   it ("shows the server maximum points of a weighted rubric in the heading", async () => {
 
     // Summing the per criterion scores rounded to 2 decimals (0.33 + 0.33 + 0.34) would give 1,

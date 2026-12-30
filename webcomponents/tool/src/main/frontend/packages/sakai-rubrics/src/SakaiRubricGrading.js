@@ -188,7 +188,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
                         <span class="points" data-points="${r.points}">
                           ${this._rubric.weighted && r.points !== 0 ? html`
                             <b>
-                              (${parseFloat((r.points * (c.weight / 100)).toFixed(2)).toLocaleString(this.locale)})
+                              (${this.formatWeightedPoints(this.calculateCriterionScore(c, r))})
                             </b>
                           ` : nothing }
                           ${r.points.toLocaleString(this.locale)}
@@ -209,7 +209,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
                   </sakai-rubric-grading-comment>
                   <div class="rubric-grading-points-value">
                     <strong id="points-display-${c.id}" class="points-display ${this.getOverriddenClass(c.pointoverride, c.selectedvalue)}">
-                      ${c.selectedvalue?.toLocaleString(this.locale) || 0}
+                      ${c.selectedvalue?.toLocaleString(this.locale, this._rubric.weighted ? { maximumFractionDigits: 2 } : undefined) || 0}
                     </strong>
                   </div>
                   ${this.association.parameters.fineTunePoints ? html`
@@ -236,11 +236,13 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
                 aria-labelledby="${this.tr("total")}"
                 id="rbcs-${this.evaluatedItemId}-${this.entityId}-totalpoints"
                 name="rbcs-${this.evaluatedItemId}-${this.entityId}-totalpoints"
-                .value="${this._totalPoints.toString()}">
+                .value="${this._totalPoints?.toString() ?? ""}">
             <div class="total-points">
               <span>${this._i18n.total}</span>:
               <strong id="sakai-rubrics-total-points">
-              ${this._totalPoints.toLocaleString(this.locale, { maximumFractionDigits: 2 })} ${this.totalAsPercentage ? this.tr("percent_sign") : ""}
+              ${this._totalPoints === null ? "—" : html`
+                ${this._totalPoints.toLocaleString(this.locale, { maximumFractionDigits: 2 })} ${this.totalAsPercentage ? this.tr("percent_sign") : ""}
+              `}
               </strong>
             </div>
           </div>
@@ -394,22 +396,13 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
 
   fineTuneRating(e) {
 
-    const value = e.target.value;
-
-    const parsed = value.replace(/,/g, ".");
-
-    if (isNaN(parseFloat(parsed))) {
+    const parsed = this.parseDecimalInput(e.target.value);
+    if (parsed === null) {
       return;
     }
 
     const criterion = this._criteria.find(c => c.id == e.target.dataset.criterionId);
-
     criterion.pointoverride = parsed;
-    if (criterion.selectedvalue) {
-      this._totalPoints = this._totalPoints - criterion.selectedvalue + criterion.pointoverride;
-    } else {
-      this._totalPoints = this._totalPoints + criterion.pointoverride;
-    }
 
     const detail = {
       evaluatedItemId: this.evaluatedItemId,
@@ -428,7 +421,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
     const crit = criteria.map(c => {
 
       const hasPointOverride = c.pointoverride !== "" && c.pointoverride !== null && c.pointoverride !== undefined;
-      const points = hasPointOverride ? parseFloat(c.pointoverride) : c.selectedvalue;
+      const points = hasPointOverride ? Number(c.pointoverride) : c.selectedvalue;
 
       return {
         criterionId: c.id,
@@ -524,9 +517,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
       e.currentTarget.blur();
     } else {
       criterion.ratings.forEach(r => r.selected = false);
-      const auxPoints = this._rubric.weighted ?
-        parseFloat((rating.points * (criterion.weight / 100)).toFixed(2)) : rating.points;
-      criterion.selectedvalue = auxPoints;
+      criterion.selectedvalue = this.calculateCriterionScore(criterion, rating);
       criterion.selectedRatingId = rating.id;
       // Reset pointoverride to the rating value when clicking a rating
       criterion.pointoverride = "";
@@ -549,18 +540,18 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
 
   updateTotalPoints(notify = true) {
 
-    const points = this._criteria.reduce((a, c) => {
+    // A percentage is undefined without possible points. Leave the current Gradebook grade intact.
+    if (this.totalAsPercentage && this._maxPoints === 0) {
+      this._totalPoints = null;
+      return;
+    }
 
-      if (c.pointoverride !== "" && c.pointoverride !== null && c.pointoverride !== undefined) {
-        return a + parseFloat(c.pointoverride);
-      } else if (c.selectedvalue) {
-        return a + parseFloat(c.selectedvalue);
-      }
-      return a;
-
-    }, 0);
-
+    const points = this.totalCriterionPoints(this._criteria, this._rubric.weighted);
     this._totalPoints = this.totalAsPercentage ? (points / this._maxPoints) * 100 : points;
+
+    if (this._rubric.weighted) {
+      this._totalPoints = this.roundToHundredths(this._totalPoints);
+    }
 
     // Make sure total points is not negative
     if (parseFloat(this._totalPoints) < 0) this._totalPoints = 0;
@@ -649,6 +640,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
 
         this._rubric = rubric;
         this._criteria = this._rubric.criteria;
+        this._weightDivisor = rubric.weighted ? this.weightDivisor(this._criteria) : 100;
 
         if (this.evaluatedItemId) {
 
@@ -677,22 +669,16 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
             .catch(error => console.error(error));
         }
 
-        this._maxPoints = this._criteria.reduce((total, criterion) => {
-          if (criterion.ratings.length === 0) return total;
-
-          const maxRatingPoints = Math.max(...criterion.ratings.map(r => {
-            return this.calculateCriterionScore(criterion, r);
-          }));
-
-          return total + maxRatingPoints;
-        }, 0);
+        const maxima = this._criteria.map(c => c.ratings.length
+          ? Math.max(...c.ratings.map(r => this.calculateCriterionScore(c, r))) : 0);
+        this._maxPoints = this.sumValues(maxima, this._rubric.weighted);
       })
       .catch(error => console.error(error));
   }
 
   calculateCriterionScore(criterion, rating) {
-    return this._rubric.weighted && criterion.weight ?
-      parseFloat((rating.points * (criterion.weight / 100)).toFixed(2)) :
+    return this._rubric.weighted ?
+      this.weightedPoints(rating.points, criterion.weight, this._weightDivisor) :
       rating.points;
   }
 }

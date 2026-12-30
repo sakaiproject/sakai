@@ -34,6 +34,7 @@ import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.text.DateFormat;
 import java.text.NumberFormat;
@@ -54,7 +55,9 @@ import java.util.Set;
 import java.util.Stack;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -390,10 +393,11 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
                 log.warn("Failed to set the siteTitle on rubric bean: {}", iue.toString());
             }
         }
+        double divisor = bean.getWeighted() ? weightDivisor(bean.getCriteria().stream().map(CriterionTransferBean::getWeight)) : 100D;
         for (CriterionTransferBean criterion : bean.getCriteria()) {
             for (RatingTransferBean rating : criterion.getRatings()) {
                 if (bean.getWeighted()){
-                    rating.setWeightedPoints(rating.getPoints() * (criterion.getWeight() / 100D));
+                    rating.setWeightedPoints(weightedPoints(rating.getPoints(), criterion.getWeight(), divisor));
                 } else {
                     rating.setWeightedPoints(rating.getPoints());
                 }
@@ -1081,6 +1085,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
             throw new IllegalArgumentException("Criterion title must not be blank");
         }
         bean.setDescription(sanitizeFormattedText(bean.getDescription()));
+        bean.setWeight(Objects.requireNonNullElse(bean.getWeight(), 0F));
         if (bean.getRatings() != null) {
             bean.getRatings().forEach(this::sanitizeRatingBean);
         }
@@ -1664,7 +1669,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
 
         if (showEvaluated) {
             Evaluation eval = optEvaluation.get();
-            points = eval.getCriterionOutcomes().stream().mapToDouble(CriterionOutcome::getPoints).sum();
+            points = totalPoints(eval.getCriterionOutcomes().stream().mapToDouble(CriterionOutcome::getPoints), rubric.getWeighted());
             try {
                 studentName = userDirectoryService.getUser(eval.getEvaluatedItemOwnerId()).getDisplayName();
             } catch (UserNotDefinedException ex) {
@@ -1720,6 +1725,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         table.completeRow();
         document.add(table);
 
+        double divisor = weightDivisor(rubric);
         for (Criterion cri : rubric.getCriteria()) {
             PdfPCell criterionCell = new PdfPCell();
             Optional<Double> adjustedScoreCell = optEvaluation.isPresent() ? getAdjustedScore(cri, optEvaluation.get()) : Optional.empty();
@@ -1756,7 +1762,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
                         //Split message from resourceloader where we want to inset the poit values a Phrase
                         String message;
                         if (rubric.getWeighted()) {
-                            message = resourceLoader.getFormattedMessage("export_rubrics_weight", cri.getTitle(), "{1}", numberFormat.format(new BigDecimal(cri.getWeight().toString())));
+                            message = resourceLoader.getFormattedMessage("export_rubrics_weight", cri.getTitle(), "{1}", numberFormat.format(decimalWeight(cri.getWeight())));
                         } else {
                             message = resourceLoader.getFormattedMessage("export_rubrics_points", cri.getTitle());
                         }
@@ -1766,7 +1772,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
                         criterionParagraph.add(new Phrase(StringUtils.substringAfter(message, "{1}")));
                     } else {
                         if (rubric.getWeighted()) {
-                            criterionParagraph.add(resourceLoader.getFormattedMessage("export_rubrics_weight", cri.getTitle(), numberFormat.format(evaluatedPoints.get()), numberFormat.format(new BigDecimal(cri.getWeight().toString()))));
+                            criterionParagraph.add(resourceLoader.getFormattedMessage("export_rubrics_weight", cri.getTitle(), numberFormat.format(roundPoints(evaluatedPoints.get())), numberFormat.format(decimalWeight(cri.getWeight()))));
                         } else {
                             criterionParagraph.add(resourceLoader.getFormattedMessage("export_rubrics_points", cri.getTitle(), numberFormat.format(evaluatedPoints.get())));
                         }
@@ -1776,7 +1782,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
                 //A rubric that is not graded (PDF export from within rubrics tool) or a criterion group
                 //Just display title of criterion without points
                 if (rubric.getWeighted() && !isCriterionGroup) {
-                    criterionParagraph.add(String.format("%s (%s%%)", cri.getTitle(), numberFormat.format(new BigDecimal(cri.getWeight().toString()))));
+                    criterionParagraph.add(String.format("%s (%s%%)", cri.getTitle(), numberFormat.format(decimalWeight(cri.getWeight()))));
                 } else {
                     criterionParagraph.add(cri.getTitle());
                 }
@@ -1796,7 +1802,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
                 Paragraph ratingsParagraph = new Paragraph("", BOLD_FONT);
                 String weightString = "";
                 if(rubric.getWeighted()){
-                    weightString = "(" + numberFormat.format(BigDecimal.valueOf(rating.getPoints() * (cri.getWeight()/100.0D)).setScale(2, RoundingMode.HALF_UP)) + ") ";
+                    weightString = "(" + numberFormat.format(roundPoints(weightedPoints(rating.getPoints(), cri.getWeight(), divisor))) + ") ";
                 }
                 String ratingPoints = resourceLoader.getFormattedMessage("export_rubrics_points", rating.getTitle(), weightString + numberFormat.format(rating.getPoints()));
                 ratingsParagraph.add(ratingPoints);
@@ -1868,8 +1874,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
                 .filter(rating -> rating.getId().equals(outcome.getSelectedRatingId()))
                 .map(Rating::getPoints)
                 .map(points -> criterion.getRubric().getWeighted()
-                        ? BigDecimal.valueOf(points * (criterion.getWeight() / 100.0D))
-                                .setScale(2, RoundingMode.HALF_UP).doubleValue()
+                        ? roundPoints(weightedPoints(points, criterion.getWeight(), weightDivisor(criterion.getRubric())))
                         : points)
                 .findAny();
     }
@@ -2423,24 +2428,53 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
                 && authzGroupService.getUserRole(userId, siteService.siteReference(siteId) + "/group/" + actorId) != null;
     }
 
+    private static double roundPoints(double points) {
+        return BigDecimal.valueOf(points).setScale(2, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    // Use the same decimal value as the Float serialized to the grading component.
+    private static BigDecimal decimalWeight(Float weight) {
+        return weight == null ? BigDecimal.ZERO : new BigDecimal(weight.toString());
+    }
+
+    private static double weightedPoints(double points, Float weight, double divisor) {
+        return BigDecimal.valueOf(points).multiply(decimalWeight(weight))
+                .divide(BigDecimal.valueOf(divisor), MathContext.DECIMAL128).doubleValue();
+    }
+
+    private static double weightDivisor(Stream<Float> weights) {
+        // Match the editor's two-decimal validation without changing the entered weights.
+        BigDecimal total = weights.map(RubricsServiceImpl::decimalWeight)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.setScale(2, RoundingMode.HALF_UP).compareTo(BigDecimal.valueOf(100)) == 0 ? total.doubleValue() : 100D;
+    }
+
+    private static double weightDivisor(Rubric rubric) {
+        return rubric.getWeighted() ? weightDivisor(rubric.getCriteria().stream().map(Criterion::getWeight)) : 100D;
+    }
+
+    private static double totalPoints(DoubleStream scores, boolean weighted) {
+        if (!weighted) {
+            return scores.sum();
+        }
+        // Match the grader: sum decimal scores, then round the numeric total, including older saved scores.
+        BigDecimal total = scores.mapToObj(BigDecimal::valueOf).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return roundPoints(total.doubleValue());
+    }
+
     private Rubric updateRubricMaxPoints(Rubric rubric) {
 
-        Double maxPoints = rubric.getCriteria().stream().filter(c -> c.getRatings().size() > 0).reduce(0D, (m, c) -> {
-
-            // Get the highest possible score for this criterion
-            Double highest
-                = c.getRatings().stream().reduce(0D, (h, r) -> r.getPoints() > h ? r.getPoints() : h, Double::sum);
-
-            // Add it to the total, checking if it is weighted first
-            if (rubric.getWeighted() && highest > 0) {
-                return m + (highest * (c.getWeight() / 100D));
-            } else {
-                return m + highest;
+        double divisor = weightDivisor(rubric);
+        DoubleStream maxima = rubric.getCriteria().stream().mapToDouble(criterion -> {
+            double highest = criterion.getRatings().stream().mapToDouble(Rating::getPoints).max().orElse(0);
+            if (highest <= 0) {
+                return 0;
             }
-        }, Double::sum);
+            return rubric.getWeighted() ? weightedPoints(highest, criterion.getWeight(), divisor) : highest;
+        });
         rubric.setModified(Instant.now());
         rubric.setLastModifiedBy(sessionManager.getCurrentSessionUserId());
-        rubric.setMaxPoints(maxPoints);
+        rubric.setMaxPoints(totalPoints(maxima, rubric.getWeighted()));
         return rubric;
     }
 
