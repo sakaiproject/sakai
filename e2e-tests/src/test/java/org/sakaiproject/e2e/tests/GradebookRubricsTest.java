@@ -199,6 +199,16 @@ class GradebookRubricsTest extends SakaiUiTestBase {
             // The rubric shows its total as the percentage too.
             assertThat(grading.locator("#sakai-rubrics-total-points")).hasText(Pattern.compile("^\\s*50\\s*%\\s*$"));
             saveRubric(item, "50%");
+
+            // A rubric with no possible points cannot supply a percentage.
+            String zeroRubric = "Zero " + id;
+            rubrics.createRubric(siteUrl, zeroRubric, new double[3], new double[5]);
+            String empty = addRubricItem("No points " + id, "10", zeroRubric, false, false);
+            gradebook.open(siteUrl);
+            grading = gradeRubric(student, empty);
+            RubricsUi.rate(grading, 0, 0);
+            assertThat(grading.locator("#sakai-rubrics-total-points")).hasText("—");
+            saveRubric(empty, "");
         }
     }
 }

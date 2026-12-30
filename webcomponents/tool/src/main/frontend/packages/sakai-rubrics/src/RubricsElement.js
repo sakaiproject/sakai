@@ -147,11 +147,36 @@ export class RubricsElement extends SakaiElement {
     }
     const decimalSeparator = (1.1).toLocaleString(this.locale, { numberingSystem: "latn" }).charAt(1);
     const text = String(value).trim().replace(decimalSeparator, ".").replace(",", ".");
-    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) {
+      return NaN;
+    }
+
+    // Java stores a Float. Use the shortest decimal that reads back as that same float.
+    const stored = Math.fround(Number(text));
+    for (let digits = 1; digits <= 9; digits++) {
+      const decimal = Number(stored.toPrecision(digits));
+      if (Math.fround(decimal) === stored) {
+        return decimal;
+      }
+    }
+    return stored;
+  }
+
+  sumValues(values, decimal) {
+    if (!decimal) {
+      return values.reduce((sum, value) => sum + value, 0);
+    }
+    return values.reduce((sum, value) => sum.plus(value), new Big(0)).toNumber();
+  }
+
+  totalCriterionPoints(criteria, weighted) {
+    const scores = criteria.map(c =>
+      c.pointoverride !== "" && c.pointoverride != null ? Number(c.pointoverride) : Number(c.selectedvalue || 0));
+    return this.sumValues(scores, weighted);
   }
 
   sumCriterionWeights(criteria) {
-    return criteria.reduce((sum, cr) => sum.plus(this.toNumericWeight(cr.weight)), new Big(0)).toNumber();
+    return this.sumValues(criteria.map(c => this.toNumericWeight(c.weight)), true);
   }
 
   weightDivisor(criteria) {

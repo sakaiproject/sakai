@@ -374,6 +374,11 @@ describe("sakai-rubric-criteria tests", () => {
     expect(el._totalWeight).to.equal((100).toLocaleString(el.locale));
     expect(el.rubric.criteria.map(criterion => criterion.weight)).to.deep.equal([ 33.3333, 33.3333, 33.3333, 0 ]);
 
+    const stored = [ "33.3349999", "33.335", "33.335" ].map(value => ({ weight: el.parseWeightInput(value) }));
+    expect(el.areWeightsValid(el.sumCriterionWeights(stored))).to.be.false;
+    stored[0].weight = el.parseWeightInput("33.3349");
+    expect(el.areWeightsValid(el.sumCriterionWeights(stored))).to.be.true;
+
     for (const weights of [ [ 33.33, 33.33, 33.335 ], [ 33.335, 33.33, 33.33 ] ]) {
       expect(el.weightDivisor(weights.map(weight => ({ weight })))).to.equal(99.995);
     }

@@ -555,17 +555,7 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
       return;
     }
 
-    const points = this._criteria.reduce((a, c) => {
-
-      if (c.pointoverride !== "" && c.pointoverride !== null && c.pointoverride !== undefined) {
-        return a + parseFloat(c.pointoverride);
-      } else if (c.selectedvalue) {
-        return a + parseFloat(c.selectedvalue);
-      }
-      return a;
-
-    }, 0);
-
+    const points = this.totalCriterionPoints(this._criteria, this._rubric.weighted);
     this._totalPoints = this.totalAsPercentage ? (points / this._maxPoints) * 100 : points;
 
     if (this._rubric.weighted) {
@@ -688,15 +678,9 @@ export class SakaiRubricGrading extends rubricsApiMixin(RubricsElement) {
             .catch(error => console.error(error));
         }
 
-        this._maxPoints = this._criteria.reduce((total, criterion) => {
-          if (criterion.ratings.length === 0) return total;
-
-          const maxRatingPoints = Math.max(...criterion.ratings.map(r => {
-            return this.calculateCriterionScore(criterion, r);
-          }));
-
-          return total + maxRatingPoints;
-        }, 0);
+        const maxima = this._criteria.map(c => c.ratings.length
+          ? Math.max(...c.ratings.map(r => this.calculateCriterionScore(c, r))) : 0);
+        this._maxPoints = this.sumValues(maxima, this._rubric.weighted);
       })
       .catch(error => console.error(error));
   }

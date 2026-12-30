@@ -43,7 +43,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Stack;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.lowagie.text.pdf.PdfReader;
@@ -913,6 +912,11 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
             weighted.setVersion(rubricsService.updateCriterion(criterion, siteId).getRubricVersion());
         }
         assertEquals(11D, rubricsService.getRubric(weighted.getId()).orElseThrow().getMaxPoints(), 0);
+
+        weighted = rubricsService.getRubric(weighted.getId()).orElseThrow();
+        weighted.getCriteria().get(0).getRatings().forEach(rating -> rating.setPoints(0.01D));
+        weighted.getCriteria().get(1).getRatings().forEach(rating -> rating.setPoints(2.92D));
+        assertEquals(1.47D, rubricsService.saveRubric(weighted).getMaxPoints(), 0);
     }
 
     @Test
@@ -1384,17 +1388,22 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
 
         outcome = evaluation.getCriterionOutcomes().get(0);
         outcome.setPoints(0.68D);
-        evaluation.getCriterionOutcomes().get(1).setPoints(0.334D);
         evaluation = rubricsService.saveEvaluation(evaluation, siteId);
 
         pdfText = extractPdfText(rubricsService.createPdf(siteId, rubric.getId(), AssignmentConstants.TOOL_ID,
                 toolItemId, evaluation.getEvaluatedItemId()));
-        assertTrue(Pattern.compile("export_total_points: 1[.]01(?![0-9])").matcher(pdfText).find());
         String weightedCriterionText = StringUtils.substringBetween(pdfText,
                 rubric.getCriteria().get(0).getTitle(), rubric.getCriteria().get(1).getTitle());
         assertNotNull(weightedCriterionText);
         assertTrue(weightedCriterionText.contains("0.67 0.68"));
         assertTrue(weightedCriterionText.contains("export_adjusted: 0.68"));
+
+        evaluation.getCriterionOutcomes().get(0).setPoints(0.005D);
+        evaluation.getCriterionOutcomes().get(1).setPoints(1.46D);
+        evaluation = rubricsService.saveEvaluation(evaluation, siteId);
+        pdfText = extractPdfText(rubricsService.createPdf(siteId, rubric.getId(), AssignmentConstants.TOOL_ID,
+                toolItemId, evaluation.getEvaluatedItemId()));
+        assertTrue(pdfText.contains("export_total_points: 1.47"));
     }
 
     @Test

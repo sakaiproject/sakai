@@ -193,17 +193,7 @@ export class SakaiRubricCriterionStudent extends RubricsElement {
 
   updateTotalPoints() {
 
-    this.totalPoints = this.criteria.reduce((a, c) => {
-
-      if (c.pointoverride !== "" && c.pointoverride !== null && c.pointoverride !== undefined) {
-        return a + parseFloat(c.pointoverride);
-      } else if (c.selectedvalue) {
-        return a + parseFloat(c.selectedvalue);
-      }
-      return a;
-
-    }, 0);
-
+    this.totalPoints = this.totalCriterionPoints(this.criteria, this.weighted);
     this.ready = true;
   }
 

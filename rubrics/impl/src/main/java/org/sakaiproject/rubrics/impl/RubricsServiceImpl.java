@@ -1654,7 +1654,10 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
 
         if (showEvaluated) {
             Evaluation eval = optEvaluation.get();
-            points = eval.getCriterionOutcomes().stream().mapToDouble(CriterionOutcome::getPoints).sum();
+            points = rubric.getWeighted()
+                    ? eval.getCriterionOutcomes().stream().map(outcome -> BigDecimal.valueOf(outcome.getPoints()))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP).doubleValue()
+                    : eval.getCriterionOutcomes().stream().mapToDouble(CriterionOutcome::getPoints).sum();
             try {
                 studentName = userDirectoryService.getUser(eval.getEvaluatedItemOwnerId()).getDisplayName();
             } catch (UserNotDefinedException ex) {
@@ -1701,8 +1704,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
         header.setBackgroundColor(Color.LIGHT_GRAY);
 
         if (optEvaluation.isPresent()) {
-            double displayedPoints = rubric.getWeighted() ? roundPoints(points) : points;
-            paragraph.add(resourceLoader.getFormattedMessage("export_total_points", numberFormat.format(displayedPoints)));
+            paragraph.add(resourceLoader.getFormattedMessage("export_total_points", numberFormat.format(points)));
             paragraph.add(Chunk.NEWLINE);
         }
         paragraph.add(Chunk.NEWLINE);
@@ -2436,24 +2438,26 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
 
     private Rubric updateRubricMaxPoints(Rubric rubric) {
 
-        double divisor = weightDivisor(rubric);
-
-        Double maxPoints = rubric.getCriteria().stream().filter(c -> c.getRatings().size() > 0).reduce(0D, (m, c) -> {
-
-            // Get the highest possible score for this criterion
-            Double highest
-                = c.getRatings().stream().reduce(0D, (h, r) -> r.getPoints() > h ? r.getPoints() : h, Double::sum);
-
-            // Add it to the total, checking if it is weighted first
-            if (rubric.getWeighted() && highest > 0) {
-                return m + (highest * (decimalWeight(c.getWeight()) / divisor));
-            } else {
-                return m + highest;
+        double maxPoints = 0;
+        BigDecimal weightedTotal = BigDecimal.ZERO;
+        for (Criterion criterion : rubric.getCriteria()) {
+            double highest = criterion.getRatings().stream().mapToDouble(Rating::getPoints).max().orElse(0);
+            if (highest <= 0) {
+                continue;
             }
-        }, Double::sum);
+            if (rubric.getWeighted()) {
+                BigDecimal weight = BigDecimal.valueOf(decimalWeight(criterion.getWeight()));
+                weightedTotal = weightedTotal.add(BigDecimal.valueOf(highest).multiply(weight));
+            } else {
+                maxPoints += highest;
+            }
+        }
+        if (rubric.getWeighted()) {
+            maxPoints = weightedTotal.divide(BigDecimal.valueOf(weightDivisor(rubric)), 2, RoundingMode.HALF_UP).doubleValue();
+        }
         rubric.setModified(Instant.now());
         rubric.setLastModifiedBy(sessionManager.getCurrentSessionUserId());
-        rubric.setMaxPoints(rubric.getWeighted() ? roundPoints(maxPoints) : maxPoints);
+        rubric.setMaxPoints(maxPoints);
         return rubric;
     }
 
