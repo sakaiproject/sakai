@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -27,6 +28,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.sakaiproject.e2e.support.SakaiHelper;
 import org.sakaiproject.e2e.support.SakaiHelper.TestUser;
 import org.sakaiproject.e2e.support.SakaiUiTestBase;
 
@@ -454,9 +456,15 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     private void commentOnSubmission(String title, TestUser student) {
         samigo.assessmentRow(title).locator("a[id$=':authorIndexToScore1']").click();
         Locator row = page.locator("tr").filter(new Locator.FilterOptions().setHasText(student.username())).first();
-        row.locator("textarea").first().fill(GRADER_COMMENT);
+        Locator comment = row.locator("textarea").first();
+        // The page sets the comment boxes up once it has loaded; text typed before that can be lost.
+        assertThat(comment).hasAttribute("aria-owns", Pattern.compile(".+"),
+            new LocatorAssertions.HasAttributeOptions().setTimeout(SakaiHelper.SLOW_STATE_TIMEOUT_MS));
+        sakai.retryUntil(() -> comment.fill(GRADER_COMMENT), () -> assertThat(comment).hasValue(GRADER_COMMENT,
+            new LocatorAssertions.HasValueOptions().setTimeout(SakaiHelper.RETRY_CHECK_TIMEOUT_MS)));
         sakai.submitForm(() -> samigo.clickSubmit("Update"));
-        assertThat(row.locator("textarea").first()).hasValue(GRADER_COMMENT);
+        assertThat(comment).hasValue(GRADER_COMMENT,
+            new LocatorAssertions.HasValueOptions().setTimeout(SakaiHelper.SLOW_STATE_TIMEOUT_MS));
         samigo.openTool(course.toolUrl());
     }
 
