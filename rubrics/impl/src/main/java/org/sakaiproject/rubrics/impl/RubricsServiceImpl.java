@@ -1085,6 +1085,7 @@ public class RubricsServiceImpl implements RubricsService, EntityTransferrer {
             throw new IllegalArgumentException("Criterion title must not be blank");
         }
         bean.setDescription(sanitizeFormattedText(bean.getDescription()));
+        bean.setWeight(Objects.requireNonNullElse(bean.getWeight(), 0F));
         if (bean.getRatings() != null) {
             bean.getRatings().forEach(this::sanitizeRatingBean);
         }

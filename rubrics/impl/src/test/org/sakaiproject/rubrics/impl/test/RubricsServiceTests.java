@@ -874,6 +874,20 @@ public class RubricsServiceTests extends AbstractTransactionalJUnit4SpringContex
     }
 
     @Test
+    public void saveRubricTreatsNullWeightAsZero() {
+        switchToInstructor();
+        RubricTransferBean rubric = rubricsService.createDefaultRubric(siteId);
+        rubric.setWeighted(true);
+        rubric.getCriteria().get(0).setWeight(100F);
+        rubric.getCriteria().get(1).setWeight(null);
+
+        RubricTransferBean saved = rubricsService.saveRubric(rubric);
+        assertEquals(Float.valueOf(0F), saved.getCriteria().get(1).getWeight());
+        RubricTransferBean reloaded = rubricsService.getRubric(saved.getId()).orElseThrow();
+        assertEquals(Float.valueOf(0F), reloaded.getCriteria().get(1).getWeight());
+    }
+
+    @Test
     public void maxPoints() {
 
         switchToInstructor();
