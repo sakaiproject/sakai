@@ -63,18 +63,18 @@ class RubricsWeightedGradingTest extends SakaiUiTestBase {
 
         // 1.05 - 1.08: the weights can only be saved once they add up to 100%.
         Locator save = rubric.locator("button.save-weights");
-        RubricsToolUi.setWeight(rubric, first, "60");
+        RubricsToolUi.weight(first).fill("60");
         assertThat(range(first)).hasText("From 0 to 6 points");
         assertWeightedPoints(first, "3", "6");
         assertTotal(rubric, "60", false);
         assertThat(save).isDisabled();
-        RubricsToolUi.setWeight(rubric, second, "35");
+        RubricsToolUi.weight(second).fill("35");
         assertTotal(rubric, "95", false);
         assertThat(save).isDisabled();
-        RubricsToolUi.setWeight(rubric, second, "42");
+        RubricsToolUi.weight(second).fill("42");
         assertTotal(rubric, "102", false);
         assertThat(save).isDisabled();
-        RubricsToolUi.setWeight(rubric, second, "40");
+        RubricsToolUi.weight(second).fill("40");
         assertTotal(rubric, "100", true);
         assertThat(save).isEnabled();
 
@@ -193,8 +193,8 @@ class RubricsWeightedGradingTest extends SakaiUiTestBase {
 
     /** Sets the weights of the first two criteria and saves them. */
     private void saveWeights(Locator rubric, String first, String second) {
-        RubricsToolUi.setWeight(rubric, RubricsToolUi.criteria(rubric).nth(0), first);
-        RubricsToolUi.setWeight(rubric, RubricsToolUi.criteria(rubric).nth(1), second);
+        RubricsToolUi.weight(RubricsToolUi.criteria(rubric).nth(0)).fill(first);
+        RubricsToolUi.weight(RubricsToolUi.criteria(rubric).nth(1)).fill(second);
         assertTotal(rubric, "100", true);
         Locator save = rubric.locator("button.save-weights");
         assertThat(save).isEnabled();

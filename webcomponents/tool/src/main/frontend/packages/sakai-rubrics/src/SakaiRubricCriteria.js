@@ -19,17 +19,12 @@ export class SakaiRubricCriteria extends RubricsElement {
     siteId: { attribute: "site-id", type: String },
     criteria: { type: Array },
     weighted: { type: Boolean },
-    totalWeight: { attribute: "total-weight", type: String },
-    validWeight: { attribute: "valid-weight", type: Boolean },
-    maxPoints: { attribute: "max-points", type: String },
-    minPoints: { attribute: "min-points", type: String },
+    weights: { type: Object },
     isLocked: { attribute: "is-locked", type: Boolean },
     isDraft: { attribute: "is-draft", type: Boolean },
     _newRating: { state: true },
     _savingWeights: { state: true },
   };
-
-  _weightTimers = new Map();
 
   _criteriaReordered(e) {
 
@@ -159,77 +154,21 @@ export class SakaiRubricCriteria extends RubricsElement {
     this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
   }
 
-  _queueWeightChange(e) {
+  _weightChanged(criterion, input) {
 
-    const input = e.target;
-    input.setCustomValidity(Number.isFinite(this.parseWeightInput(input.value)) ? "" : this.tr("invalid_weight_number"));
-    clearTimeout(this._weightTimers.get(input));
-    this._weightTimers.set(input, setTimeout(() => {
-      this._weightTimers.delete(input);
-      this.emitWeightChanged(e);
-    }, 500));
-  }
-
-  emitWeightChanged(e) {
-
-    if (!e.target.validity.valid) {
+    const weight = this.parseWeightInput(input.value);
+    input.setCustomValidity(Number.isFinite(weight) ? "" : this.tr("invalid_weight_number"));
+    if (!input.validity.valid || criterion.weight === weight) {
       return;
     }
-    const value = this.parseWeightInput(e.target.value);
-    const id = parseInt(e.target.getAttribute("data-criterion-id"));
-    if (isNaN(id)) {
-      return;
-    }
-    this.letShareKnow();
-    this.dispatchEvent(new CustomEvent("weight-changed", { detail: { criterionId: id, value, criteria: this.criteria } }));
-    this.requestUpdate();
+
+    criterion.weight = weight;
+    this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
   }
 
-  flushWeightInputsToModel() {
-
-    const inputs = this.renderRoot.querySelectorAll("input[data-criterion-id]");
-    for (const input of inputs) {
-      if (!input.reportValidity()) {
-        return false;
-      }
-    }
-
-    // Include pending edits in the save without firing the same change again later.
-    this._weightTimers.forEach(timer => clearTimeout(timer));
-    this._weightTimers.clear();
-
-    let changed = false;
-    inputs.forEach(input => {
-      const id = parseInt(input.getAttribute("data-criterion-id"));
-      if (Number.isNaN(id)) {
-        return;
-      }
-      const criterion = this.criteria.find(c => c.id === id);
-      if (!criterion) {
-        return;
-      }
-      if (input.value === this.formatWeightForInput(criterion.weight)) {
-        return;
-      }
-      criterion.weight = this.parseWeightInput(input.value);
-      changed = true;
-    });
-    if (changed) {
-      this.dispatchEvent(new CustomEvent("refresh-total-weight", { detail: { criteria: this.criteria } }));
-      this.requestUpdate();
-    }
-    return true;
-  }
-
-  syncWeightInputsFromModel() {
-
-    this.criteria.forEach(criterion => {
-      const input = this.renderRoot.querySelector(`#weight_input_${criterion.id}`);
-      if (!input || this._weightTimers.has(input) || !input.validity.valid) {
-        return;
-      }
-      input.value = this.formatWeightForInput(criterion.weight);
-    });
+  reportWeightValidity() {
+    const invalid = this.renderRoot.querySelector("input[data-criterion-id]:invalid");
+    return !invalid || invalid.reportValidity();
   }
 
   addRating(e) {
@@ -274,24 +213,11 @@ export class SakaiRubricCriteria extends RubricsElement {
     .catch(error => this.reportSaveError(error));
   }
 
-  // SAK-47640 - Get the maximum and minimum possible grade of the criterion,
-  // multiplying the max-min rating points of the criterion by the criterion weight
-  getCriterionMaxPoints(criterionId) {
-    return this.getCriterionPoints(criterionId, Math.max);
-  }
-
-  getCriterionMinPoints(criterionId) {
-    return this.getCriterionPoints(criterionId, Math.min);
-  }
-
-  getCriterionPoints(criterionId, minOrMax) {
-
-    const criterion = this.criteria.find(c => c.id == criterionId);
-
-    const divisor = this.weightDivisor(this.criteria);
-    const points = criterion.ratings.map(rating => this.weightedPoints(rating.points, criterion.weight, divisor));
-
-    return minOrMax(...points).toLocaleString(this.locale);
+  _criterionRange(points) {
+    return this.tr("min_max_points", [
+      Math.min(...points).toLocaleString(this.locale),
+      Math.max(...points).toLocaleString(this.locale),
+    ]);
   }
 
   cloneCriterion(e) {
@@ -337,7 +263,7 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   saveWeights() {
 
-    if (this._savingWeights || (!this.isDraft && !this.validWeight)) {
+    if (this._savingWeights || (!this.isDraft && !this.weights.valid)) {
       return;
     }
     this._savingWeights = true;
@@ -398,7 +324,12 @@ export class SakaiRubricCriteria extends RubricsElement {
 
   render() {
 
-    const divisor = this.weightDivisor(this.criteria);
+    const scores = this.criteria.map(c => c.ratings.map(r =>
+      this.weighted ? this.weightedPoints(r.points, c.weight, this.weights.divisor) : r.points));
+    const maxima = scores.map(points => Math.max(0, ...points));
+    const total = this.sumValues(maxima, this.weighted);
+    const maxPoints = this.weighted ? this.formatWeightedPoints(total) : total.toLocaleString(this.locale);
+
     return html`
       ${this.renderSaveError()}
       ${this._newRating ? html`
@@ -414,7 +345,7 @@ export class SakaiRubricCriteria extends RubricsElement {
       ` : nothing }
       <sakai-reorderer drop-class="criterion-row" @reordered=${this._criteriaReordered}>
         <div data-rubric-id="${this.rubricId}" class="criterion style-scope sakai-rubric-criterion">
-        ${repeat(this.criteria, c => c.id, c => html`
+        ${repeat(this.criteria, c => c.id, (c, index) => html`
           ${this.isCriterionGroup(c) ? html`
             <div id="criterion_row_${c.id}" data-criterion-id="${c.id}" data-reorderable-id="${c.id}" class="criterion-row criterion-group">
               <div class="criterion-detail criterion-title">
@@ -479,11 +410,11 @@ export class SakaiRubricCriteria extends RubricsElement {
                 ${this.weighted ? html`
                   <div class="weight-field">
                     ${!this.isLocked ? html`
-                      <div class="field-item form-group input-group-sm ${this.validWeight ? "" : "weight-error"}">
+                      <div class="field-item form-group input-group-sm ${this.weights.valid ? "" : "weight-error"}">
                         <label
                           for="weight_input_${c.id}"
                           class="form-control-label"
-                          title="${!this.validWeight ? tr("total_weight_wrong") : ""}"
+                          title="${!this.weights.valid ? tr("total_weight_wrong") : ""}"
                         >
                           <sr-lang key="weight">Weight</sr-lang>
                         </label>
@@ -493,19 +424,19 @@ export class SakaiRubricCriteria extends RubricsElement {
                           type="text"
                           class="form-control"
                           placeholder="0.0"
-                          @input="${this._queueWeightChange}"
+                          @input=${e => this._weightChanged(c, e.target)}
                           value="${this.formatWeightForInput(c.weight)}"
-                          title="${!this.validWeight ? tr("total_weight_wrong") : ""}"
+                          title="${!this.weights.valid ? tr("total_weight_wrong") : ""}"
                         >
                         <span class="form-control-label"
-                          title="${!this.validWeight ? tr("total_weight_wrong") : ""}"
+                          title="${!this.weights.valid ? tr("total_weight_wrong") : ""}"
                         >
                           <sr-lang key="percent_sign">%</sr-lang>
                         </span>
                       </div>
                     ` : nothing }
                     <div class="field-item">
-                      <span>${this.tr("min_max_points", [ this.getCriterionMinPoints(c.id), this.getCriterionMaxPoints(c.id) ])}</span>
+                      <span>${this._criterionRange(scores[index])}</span>
                     </div>
                   </div>
                 ` : nothing }
@@ -545,7 +476,7 @@ export class SakaiRubricCriteria extends RubricsElement {
                       <span class="points">
                         ${this.weighted && r.points !== 0 ? html`
                           <b>
-                            (${this.formatWeightedPoints(this.weightedPoints(r.points, c.weight, divisor))})
+                            (${this.formatWeightedPoints(scores[index][i])})
                           </b>
                         ` : nothing }
                         ${parseFloat(r.points).toLocaleString(this.locale)} <sr-lang key="points">Points</sr-lang>
@@ -588,7 +519,7 @@ export class SakaiRubricCriteria extends RubricsElement {
       </sakai-reorderer>
       ${!this.weighted ? html `
         <div class="rubric-totals mb-3">
-          <span class="fw-bold">${this.tr("total_grade")}</span> ${this.maxPoints}
+          <span class="fw-bold">${this.tr("total_grade")}</span> ${maxPoints}
         </div>
       ` : nothing }
       ${!this.isLocked ? html`
@@ -597,20 +528,20 @@ export class SakaiRubricCriteria extends RubricsElement {
             <div class="card mb-3 p-2 w-25">
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="fw-bold">${this.tr("total_weight")}</span>
-                <span class="${!this.validWeight ? "text-danger" : ""}">${this.totalWeight}%</span>
+                <span class="${!this.weights.valid ? "text-danger" : ""}">${this.weights.total.toLocaleString(this.locale)}%</span>
               </div>
               <div class="d-flex justify-content-between align-items-center">
                 <span class="fw-bold">${this.tr("total_grade")}</span>
-                <span>${this.maxPoints}</span>
+                <span>${maxPoints}</span>
               </div>
             </div>
             <div id="weight-save-help-${this.rubricId}"
-                class="weight-save-help ${!this.isDraft && !this.validWeight ? "sak-banner-warn" : ""}"
-                role="status">${!this.isDraft && !this.validWeight ? this.tr("published_invalid_weights") : nothing}</div>
+                class="weight-save-help ${!this.isDraft && !this.weights.valid ? "sak-banner-warn" : ""}"
+                role="status">${!this.isDraft && !this.weights.valid ? this.tr("published_invalid_weights") : nothing}</div>
             <button type="button" class="btn btn-link save-weights"
                 @click="${this.saveWeights}"
-                aria-describedby=${ifDefined(!this.isDraft && !this.validWeight ? `weight-save-help-${this.rubricId}` : undefined)}
-                ?disabled=${this._savingWeights || (!this.isDraft && !this.validWeight)}>
+                aria-describedby=${ifDefined(!this.isDraft && !this.weights.valid ? `weight-save-help-${this.rubricId}` : undefined)}
+                ?disabled=${this._savingWeights || (!this.isDraft && !this.weights.valid)}>
               <span class="add fa fa-save" aria-hidden="true"></span>
               ${this._i18n.save_weights}
             </button>

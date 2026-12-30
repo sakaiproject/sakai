@@ -1,6 +1,5 @@
 import { RubricsElement } from "./RubricsElement.js";
 import { html, nothing } from "lit";
-import { ifDefined } from "lit/directives/if-defined.js";
 import "../sakai-rubric-criteria.js";
 import "../sakai-rubric-criteria-readonly.js";
 import "../sakai-rubric-edit.js";
@@ -19,10 +18,7 @@ export class SakaiRubric extends RubricsElement {
     _shareIcon: { state: true },
     _weightedIcon: { state: true },
     _savingWeighted: { state: true },
-    _totalWeight: { state: true },
-    _validWeight: { state: true },
-    _maxPoints: { state: true },
-    _minPoints: { state: true },
+    _weights: { state: true },
     _renderCriteria: { state: true },
   };
 
@@ -43,7 +39,6 @@ export class SakaiRubric extends RubricsElement {
     this._rubric = value;
     !this._rubric.criteria && (this._rubric.criteria = []);
     this.handleRefreshTotalWeight();
-    this.handleDraftBtn();
     this.handleWeightBtn();
     this.handleShareBtn();
     this.requestUpdate("rubric", old);
@@ -244,13 +239,9 @@ export class SakaiRubric extends RubricsElement {
             rubric-id="${this.rubric.id}"
             site-id="${this.rubric.ownerId}"
             .criteria="${this.rubric.criteria}"
-            @weight-changed=${this.handleCriterionWeightChange}
             @refresh-total-weight=${this.handleRefreshTotalWeight}
             .weighted=${this.rubric.weighted}
-            total-weight="${ifDefined(this._totalWeight)}"
-            ?valid-weight="${this._validWeight}"
-            max-points="${ifDefined(this._maxPoints)}"
-            min-points="${ifDefined(this._minPoints)}"
+            .weights=${this._weights}
             ?is-locked="${this.rubric.locked}"
             ?is-draft="${this.rubric.draft}">
           </sakai-rubric-criteria>
@@ -300,34 +291,29 @@ export class SakaiRubric extends RubricsElement {
 
   saveCriterionWeights() {
 
-    if (!this._prepareWeightedCriteriaForSave({ requireValid: !this.rubric.draft })) {
+    if (!this._validateWeights({ requireValid: !this.rubric.draft })) {
       return Promise.resolve();
     }
 
     const save = this.patchRubric(this.criterionWeightPatch());
     save.then(() => {
-      this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
       this.dispatchEvent(new SharingChangeEvent());
       this._revealBanner(".sak-banner-success");
     }).catch(error => this.reportSaveError(error));
     return save;
   }
 
-  _prepareWeightedCriteriaForSave({ requireValid }) {
+  _validateWeights({ requireValid }) {
 
     if (!this.rubric.weighted) {
       return true;
     }
 
     const criteriaEl = this.renderRoot.querySelector("sakai-rubric-criteria");
-    if (criteriaEl && !criteriaEl.flushWeightInputsToModel()) {
+    if (criteriaEl && !criteriaEl.reportWeightValidity()) {
       return false;
     }
-    this.handleRefreshTotalWeight();
-    this.handleDraftBtn();
-
-    // Only the total is rounded. Save each criterion at its entered precision.
-    if (requireValid && !this._validWeight) {
+    if (requireValid && !this._weights.valid) {
       this._revealBanner(".invalid-weight-banner");
       return false;
     }
@@ -353,57 +339,27 @@ export class SakaiRubric extends RubricsElement {
     }
   }
 
-  handleCriterionWeightChange(e) {
-
-    const payload = e.detail;
-
-    this.rubric.criteria = payload.criteria;
-    const criterionModified = this.rubric.criteria.find(el => el.id === payload.criterionId);
-    const oldValue = criterionModified.weight;
-
-    criterionModified.weight = this.toNumericWeight(payload.value);
-    if (oldValue === criterionModified.weight) {
-      return;
-    }
-
-    const total = this.sumCriterionWeights(this.rubric.criteria);
-
-    this._validWeight = this.areWeightsValid(total);
-    this._totalWeight = this.roundToHundredths(total).toLocaleString(this.locale);
-    this._maxPoints = this.getMaxPoints(this.rubric.criteria);
-    this._minPoints = this.getMinPoints(this.rubric.criteria);
-    this.requestUpdate();
-    this.handleDraftBtn();
-  }
-
   handleRefreshTotalWeight(e) {
 
-    if (e && e.detail.criteria) {
+    if (e) {
       this.rubric.criteria = e.detail.criteria;
     }
-    this.rubric.criteria.forEach(cr => {
-      cr.weight = this.toNumericWeight(cr.weight);
-    });
-    const total = this.sumCriterionWeights(this.rubric.criteria);
-    this._validWeight = this.areWeightsValid(total);
-    this._totalWeight = this.roundToHundredths(total).toLocaleString(this.locale);
-    this._maxPoints = this.getMaxPoints(this.rubric.criteria);
-    this._minPoints = this.getMinPoints(this.rubric.criteria);
+    this._weights = this.weightSummary(this.rubric.criteria);
+    this.handleDraftBtn();
   }
 
   get _draftToggleDisabled() {
 
-    return this.rubric.draft ? this.rubric.weighted && !this._validWeight : Boolean(this.rubric.associated);
+    return this.rubric.draft ? this.rubric.weighted && !this._weights.valid : Boolean(this.rubric.associated);
   }
 
   draftChange() {
 
-    // Validate drafts after reading the current inputs so invalid weights can show the warning.
     if (!this.rubric.draft && this.rubric.associated) {
       return;
     }
 
-    if (!this._prepareWeightedCriteriaForSave({ requireValid: this.rubric.draft })) {
+    if (!this._validateWeights({ requireValid: this.rubric.draft })) {
       return;
     }
 
@@ -414,7 +370,7 @@ export class SakaiRubric extends RubricsElement {
       { op: "replace", path: "/draft", value: this.rubric.draft },
       ...this.criterionWeightPatch(),
     ]).then(() => {
-      this.renderRoot.querySelector("sakai-rubric-criteria")?.syncWeightInputsFromModel();
+      this.dispatchEvent(new SharingChangeEvent());
       this.handleDraftBtn();
       this.requestUpdate();
     }).catch(error => {
@@ -432,7 +388,7 @@ export class SakaiRubric extends RubricsElement {
     const previousWeights = this.rubric.criteria.map(criterion => criterion.weight);
     this.rubric.weighted = !this.rubric.weighted;
     if (this.rubric.weighted) {
-      if (!this.rubric.criteria.some(criterion => criterion.weight !== 0)) {
+      if (!this.rubric.criteria.some(criterion => this.toNumericWeight(criterion.weight) !== 0)) {
         // Initialize weights only when none have been configured.
         const firstCriterion = this.rubric.criteria.find(criterion => criterion.ratings?.length > 0);
         if (firstCriterion) { firstCriterion.weight = 100; }
@@ -469,7 +425,7 @@ export class SakaiRubric extends RubricsElement {
     if (this.rubric.draft) {
       this.draftIcon = "fa-eye-slash highlight";
       if (this.rubric.weighted) {
-        if (!this._validWeight) {
+        if (!this._weights.valid) {
           this.draftLabel = this.tr("draft_invalid_weight_publish") + this.tr("total_weight_wrong");
         } else {
           this.draftLabel = this.tr("draft_turn_off") + this.tr("draft_save_weights");
@@ -524,26 +480,5 @@ export class SakaiRubric extends RubricsElement {
 
     const sakaiRubricPdf = this.querySelector("sakai-rubric-pdf");
     sakaiRubricPdf && sakaiRubricPdf.requestUpdate();
-  }
-
-
-  // SAK-47640 - Get the maximum and minimum possible grade of the whole rubric,
-  // multiplying the max-min rating points of each criterion by the criterion weight, and adding them up
-  getMaxPoints(criterions) {
-    return this.getPoints(criterions, (...points) => Math.max(0, ...points));
-  }
-
-  getMinPoints(criterions) {
-    return this.getPoints(criterions, Math.min);
-  }
-
-  getPoints(criterions, minOrMax) {
-
-    const divisor = this.rubric.weighted ? this.weightDivisor(criterions) : 100;
-
-    const scores = criterions.filter(c => c.ratings.length)
-      .map(c => minOrMax(...c.ratings.map(r => this.rubric.weighted ? this.weightedPoints(r.points, c.weight, divisor) : r.points)));
-    const totalPoints = this.sumValues(scores, this.rubric.weighted);
-    return totalPoints.toLocaleString(this.locale, this.rubric.weighted ? { maximumFractionDigits: 2 } : undefined);
   }
 }

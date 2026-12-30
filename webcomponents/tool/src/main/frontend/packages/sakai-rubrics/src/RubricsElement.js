@@ -180,14 +180,16 @@ export class RubricsElement extends SakaiElement {
     return this.sumValues(scores, weighted);
   }
 
-  sumCriterionWeights(criteria) {
-    return this.sumValues(criteria.map(c => this.toNumericWeight(c.weight)), true);
+  weightSummary(criteria) {
+    const sum = this.sumValues(criteria.map(c => this.toNumericWeight(c.weight)), true);
+    const total = this.roundToHundredths(sum);
+    const valid = total === 100;
+    // Normalize only valid totals. Incomplete rubrics still preview each weight as a percentage.
+    return { total, valid, divisor: valid ? sum : 100 };
   }
 
   weightDivisor(criteria) {
-    // Normalize only valid totals. Incomplete rubrics still preview each weight as a percentage.
-    const total = this.sumCriterionWeights(criteria);
-    return this.areWeightsValid(total) ? total : 100;
+    return this.weightSummary(criteria).divisor;
   }
 
   weightedPoints(points, weight, divisor) {
@@ -196,10 +198,6 @@ export class RubricsElement extends SakaiElement {
 
   formatWeightedPoints(points) {
     return points.toLocaleString(this.locale, { maximumFractionDigits: 2 });
-  }
-
-  areWeightsValid(total) {
-    return this.roundToHundredths(total) === 100;
   }
 
   openRubricsTab(tabId) {
