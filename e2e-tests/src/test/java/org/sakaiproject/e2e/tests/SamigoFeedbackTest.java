@@ -192,6 +192,21 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     }
 
     @Test
+    void questionScoresAndFeedbackDoNotRevealSubmittedAnswers() {
+        String title = quiz("Hidden answers");
+        publish(title, ON_SUBMISSION, false);
+        try (SamigoStudent student = newStudent()) {
+            takeQuiz(student, title, false, true);
+            changeFeedback(title, ON_SUBMISSION, QUESTION_SCORES, QUESTION_LEVEL);
+
+            Locator feedback = openFeedback(student);
+            assertThat(feedback).containsText(QUESTION_FEEDBACK);
+            assertThat(feedback.locator("input.adjustedScore").nth(1)).hasValue(Pattern.compile("^10(\\.0+)?$"));
+            assertThat(feedback.locator("input[type='radio']:checked")).hasCount(0);
+        }
+    }
+
+    @Test
     void feedbackShowsEachComponentTheInstructorTurnsOn() {
         String title = quiz("Quiz Settings 2");
         publish(title, ON_SUBMISSION, false);

@@ -1754,6 +1754,11 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 
     itemBean.setKey(key);
 
+    // Scores and question feedback need the grading data even when the response is hidden.
+    if (delivery.getActionMode() == DeliveryBean.REVIEW_ASSESSMENT && !delivery.getFeedbackComponent().getShowResponse()) {
+      itemBean.setItemGradingDataArray(Collections.emptyList());
+    }
+
     // Delete this
     itemBean.setShuffledAnswers(myanswers);
 
