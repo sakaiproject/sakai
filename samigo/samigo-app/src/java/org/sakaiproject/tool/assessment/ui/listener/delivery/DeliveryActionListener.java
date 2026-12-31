@@ -331,6 +331,7 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
               delivery.setHasAssessmentGradingAttachment(
             		  agData.getAssessmentGradingAttachmentList() != null && agData.getAssessmentGradingAttachmentList().size() > 0);
               delivery.setAssessmentGradingId(agData.getAssessmentGradingId());
+              delivery.setReviewAgentId(agData.getAgentId());
               delivery.setOutcome("takeAssessment");
               delivery.setSecureDeliveryHTMLFragment( "" );
               delivery.setBlockDelivery( false );
@@ -3017,6 +3018,10 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 		  	if (delivery.getAssessmentGrading() != null) {
 		  		agentId = delivery.getAssessmentGrading().getAgentId();
 		  	}
+			else if (delivery.getActionMode() == DeliveryBean.REVIEW_ASSESSMENT) {
+				// Hidden responses leave no item grading data to seed calculated questions.
+				agentId = delivery.getReviewAgentId();
+			}
 		  	else { // Instructor or TA is accessing the data
 		  		if (itemBean.getItemGradingDataArray().size() == 0) {
 		  			return "error";

@@ -453,6 +453,9 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
   private Long assessmentGradingId;
 
   @Getter @Setter
+  private String reviewAgentId;
+
+  @Getter @Setter
   private Long nextAssessmentGradingId;
 
   // CALCULATED_QUESTION

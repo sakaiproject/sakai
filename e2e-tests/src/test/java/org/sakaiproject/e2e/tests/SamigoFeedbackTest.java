@@ -194,12 +194,23 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
     @Test
     void questionScoresAndFeedbackDoNotRevealSubmittedAnswers() {
         String title = quiz("Hidden answers");
+        samigo.startQuestion(1, "Calculated Question");
+        samigo.points("10");
+        samigo.calculated("Add {x} plus {y} plus {z} {{total}}", "{x} + {y} + {z}");
+        samigo.saveQuestion();
         publish(title, ON_SUBMISSION, false);
         try (SamigoStudent student = newStudent()) {
-            takeQuiz(student, title, false, true);
+            student.ui.begin(title);
+            student.ui.question(MC_TEXT).locator("input[type='radio']").nth(1).check();
+            student.ui.question(TF_TEXT).locator("input[type='radio']").first().check();
+            String prompt = student.page.locator(".calcq-question-text").first().innerText().trim();
+            student.page.locator(".calculatedQuestionInput").fill("98765");
+            student.ui.submitForGrading();
             changeFeedback(title, ON_SUBMISSION, QUESTION_SCORES, QUESTION_LEVEL);
 
             Locator feedback = openFeedback(student);
+            assertThat(feedback.locator(".calcq-question-text").first()).hasText(prompt);
+            assertThat(feedback).not().containsText("98765");
             assertThat(feedback).containsText(QUESTION_FEEDBACK);
             assertThat(feedback.locator("input.adjustedScore").nth(1)).hasValue(Pattern.compile("^10(\\.0+)?$"));
             assertThat(feedback.locator("input[type='radio']:checked")).hasCount(0);
