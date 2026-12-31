@@ -1755,9 +1755,6 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 
     itemBean.setKey(key);
 
-    boolean hideResponse = delivery.getActionMode() == DeliveryBean.REVIEW_ASSESSMENT
-            && !delivery.getFeedbackComponent().getShowResponse();
-
     // Delete this
     itemBean.setShuffledAnswers(myanswers);
 
@@ -1821,9 +1818,7 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
                data.getPublishedAnswerId().equals(answer.getId())))
           {
             selectionBean.setItemGradingData(data);
-            if (!hideResponse) {
-              selectionBean.setResponse(true);
-            }
+            selectionBean.setResponse(true); //<-- is this redundant?
           }
         }
 
@@ -1891,6 +1886,10 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 
         populateMatching(item, itemBean, publishedAnswerHash, agentString);
     }
+    else if (item.getTypeId().equals(TypeIfc.EXTENDED_MATCHING_ITEMS))
+    {
+        populateEMI(item, itemBean, publishedAnswerHash);
+    }
     else if (item.getTypeId().equals(TypeIfc.FILL_IN_BLANK)) // fill in the blank
     {
       populateFib(item, itemBean, publishedAnswerHash);
@@ -1898,21 +1897,6 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
     else if (item.getTypeId().equals(TypeIfc.FILL_IN_NUMERIC)) //numeric response
     {
       populateFin(item, itemBean, publishedAnswerHash);
-    }
-    // CALCULATED_QUESTION
-    else if (item.getTypeId().equals(TypeIfc.CALCULATED_QUESTION))
-    {
-        populateCalculatedQuestion(item, itemBean, delivery);
-    }
-
-    // Matching feedback, blank correctness and calculated variables all need the submission.
-    if (hideResponse) {
-      itemBean.setItemGradingDataArray(Collections.emptyList());
-    }
-
-    if (item.getTypeId().equals(TypeIfc.EXTENDED_MATCHING_ITEMS))
-    {
-        populateEMI(item, itemBean, publishedAnswerHash);
     }
     else if (item.getTypeId().equals(TypeIfc.ESSAY_QUESTION)) 
     {
@@ -1924,6 +1908,11 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
     else if (item.getTypeId().equals(TypeIfc.MATRIX_CHOICES_SURVEY))
     {
     	populateMatrixChoices(item, itemBean, publishedAnswerHash);
+    }
+    // CALCULATED_QUESTION
+    else if (item.getTypeId().equals(TypeIfc.CALCULATED_QUESTION))
+    {
+        populateCalculatedQuestion(item, itemBean, delivery);
     }
     else if (item.getTypeId().equals(TypeIfc.IMAGEMAP_QUESTION))
     {

@@ -88,7 +88,7 @@ should be included in file importing DeliveryMessages
 
    <h:column>
       <h:dataTable value="#{matching.emiResponseAndCorrectStatusList}" var="responseAndCorrectStatus"  styleClass="noBorder" cellspacing="0"
-       rendered="#{delivery.actionString=='reviewAssessment'
+       rendered="#{(delivery.actionString=='reviewAssessment' && delivery.showResponse)
              || delivery.actionString=='gradeAssessment'}"
       >
         <h:column rendered="#{(delivery.feedback eq 'true' && delivery.feedbackComponent.showCorrectResponse && 

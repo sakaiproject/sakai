@@ -33,6 +33,7 @@ should be included in file importing DeliveryMessages
   <%@ include file="/jsf/delivery/item/attachment.jsp" %>
 
   <h:outputText escape="false" value="<hr style='border:none;border-top:solid black 1px'/>" />
+  <h:panelGroup rendered="#{delivery.showResponse}">
   <f:verbatim><h4 class="imagemap_legend"></f:verbatim><h:outputText value="#{delivery.actionString=='gradeAssessment' ? commonMessages.student_response : deliveryMessages.imagemap_legend1}"  escape="false"/><f:verbatim></h4></f:verbatim>
 
 <f:verbatim>
@@ -55,9 +56,13 @@ should be included in file importing DeliveryMessages
 				<input type='button' id='btnReset_</f:verbatim><h:outputText value="#{part.number}_#{question.sequence}"/><f:verbatim>' value='</f:verbatim><h:outputText value="#{deliveryMessages.reset_selection}"/><f:verbatim>' onclick="resetImageMap(this.id.replace('btnReset_', ''))" />
                                 <span class="imagemap_legend"></f:verbatim><h:outputText value="#{deliveryMessages.imagemap_legend2}"  escape="false"/><f:verbatim></span>
 			</div>
-		</div> 
 	</f:verbatim>
 </h:panelGroup>
+<f:verbatim></div></f:verbatim>
+  </h:panelGroup>
+  <t:dataList rendered="#{!delivery.showResponse}" value="#{question.matchingArray}" var="area" layout="simple">
+    <h:panelGroup layout="block"><h:outputText value="#{area.text}" /></h:panelGroup>
+  </t:dataList>
     <div id="imageMapContainer_<h:outputText value="#{part.number}_#{question.sequence}"/>" class='studentImageContainer'>
         <img id='imageMapStudentImg' src='<h:outputText value="#{question.imageSrc}" />' alt='<h:outputText value="#{question.imageAltText}" />'>
     </div>
@@ -93,13 +98,13 @@ should be included in file importing DeliveryMessages
 			<f:facet name="header"><h:outputText value="#{commonMessages.correct_response}"/></f:facet>
 			<h:outputText value="#{summary.correctArea}"/>
 		</h:column>
-		<h:column>
+		<h:column rendered="#{delivery.showResponse}">
 			<f:facet name="header"><h:outputText value="#{commonMessages.student_response}"/></f:facet>
 			<h:outputText value="#{evaluationMessages.no_answer}" rendered="#{!summary.responsePresent}"/>
 			<h:outputText value="#{evaluationMessages.outside_area}" rendered="#{summary.responsePresent and summary.studentArea == null}"/>
 			<h:outputText value="#{summary.studentArea}" rendered="#{summary.studentArea != null}"/>
 		</h:column>
-		<h:column>
+		<h:column rendered="#{delivery.showResponse}">
 			<f:facet name="header"><h:outputText value="#{evaluationMessages.status}"/></f:facet>
 			<h:panelGroup rendered="#{summary.correct}" styleClass="si si-check-lg"/>
 			<h:panelGroup rendered="#{!summary.correct}" styleClass="si si-remove feedBackCross"/>

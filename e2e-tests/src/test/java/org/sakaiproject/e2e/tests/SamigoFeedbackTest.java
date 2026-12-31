@@ -202,6 +202,11 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         samigo.points("10");
         samigo.questionText("The capital of France is {Paris}.");
         samigo.saveQuestion();
+        samigo.startQuestion(1, "Hot Spot");
+        samigo.points("10");
+        page.locator("[id='itemForm:questionRequireAllOk:1']").check();
+        samigo.hotSpot("Click the blue square.", "Blue square");
+        samigo.saveQuestion();
         publish(title, ON_SUBMISSION, false);
         try (SamigoStudent student = newStudent()) {
             student.ui.begin(title);
@@ -210,12 +215,16 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             String prompt = student.page.locator(".calcq-question-text").first().innerText().trim();
             student.page.locator(".calculatedQuestionInput").fill("98765");
             student.ui.question("The capital of France").locator("input[type='text']").fill("Paris");
+            Locator hotSpot = student.ui.question("Click the blue square.");
+            assertThat(hotSpot).containsText("Blue square");
+            hotSpot.locator("#imageMapStudentImg").click(new Locator.ClickOptions().setPosition(50, 50));
             student.ui.submitForGrading();
             changeFeedback(title, ON_SUBMISSION, QUESTION_SCORES, QUESTION_LEVEL);
 
             Locator feedback = openFeedback(student);
             assertThat(feedback.locator(".calcq-question-text").first()).hasText(prompt);
             assertThat(feedback).not().containsText("98765");
+            assertThat(hotSpot).containsText("Blue square");
             assertThat(feedback).containsText(QUESTION_FEEDBACK);
             assertThat(feedback.locator("input.adjustedScore").nth(1)).hasValue(Pattern.compile("^10(\\.0+)?$"));
             assertThat(feedback.locator("input[type='radio']:checked")).hasCount(0);
@@ -226,6 +235,16 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             assertThat(feedback.locator("input[type='radio']:checked")).hasCount(0);
             assertThat(student.ui.question("The capital of France").locator(".si-check-lg")).hasCount(1);
             assertThat(feedback).not().containsText("Paris");
+
+            changeFeedback(title, ON_SUBMISSION, ANSWER_KEY, CORRECT_ANSWER);
+            openFeedback(student);
+            assertThat(hotSpot.locator(".image-map-summary th")).hasCount(2);
+            assertThat(hotSpot.locator("[id$=':serializedImageMap']")).hasCount(0);
+
+            changeFeedback(title, ON_SUBMISSION, ANSWER_KEY, CORRECT_ANSWER, STUDENT_ANSWERS);
+            openFeedback(student);
+            assertThat(hotSpot.locator(".image-map-summary .si-check-lg")).hasCount(1);
+            assertThat(hotSpot.locator("[id$=':serializedImageMap']")).hasValue(Pattern.compile(".*click.*"));
         }
     }
 

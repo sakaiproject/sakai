@@ -67,7 +67,7 @@ rendered="#{delivery.actionString=='takeAssessment'
 <f:verbatim><br /></f:verbatim>
 <f:verbatim><div id="</f:verbatim><h:outputText value="question#{question.itemData.itemId}" /><f:verbatim>" style="</f:verbatim><h:outputText value="display:none;" rendered="#{question==null or question.hasNoMedia}" /><f:verbatim>" ></f:verbatim>
 
-  <h:panelGrid cellpadding="10" columns="1">
+  <h:panelGrid rendered="#{delivery.showResponse}" cellpadding="10" columns="1">
     <h:panelGroup>
       <script>
         var audio = new Audio();

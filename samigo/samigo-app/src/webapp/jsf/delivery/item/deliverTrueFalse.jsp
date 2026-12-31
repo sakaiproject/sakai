@@ -32,7 +32,7 @@ should be included in file importing DeliveryMessages
 
   <h:dataTable value="#{question.itemData.itemTextArraySorted}" var="itemText">
    <h:column rendered="#{delivery.feedback eq 'true' &&
-           delivery.feedbackComponent.showCorrectResponse && !delivery.noFeedback=='true'}">
+           delivery.showResponse && delivery.feedbackComponent.showCorrectResponse && !delivery.noFeedback=='true'}">
       <h:dataTable value="#{question.answers}" var="answer">
         <h:column>
           <h:panelGroup id="image" rendered="#{answer.description eq 'true' && question.responseId eq answer.value}"
@@ -45,9 +45,12 @@ should be included in file importing DeliveryMessages
      </h:dataTable>
    </h:column>
    <h:column>
-      <h:selectOneRadio id="question" styleClass="tableTF" value="#{question.responseId}" layout="pagedirection" 
+      <h:selectOneRadio id="question" rendered="#{delivery.showResponse}" styleClass="tableTF" value="#{question.responseId}" layout="pagedirection"
         disabled="#{delivery.actionString=='reviewAssessment'
                  || delivery.actionString=='gradeAssessment'}" >
+        <f:selectItems value="#{question.answers}" />
+      </h:selectOneRadio>
+      <h:selectOneRadio rendered="#{!delivery.showResponse}" styleClass="tableTF" layout="pagedirection" disabled="true">
         <f:selectItems value="#{question.answers}" />
       </h:selectOneRadio>
    </h:column>
@@ -62,7 +65,7 @@ should be included in file importing DeliveryMessages
 	</h:commandLink> 
   </h:panelGroup>
 
-  <h:panelGroup rendered="#{question.itemData.hasRationale}">
+  <h:panelGroup rendered="#{delivery.showResponse && question.itemData.hasRationale}">
     <f:verbatim><br /><br /></f:verbatim>
     <h:outputLabel for="rationale" value="#{deliveryMessages.rationale}" />
     <f:verbatim><br /></f:verbatim>

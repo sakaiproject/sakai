@@ -44,7 +44,7 @@ should be included in file importing DeliveryMessages
    </h:column>
    <h:column>
      <t:selectOneMenu value="#{matching.response}" escape="false"
-                      rendered="#{delivery.actionString != 'reviewAssessment' || delivery.feedbackComponent.showResponse}"
+                      rendered="#{delivery.showResponse}"
                       disabled="#{delivery.actionString=='reviewAssessment' || delivery.actionString=='gradeAssessment'}">
        <f:selectItems value="#{matching.choices}" />
      </t:selectOneMenu>
