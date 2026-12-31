@@ -46,7 +46,7 @@ should be included in file importing DeliveryMessages
 
 
   <h:panelGroup layout="block" styleClass="mcscFixUp mcscFixUpClassForSelector-#{question.itemData.itemId}">
-  <h:panelGroup layout="block" styleClass="mcscFixUpSource">
+  <h:panelGroup layout="block" styleClass="mcscFixUpSource" rendered="#{delivery.showResponse}">
   <h:selectOneRadio id="samigo-mc-select-one" required="false" value="#{question.responseId}" layout="pagedirection"
                     disabled="#{delivery.actionString=='reviewAssessment' || delivery.actionString=='gradeAssessment'}" >
        <f:selectItems value="#{question.selectItemPartsMC}" />
@@ -55,7 +55,7 @@ should be included in file importing DeliveryMessages
 
 
   <t:dataList layout="unorderedList" styleClass="samigo-question" itemStyleClass="samigo-question-answer" value="#{question.selectionArray}" var="selection">
-    <h:panelGroup rendered="#{delivery.feedback eq 'true' && delivery.feedbackComponent.showCorrectResponse && !delivery.noFeedback=='true' && question.itemData.typeId != 3}">
+    <h:panelGroup rendered="#{delivery.feedback eq 'true' && delivery.showResponse && delivery.feedbackComponent.showCorrectResponse && !delivery.noFeedback=='true' && question.itemData.typeId != 3}">
       <h:panelGroup id="image"
         rendered="#{(selection.answer.isCorrect eq 'true' || (question.itemData.partialCreditFlag && selection.answer.partialCredit gt 0)) && selection.response}"
         styleClass="si si-check-lg imageClassForSelector">
@@ -84,7 +84,7 @@ should be included in file importing DeliveryMessages
     </h:panelGroup>
 
     <h:panelGroup rendered="#{delivery.feedback eq 'true' &&
-       delivery.feedbackComponent.showSelectionLevel && question.itemData.typeId != 3 &&
+       delivery.showResponse && delivery.feedbackComponent.showSelectionLevel && question.itemData.typeId != 3 &&
 	   selection.answer.generalAnswerFeedback != 'null' && selection.answer.generalAnswerFeedback != null && selection.answer.generalAnswerFeedback != '' && selection.response}" >
    	   <!-- The above != 'null' is for SAK-5475. Once it gets fixed, we can remove this condition -->
        <f:verbatim><br /></f:verbatim>
@@ -127,7 +127,7 @@ should be included in file importing DeliveryMessages
   </h:commandLink>
 
   <h:panelGroup
-    rendered="#{question.itemData.hasRationale && question.itemData.typeId != 3}" >
+    rendered="#{delivery.showResponse && question.itemData.hasRationale && question.itemData.typeId != 3}" >
     <f:verbatim><br /><br /></f:verbatim>
     <h:outputLabel for="rationale" value="#{deliveryMessages.rationale}" />
     <f:verbatim><br /></f:verbatim>

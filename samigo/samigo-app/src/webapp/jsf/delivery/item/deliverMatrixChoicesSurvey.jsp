@@ -72,7 +72,7 @@ should be included in file importing DeliveryMessages
                         <t:outputText value="#{question.columnArray[colIndex]}"/>
                     </f:facet>
 		 <samigo:radioButton 
-			id="myRadioId1"
+			id="myRadioId1" rendered="#{delivery.showResponse}"
 			name="myRadioRow"
        			value="#{matrixBean.responseId}"
        			disabled="#{delivery.actionString=='reviewAssessment'|| delivery.actionString=='gradeAssessment'}"
@@ -81,7 +81,7 @@ should be included in file importing DeliveryMessages
          </t:columns>
          </t:dataTable>
      <f:verbatim><br /></f:verbatim>      
- <h:panelGrid rendered="#{question.addComment}"> 
+ <h:panelGrid rendered="#{delivery.showResponse && question.addComment}">
  	<h:outputText value="#{question.commentField}" />
  	<h:inputTextarea id="commentField" 
  							value="#{question.studentComment}" 
@@ -100,7 +100,7 @@ should be included in file importing DeliveryMessages
 	<f:param name="radioId" value="#{question.itemData.itemId}" />
   </h:commandLink>
   
-  <h:panelGroup rendered="#{question.itemData.hasRationale}" >
+  <h:panelGroup rendered="#{delivery.showResponse && question.itemData.hasRationale}" >
     <f:verbatim><br /><br /></f:verbatim>
     <h:outputLabel for="rationale" value="#{deliveryMessages.rationale}" />
     <f:verbatim><br /></f:verbatim>

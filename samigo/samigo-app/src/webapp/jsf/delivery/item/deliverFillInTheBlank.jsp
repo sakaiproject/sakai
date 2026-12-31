@@ -53,7 +53,7 @@ should be included in file importing DeliveryMessages
         <h:outputLabel styleClass="sr-only" for="fib" value="#{deliveryMessages.fib_sr_answer_label_part1} #{question.answerCounter}. #{deliveryMessages.fib_sr_answer_label_part2}" />
         <h:inputText size="20" value="#{answer.response}" onkeypress="return noenter()" id="fib" />
       </h:panelGroup>
-      <h:outputText style="text-decoration: underline" rendered="#{delivery.actionString=='gradeAssessment' || delivery.actionString=='reviewAssessment'}"
+      <h:outputText style="text-decoration: underline" rendered="#{delivery.actionString=='gradeAssessment' || (delivery.actionString=='reviewAssessment' && delivery.showResponse)}"
          value="#{answer.response}"/>
   </h:column>
 </samigo:dataLine>

@@ -53,7 +53,7 @@ should be included in file importing DeliveryMessages
 </h:panelGrid>
 
 <h:outputText value="#{question.responseTextForDisplay}" 
-   rendered="#{delivery.actionString=='reviewAssessment'
+   rendered="#{(delivery.actionString=='reviewAssessment' && delivery.showResponse)
             || delivery.actionString=='gradeAssessment'}" escape="false"/>
 
 <f:verbatim><br /></f:verbatim>

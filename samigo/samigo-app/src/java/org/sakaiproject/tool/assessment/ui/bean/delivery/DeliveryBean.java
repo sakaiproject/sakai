@@ -2111,6 +2111,10 @@ public class DeliveryBean extends SpringBeanAutowiringSupport implements Seriali
     return hasAttachment;
   }
 
+  public boolean getShowResponse() {
+    return actionMode != REVIEW_ASSESSMENT || (feedbackComponent != null && feedbackComponent.getShowResponse());
+  }
+
   public boolean getShowFeedbackLink() {
       boolean takingAssessment = "takeAssessment".equals(getActionString())
               || "takeAssessmentViaUrl".equals(getActionString());

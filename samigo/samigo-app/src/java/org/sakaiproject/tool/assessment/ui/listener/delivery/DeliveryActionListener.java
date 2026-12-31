@@ -300,8 +300,9 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
               
               if (("true").equals(delivery.getFeedback())){
                 itemGradingHash = new HashMap();
-                if (delivery.getFeedbackComponent().getShowResponse() || delivery.getFeedbackComponent().getShowStudentQuestionScore() ||
-                        delivery.getFeedbackComponent().getShowItemLevel())
+                FeedbackComponent feedback = delivery.getFeedbackComponent();
+                if (feedback.getShowResponse() || feedback.getShowStudentQuestionScore() || feedback.getShowItemLevel()
+                        || feedback.getShowSelectionLevel() || feedback.getShowCorrectResponse())
                 	itemGradingHash = gradingService.getSubmitData(id, agent, scoringoption, assessmentGradingId);
                 ag = setAssessmentGradingFromItemData(delivery, itemGradingHash, false);
                 delivery.setAssessmentGrading(ag);

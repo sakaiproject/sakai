@@ -66,7 +66,7 @@ should be included in file importing DeliveryMessages
 </h:panelGroup>
 
       <%-- media list, note that question is ItemContentBean --%>
-<h:panelGroup rendered="#{question!=null and question.mediaArray!=null}">
+<h:panelGroup rendered="#{delivery.showResponse and question!=null and question.mediaArray!=null}">
       <h:dataTable value="#{question.mediaArray}" var="media">
         <h:column>
           <f:verbatim>&nbsp;&nbsp;&nbsp;&nbsp;</f:verbatim>

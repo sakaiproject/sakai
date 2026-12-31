@@ -32,7 +32,7 @@ should be included in file importing DeliveryMessages
 
   <t:dataTable value="#{question.selectionArray}" var="selection" width="100%">
     <t:column rendered="#{delivery.feedback eq 'true' &&
-       delivery.feedbackComponent.showCorrectResponse && !delivery.noFeedback=='true'}" styleClass="feedBackMultipleChoice">
+       delivery.showResponse && delivery.feedbackComponent.showCorrectResponse && !delivery.noFeedback=='true'}" styleClass="feedBackMultipleChoice">
       <h:panelGroup id="image"
         rendered="#{selection.answer.isCorrect eq 'true' && selection.response}"
         styleClass="si si-check-lg">
@@ -43,7 +43,7 @@ should be included in file importing DeliveryMessages
       </h:panelGroup>
     </t:column>
     <t:column>
-      <h:selectBooleanCheckbox id="samigo-mc-mc" value="#{selection.response}"
+      <h:selectBooleanCheckbox id="samigo-mc-mc" rendered="#{delivery.showResponse}" value="#{selection.response}"
         disabled="#{delivery.actionString=='reviewAssessment' || delivery.actionString=='gradeAssessment'}" />
       <h:panelGroup layout="block" styleClass="mcAnswerText">
         <span class="samigo-answer-label strong" aria-hidden="true">
@@ -57,7 +57,7 @@ should be included in file importing DeliveryMessages
     </t:column>
     <t:column>
       <h:panelGroup rendered="#{delivery.feedback eq 'true' &&
-       delivery.feedbackComponent.showSelectionLevel &&
+       delivery.showResponse && delivery.feedbackComponent.showSelectionLevel &&
 	   selection.answer.generalAnswerFeedback != 'null' && selection.answer.generalAnswerFeedback != null && selection.answer.generalAnswerFeedback != ''&& selection.response}" > 
 	   <!-- The above != 'null' is for SAK-5475. Once it gets fixed, we can remove this condition -->
        <f:verbatim><br /></f:verbatim>
@@ -86,7 +86,7 @@ should be included in file importing DeliveryMessages
 	</h:outputLink>
 </h:panelGroup>
 
-  <h:panelGroup rendered="#{question.itemData.hasRationale}" >
+  <h:panelGroup rendered="#{delivery.showResponse && question.itemData.hasRationale}" >
     <f:verbatim><br /><br /></f:verbatim>
     <h:outputLabel for="rationale" value="#{deliveryMessages.rationale}" />
     <f:verbatim><br /></f:verbatim>
