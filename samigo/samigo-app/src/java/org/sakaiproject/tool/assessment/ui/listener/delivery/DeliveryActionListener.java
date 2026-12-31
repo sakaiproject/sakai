@@ -300,8 +300,9 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
               
               if (("true").equals(delivery.getFeedback())){
                 itemGradingHash = new HashMap();
-                if (delivery.getFeedbackComponent().getShowResponse() || delivery.getFeedbackComponent().getShowStudentQuestionScore() ||
-                        delivery.getFeedbackComponent().getShowItemLevel())
+                FeedbackComponent feedback = delivery.getFeedbackComponent();
+                if (feedback.getShowResponse() || feedback.getShowStudentQuestionScore() || feedback.getShowItemLevel()
+                        || feedback.getShowSelectionLevel() || feedback.getShowCorrectResponse())
                 	itemGradingHash = gradingService.getSubmitData(id, agent, scoringoption, assessmentGradingId);
                 ag = setAssessmentGradingFromItemData(delivery, itemGradingHash, false);
                 delivery.setAssessmentGrading(ag);
@@ -331,7 +332,6 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
               delivery.setHasAssessmentGradingAttachment(
             		  agData.getAssessmentGradingAttachmentList() != null && agData.getAssessmentGradingAttachmentList().size() > 0);
               delivery.setAssessmentGradingId(agData.getAssessmentGradingId());
-              delivery.setReviewAgentId(agData.getAgentId());
               delivery.setOutcome("takeAssessment");
               delivery.setSecureDeliveryHTMLFragment( "" );
               delivery.setBlockDelivery( false );
@@ -1755,10 +1755,8 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 
     itemBean.setKey(key);
 
-    // Scores and question feedback need the grading data even when the response is hidden.
-    if (delivery.getActionMode() == DeliveryBean.REVIEW_ASSESSMENT && !delivery.getFeedbackComponent().getShowResponse()) {
-      itemBean.setItemGradingDataArray(Collections.emptyList());
-    }
+    boolean hideResponse = delivery.getActionMode() == DeliveryBean.REVIEW_ASSESSMENT
+            && !delivery.getFeedbackComponent().getShowResponse();
 
     // Delete this
     itemBean.setShuffledAnswers(myanswers);
@@ -1823,7 +1821,9 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
                data.getPublishedAnswerId().equals(answer.getId())))
           {
             selectionBean.setItemGradingData(data);
-            selectionBean.setResponse(true); //<-- is this redundant?
+            if (!hideResponse) {
+              selectionBean.setResponse(true);
+            }
           }
         }
 
@@ -1891,10 +1891,6 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 
         populateMatching(item, itemBean, publishedAnswerHash, agentString);
     }
-    else if (item.getTypeId().equals(TypeIfc.EXTENDED_MATCHING_ITEMS))
-    {
-        populateEMI(item, itemBean, publishedAnswerHash);
-    }
     else if (item.getTypeId().equals(TypeIfc.FILL_IN_BLANK)) // fill in the blank
     {
       populateFib(item, itemBean, publishedAnswerHash);
@@ -1902,6 +1898,21 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
     else if (item.getTypeId().equals(TypeIfc.FILL_IN_NUMERIC)) //numeric response
     {
       populateFin(item, itemBean, publishedAnswerHash);
+    }
+    // CALCULATED_QUESTION
+    else if (item.getTypeId().equals(TypeIfc.CALCULATED_QUESTION))
+    {
+        populateCalculatedQuestion(item, itemBean, delivery);
+    }
+
+    // Matching feedback, blank correctness and calculated variables all need the submission.
+    if (hideResponse) {
+      itemBean.setItemGradingDataArray(Collections.emptyList());
+    }
+
+    if (item.getTypeId().equals(TypeIfc.EXTENDED_MATCHING_ITEMS))
+    {
+        populateEMI(item, itemBean, publishedAnswerHash);
     }
     else if (item.getTypeId().equals(TypeIfc.ESSAY_QUESTION)) 
     {
@@ -1913,11 +1924,6 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
     else if (item.getTypeId().equals(TypeIfc.MATRIX_CHOICES_SURVEY))
     {
     	populateMatrixChoices(item, itemBean, publishedAnswerHash);
-    }
-    // CALCULATED_QUESTION
-    else if (item.getTypeId().equals(TypeIfc.CALCULATED_QUESTION))
-    {
-        populateCalculatedQuestion(item, itemBean, delivery);
     }
     else if (item.getTypeId().equals(TypeIfc.IMAGEMAP_QUESTION))
     {
@@ -3018,10 +3024,6 @@ public class DeliveryActionListener extends SpringBeanAutowiringSupport implemen
 		  	if (delivery.getAssessmentGrading() != null) {
 		  		agentId = delivery.getAssessmentGrading().getAgentId();
 		  	}
-			else if (delivery.getActionMode() == DeliveryBean.REVIEW_ASSESSMENT) {
-				// Hidden responses leave no item grading data to seed calculated questions.
-				agentId = delivery.getReviewAgentId();
-			}
 		  	else { // Instructor or TA is accessing the data
 		  		if (itemBean.getItemGradingDataArray().size() == 0) {
 		  			return "error";

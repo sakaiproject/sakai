@@ -484,6 +484,15 @@ document.links[newindex].onclick();
            </f:subview>
           </h:panelGroup>
           
+          <%-- Keep selected feedback separate from the choices when the student's answers are hidden. --%>
+          <t:dataList value="#{question.selectionArray}" var="selection" layout="simple"
+              rendered="#{delivery.actionString == 'reviewAssessment' && delivery.feedback && !delivery.feedbackComponent.showResponse
+                  && delivery.feedbackComponent.showSelectionLevel && (question.itemData.typeId == 1 || question.itemData.typeId == 2 || question.itemData.typeId == 12)}">
+            <h:panelGroup layout="block" rendered="#{selection.itemGradingData != null && not empty selection.answer.generalAnswerFeedback && selection.answer.generalAnswerFeedback != 'null'}">
+              <h:outputText value="#{commonMessages.feedback}#{deliveryMessages.column} " />
+              <h:outputText value="#{selection.answer.generalAnswerFeedback}" escape="false" />
+            </h:panelGroup>
+          </t:dataList>
           <h:panelGroup rendered="#{question.itemData.typeId == 14}">
            <f:subview id="deliverExtendedMatchingItems">
            <%@ include file="/jsf/delivery/item/deliverExtendedMatchingItems.jsp" %>

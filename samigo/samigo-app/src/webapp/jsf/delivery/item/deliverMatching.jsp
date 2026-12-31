@@ -43,7 +43,9 @@ should be included in file importing DeliveryMessages
       <h:panelGroup id="ximage" rendered="#{matching.isCorrect eq false}" styleClass="si si-remove feedBackCross"> </h:panelGroup>
    </h:column>
    <h:column>
-     <t:selectOneMenu value="#{matching.response}" escape="false" disabled="#{delivery.actionString=='reviewAssessment' || delivery.actionString=='gradeAssessment'}">
+     <t:selectOneMenu value="#{matching.response}" escape="false"
+                      rendered="#{delivery.actionString != 'reviewAssessment' || delivery.feedbackComponent.showResponse}"
+                      disabled="#{delivery.actionString=='reviewAssessment' || delivery.actionString=='gradeAssessment'}">
        <f:selectItems value="#{matching.choices}" />
      </t:selectOneMenu>
    </h:column>

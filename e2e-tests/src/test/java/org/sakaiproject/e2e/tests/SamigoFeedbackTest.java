@@ -198,6 +198,10 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
         samigo.points("10");
         samigo.calculated("Add {x} plus {y} plus {z} {{total}}", "{x} + {y} + {z}");
         samigo.saveQuestion();
+        samigo.startQuestion(1, "Fill in the Blank");
+        samigo.points("10");
+        samigo.questionText("The capital of France is {Paris}.");
+        samigo.saveQuestion();
         publish(title, ON_SUBMISSION, false);
         try (SamigoStudent student = newStudent()) {
             student.ui.begin(title);
@@ -205,6 +209,7 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             student.ui.question(TF_TEXT).locator("input[type='radio']").first().check();
             String prompt = student.page.locator(".calcq-question-text").first().innerText().trim();
             student.page.locator(".calculatedQuestionInput").fill("98765");
+            student.ui.question("The capital of France").locator("input[type='text']").fill("Paris");
             student.ui.submitForGrading();
             changeFeedback(title, ON_SUBMISSION, QUESTION_SCORES, QUESTION_LEVEL);
 
@@ -214,6 +219,13 @@ class SamigoFeedbackTest extends SakaiUiTestBase {
             assertThat(feedback).containsText(QUESTION_FEEDBACK);
             assertThat(feedback.locator("input.adjustedScore").nth(1)).hasValue(Pattern.compile("^10(\\.0+)?$"));
             assertThat(feedback.locator("input[type='radio']:checked")).hasCount(0);
+
+            changeFeedback(title, ON_SUBMISSION, SELECTION_LEVEL, ANSWER_KEY);
+            feedback = openFeedback(student);
+            assertThat(feedback).containsText(SELECTION_FEEDBACK);
+            assertThat(feedback.locator("input[type='radio']:checked")).hasCount(0);
+            assertThat(student.ui.question("The capital of France").locator(".si-check-lg")).hasCount(1);
+            assertThat(feedback).not().containsText("Paris");
         }
     }
 
