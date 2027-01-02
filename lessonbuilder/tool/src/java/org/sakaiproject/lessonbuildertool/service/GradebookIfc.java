@@ -49,6 +49,16 @@ public class GradebookIfc {
 	@Setter private static GradingService gradingService;
 	@Setter private static LocaleService localeService;
 
+	/**
+	 * A graded page uses its page title as its Gradebook item name. Preserve the copy suffix
+	 * within the 255-character limit shared by Lessons and Gradebook.
+	 */
+	public static String copiedPageTitle(String title, String suffix) {
+		int maxTitleLength = 255 - suffix.codePointCount(0, suffix.length());
+		int titleLength = title.codePointCount(0, title.length());
+		return title.substring(0, title.offsetByCodePoints(0, Math.min(titleLength, maxTitleLength))) + suffix;
+	}
+
 	public boolean addExternalAssessment(final List<String> gradebookUids, final String siteId, final String externalId, final String externalUrl,
 					 final String title, final double points, final Date dueDate, final String externalServiceDescription) {
 		try {
