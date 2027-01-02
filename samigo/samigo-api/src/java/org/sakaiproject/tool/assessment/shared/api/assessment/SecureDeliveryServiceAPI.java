@@ -68,18 +68,6 @@ public interface SecureDeliveryServiceAPI {
 	public SortedSet<RegisteredSecureDeliveryModuleIfc> getSecureDeliveryModules( Locale locale );
 	
 	/**
-	 * @param moduleId
-	 * @param locale
-	 * @return The title decoration for the given module and locale. Returns empty string if moduleId is NONE_ID,
-	 *         null, not available or disabled.
-	 *         
-	 * The title decoration provides a visual indication that the assesment requires a particular
-	 * secure delivery module. 
-	 * 
-	 */
-	public String getTitleDecoration( String moduleId, Locale locale );
-	
-	/**
 	 * Checks with the module specified by moduleId if the current delivery phase can continue. Returns
 	 * SUCCESS if moduleId is null or NONE_ID or if the module is no longer available or disabled.
 	 * 

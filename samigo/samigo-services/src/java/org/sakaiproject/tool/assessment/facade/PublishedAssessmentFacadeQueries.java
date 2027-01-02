@@ -114,6 +114,7 @@ import org.sakaiproject.tool.assessment.facade.util.PagingUtilQueriesAPI;
 import org.sakaiproject.tool.assessment.integration.helper.ifc.GradebookServiceHelper;
 import org.sakaiproject.tool.assessment.osid.shared.impl.IdImpl;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
+import org.sakaiproject.tool.assessment.shared.api.assessment.SecureDeliveryServiceAPI;
 import org.sakaiproject.user.api.UserDirectoryService;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -1824,6 +1825,14 @@ public class PublishedAssessmentFacadeQueries implements PublishedAssessmentFaca
 					pubList.add(f);
 				}
 			}
+			// One query for the whole list: the lock icon marks assessments that require a secure delivery module
+			Map<Long, String> secureDeliveryModules = getAssessmentMetaDataEntriesByLabel(
+				pubList.stream().map(PublishedAssessmentFacade::getPublishedAssessmentId).collect(Collectors.toList()),
+				SecureDeliveryServiceAPI.MODULE_KEY);
+			pubList.forEach(f -> {
+				String moduleId = org.apache.commons.lang3.StringUtils.trimToNull(secureDeliveryModules.get(f.getPublishedAssessmentId()));
+				f.setSecureDeliveryRequired(moduleId != null && !SecureDeliveryServiceAPI.NONE_ID.equals(moduleId));
+			});
 			return pubList;
 		} catch (Exception e) {
 			log.warn("Error getting basic info for instructor view (author index page) for site {}: {}", siteAgentId, e.toString());

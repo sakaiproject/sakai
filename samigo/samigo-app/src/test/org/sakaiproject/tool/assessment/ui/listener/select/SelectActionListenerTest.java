@@ -16,6 +16,8 @@
 package org.sakaiproject.tool.assessment.ui.listener.select;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -28,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.Test;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
@@ -72,7 +75,7 @@ public class SelectActionListenerTest {
                 .thenReturn(Optional.of("https://example.test/launch"));
 
         listener.applySecureDeliveryUrls(
-                takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery, "student-1");
+                takeablePublishedList, secureDeliveryModuleIdsByAssessment, Set.of("module-c"), secureDelivery, "student-1");
 
         assertEquals("", takeablePublishedList.get(0).getAlternativeDeliveryUrl());
         assertEquals("", takeablePublishedList.get(1).getAlternativeDeliveryUrl());
@@ -80,6 +83,32 @@ public class SelectActionListenerTest {
         assertEquals("", takeablePublishedList.get(3).getAlternativeDeliveryUrl());
         verify(secureDelivery).getAlternativeDeliveryUrl("module-c", 103L, "student-1");
         verifyNoMoreInteractions(secureDelivery);
+    }
+
+    @Test
+    public void applySecureDeliveryUrlsMarksAssessmentsWithAnEnabledModule() {
+        SelectActionListener listener = new SelectActionListener();
+        SecureDeliveryServiceAPI secureDelivery = mock(SecureDeliveryServiceAPI.class);
+        List<DeliveryBeanie> takeablePublishedList = Arrays.asList(
+                deliveryBeanie("101"),
+                deliveryBeanie("102"),
+                deliveryBeanie("103"),
+                deliveryBeanie("104"),
+                deliveryBeanie("105"));
+        Map<Long, String> secureDeliveryModuleIdsByAssessment = new HashMap<>();
+        secureDeliveryModuleIdsByAssessment.put(101L, "module-a");
+        secureDeliveryModuleIdsByAssessment.put(102L, "module-b");
+        secureDeliveryModuleIdsByAssessment.put(103L, SecureDeliveryServiceAPI.NONE_ID);
+        secureDeliveryModuleIdsByAssessment.put(105L, "module-disabled");
+
+        listener.applySecureDeliveryUrls(
+                takeablePublishedList, secureDeliveryModuleIdsByAssessment, Set.of("module-a", "module-b"), secureDelivery, "student-1");
+
+        assertTrue(takeablePublishedList.get(0).isSecureDeliveryRequired());
+        assertTrue(takeablePublishedList.get(1).isSecureDeliveryRequired());
+        assertFalse(takeablePublishedList.get(2).isSecureDeliveryRequired());
+        assertFalse(takeablePublishedList.get(3).isSecureDeliveryRequired());
+        assertFalse(takeablePublishedList.get(4).isSecureDeliveryRequired());
     }
 
     private DeliveryBeanie deliveryBeanie(String assessmentId) {

@@ -44,6 +44,7 @@ import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentAccessCont
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentFeedbackIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.AssessmentIfc;
 import org.sakaiproject.tool.assessment.data.ifc.assessment.EvaluationModelIfc;
+import org.sakaiproject.tool.assessment.data.ifc.assessment.RegisteredSecureDeliveryModuleIfc;
 import org.sakaiproject.tool.assessment.facade.AgentFacade;
 import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
 import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacadeQueries;
@@ -405,7 +406,11 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
 
       Map<Long, String> secureDeliveryModuleIdsByAssessment = getSecureDeliveryModuleIdsByAssessment(
         takeablePublishedList, publishedAssessmentService);
-      applySecureDeliveryUrls(takeablePublishedList, secureDeliveryModuleIdsByAssessment, secureDelivery,
+      Set<String> enabledModuleIds = secureDelivery.getSecureDeliveryModules(new ResourceLoader().getLocale()).stream()
+        .filter(RegisteredSecureDeliveryModuleIfc::isEnabled)
+        .map(RegisteredSecureDeliveryModuleIfc::getId)
+        .collect(Collectors.toSet());
+      applySecureDeliveryUrls(takeablePublishedList, secureDeliveryModuleIdsByAssessment, enabledModuleIds, secureDelivery,
         AgentFacade.getAgentString());
     } else {
       // If secure delivery modules are not available, set an empty html fragment string
@@ -880,6 +885,7 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
 
   void applySecureDeliveryUrls(List<DeliveryBeanie> takeablePublishedList,
                                Map<Long, String> secureDeliveryModuleIdsByAssessment,
+                               Set<String> enabledModuleIds,
                                SecureDeliveryServiceAPI secureDelivery,
                                String userId) {
       for (DeliveryBeanie deliveryBeanie : takeablePublishedList) {
@@ -894,6 +900,9 @@ public class SelectActionListener extends SpringBeanAutowiringSupport implements
               deliveryBeanie.setAlternativeDeliveryUrl("");
               continue;
           }
+
+          // A module removed or disabled for the site is not enforced on delivery, so students see no lock for it
+          deliveryBeanie.setSecureDeliveryRequired(enabledModuleIds.contains(moduleId));
 
           deliveryBeanie.setAlternativeDeliveryUrl(
                   secureDelivery.getAlternativeDeliveryUrl(moduleId, publishedAssessmentId, userId).orElse(""));

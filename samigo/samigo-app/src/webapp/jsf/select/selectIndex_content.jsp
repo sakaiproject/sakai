@@ -154,6 +154,10 @@
                                type="org.sakaiproject.tool.assessment.ui.listener.delivery.BeginDeliveryActionListener" />
                             <h:outputText value="#{takeable.assessmentTitle}" escape="false" styleClass="spanValue" />
                         </h:commandLink>
+                        <h:panelGroup rendered="#{takeable.secureDeliveryRequired}">
+                            <f:verbatim><span class="fa fa-fw fa-lock ms-1" aria-hidden="true" title="</f:verbatim><h:outputText value="#{selectIndexMessages.assessment_secure_delivery_required}" /><f:verbatim>"></span></f:verbatim>
+                            <h:outputText styleClass="visually-hidden" value="#{selectIndexMessages.assessment_secure_delivery_required}" />
+                        </h:panelGroup>
                         <h:outputText value="#{selectIndexMessages.assessment_updated_need_resubmit}" rendered="#{takeable.assessmentUpdatedNeedResubmit}" styleClass="validate" />
                         <h:outputText value="#{selectIndexMessages.assessment_updated}" rendered="#{takeable.assessmentUpdated}" styleClass="validate" />
                     </t:column>
